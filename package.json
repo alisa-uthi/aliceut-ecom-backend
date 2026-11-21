@@ -11,7 +11,7 @@
     "lint": "nx run-many -t lint",
     "test": "nx run-many -t test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "prepare": "husky || true",
+    "prepare": "node scripts/prepare.js",
     "secret-scan:selftest": "bash scripts/secret-scan.selftest.sh",
     "dev:api": "nx run api:serve",
     "dev:workers": "nx run workers:serve",
@@ -21,7 +21,8 @@
     "openapi:check": "ts-node -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/openapi/openapi-cli.ts check",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d migrations/phase-1/datasource.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d migrations/phase-1/datasource.ts",
-    "migration:show": "typeorm-ts-node-commonjs migration:show -d migrations/phase-1/datasource.ts"
+    "migration:show": "typeorm-ts-node-commonjs migration:show -d migrations/phase-1/datasource.ts",
+    "outbox:redrive": "ts-node -r tsconfig-paths/register -P tsconfig.json --transpile-only tools/outbox/redrive.ts"
   },
   "dependencies": {
     "@kafkajs/confluent-schema-registry": "^4.1.0",
@@ -65,7 +66,6 @@
     "eslint-plugin-import": "^2.32.0",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
-    "mongodb": "^7.9.1",
     "nx": "^24.0.6",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.2",
