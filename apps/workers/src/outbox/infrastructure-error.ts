@@ -1,9 +1,12 @@
 /**
- * Splits relay failures into two classes with opposite remedies:
+ * Splits relay failures into three classes with different remedies:
  *
  * - INFRASTRUCTURE (Kafka or the Schema Registry unreachable, a reset connection, a request
- *   timeout, a registry 5xx, a subject not registered yet): nothing is wrong with the row, so it
+ *   timeout, a registry 5xx): nothing is wrong with the row, so it
  *   must not spend an attempt. The pass stops and the whole relay backs off.
+ * - SCHEMA MISSING (the registry answers 404 for a topic's subject, `isSchemaMissingError`): permanent
+ *   until the schema is registered, and a condition of one TOPIC. The relay skips that topic's rows and
+ *   keeps publishing the others; it is neither an outage nor one row's fault.
  * - ROW (a payload that does not fit its schema, a message the broker refuses as invalid): the row
  *   itself is bad, so each try counts toward OUTBOX_MAX_ATTEMPTS and the row ends FAILED.
  *
@@ -49,9 +52,8 @@ export function isInfrastructureError(error: unknown, depth = 0): boolean {
   if (typeof status === 'number' && status >= SERVER_ERROR_FLOOR) {
     return true; // Schema Registry (or its proxy) answering 5xx
   }
-  if (status === 404 && typeof name === 'string' && name === 'ResponseError') {
-    return true; // subject not registered yet (schema-init has not run): per topic, not per row
-  }
+  // A registry 404 is deliberately NOT infrastructure: it means a subject is not registered, which is
+  // permanent and a condition of one topic (EventSchemaMissingError), not an outage of the relay.
   // kafkajs flags errors the broker says are transient (leader election, coordinator loading).
   if (error['retriable'] === true) {
     return true;
@@ -66,4 +68,22 @@ export function isInfrastructureError(error: unknown, depth = 0): boolean {
     return true;
   }
   return nested.some((candidate) => isInfrastructureError(candidate, depth + 1));
+}
+
+/**
+ * True for the registry's "subject not found" (HTTP 404 from the registry client, or our own
+ * EventSchemaMissingError). The serializer and this classifier must agree: a 404 is never
+ * infrastructure, so an unregistered topic cannot stop the pass and starve every other topic.
+ */
+export function isSchemaMissingError(error: unknown, depth = 0): boolean {
+  if (!isRecord(error) || depth > MAX_DEPTH) {
+    return false;
+  }
+  if (error['name'] === 'EventSchemaMissingError') {
+    return true;
+  }
+  if (error['status'] === 404 && error['name'] === 'ResponseError') {
+    return true;
+  }
+  return [error['cause'], error['originalError']].some((candidate) => isSchemaMissingError(candidate, depth + 1));
 }

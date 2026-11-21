@@ -40,6 +40,13 @@ export interface OutboxRelaySettings {
   retryMaxMs: number;
   /** OUTBOX_PASS_DEADLINE_MS: wall clock after which a pass takes no new row, bounding the lock and transaction hold. */
   passDeadlineMs: number;
+  /**
+   * OUTBOX_MISSING_SCHEMA_MAX_PASSES: consecutive passes a topic may be skipped for a missing schema
+   * before each further pass spends one attempt on that topic's oldest rows, so they reach FAILED.
+   */
+  missingSchemaMaxPasses: number;
+  /** OUTBOX_STOP_TIMEOUT_MS: how long stop() waits for the pass in flight before giving up on it. */
+  stopTimeoutMs: number;
   /** HEALTH_CACHE_MS: how long one backlog read is shared by the health probe and the gauges. */
   backlogCacheMs: number;
 }

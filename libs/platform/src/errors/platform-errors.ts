@@ -37,3 +37,21 @@ export class EventInfrastructureError extends AppError {
     super(message, context);
   }
 }
+
+/**
+ * No Avro schema is registered for a topic's subject (the registry answered 404). Unlike an outage
+ * this is permanent until someone registers the schema, and it is a condition of the TOPIC, not of
+ * one row or of the whole relay: the relay skips that topic's rows, keeps publishing every other
+ * topic, and after a bounded number of passes starts spending attempts so the rows end FAILED.
+ */
+export class EventSchemaMissingError extends AppError {
+  readonly code = 'EVENT_SCHEMA_MISSING';
+
+  constructor(
+    readonly topic: string,
+    message: string,
+    context?: Record<string, unknown>,
+  ) {
+    super(message, context);
+  }
+}

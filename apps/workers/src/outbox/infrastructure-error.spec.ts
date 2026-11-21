@@ -1,6 +1,6 @@
-import { EventInfrastructureError } from '@lib/platform';
+import { EventInfrastructureError, EventSchemaMissingError } from '@lib/platform';
 
-import { isInfrastructureError } from './infrastructure-error';
+import { isInfrastructureError, isSchemaMissingError } from './infrastructure-error';
 
 function named(name: string, extra: Record<string, unknown> = {}, message = 'x'): Error {
   const error = new Error(message);
@@ -35,9 +35,33 @@ describe('isInfrastructureError', () => {
     },
   );
 
-  it('should treat a registry 5xx and a 404 on a subject as infrastructure', () => {
+  it('should treat a registry 5xx as infrastructure', () => {
+    expect(isInfrastructureError(named('ResponseError', { status: 500 }))).toBe(true);
     expect(isInfrastructureError(named('ResponseError', { status: 503 }))).toBe(true);
-    expect(isInfrastructureError(named('ResponseError', { status: 404 }))).toBe(true);
+  });
+
+  it('should NOT treat a registry 404 as infrastructure: it is a missing schema, a per-topic condition', () => {
+    const notFound = named('ResponseError', { status: 404 });
+
+    expect(isInfrastructureError(notFound)).toBe(false);
+    expect(isSchemaMissingError(notFound)).toBe(true);
+  });
+
+  it('should find a missing schema inside a cause chain, and never confuse it with an outage', () => {
+    const wrapped = new Error('outer', { cause: named('ResponseError', { status: 404 }) });
+
+    expect(isSchemaMissingError(wrapped)).toBe(true);
+    expect(isInfrastructureError(wrapped)).toBe(false);
+    expect(isSchemaMissingError(named('ResponseError', { status: 503 }))).toBe(false);
+    expect(isSchemaMissingError(named('ResponseError', { status: 422 }))).toBe(false);
+    expect(isSchemaMissingError(undefined)).toBe(false);
+  });
+
+  it('should agree with the serializer: EventSchemaMissingError is missing-schema and not infrastructure', () => {
+    const error = new EventSchemaMissingError('t', 'no schema');
+
+    expect(isSchemaMissingError(error)).toBe(true);
+    expect(isInfrastructureError(error)).toBe(false);
   });
 
   it('should not treat a registry 4xx other than 404 as infrastructure', () => {

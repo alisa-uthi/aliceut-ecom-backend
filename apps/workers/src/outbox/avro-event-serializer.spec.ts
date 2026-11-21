@@ -1,7 +1,7 @@
 import type { SchemaRegistry } from '@kafkajs/confluent-schema-registry';
 
 import type { EventEnvelope } from '@lib/contracts';
-import { EventInfrastructureError, EventSerializationError } from '@lib/platform';
+import { EventInfrastructureError, EventSchemaMissingError, EventSerializationError } from '@lib/platform';
 
 import {
   AvroEventSerializer,
@@ -18,6 +18,11 @@ const envelope: EventEnvelope = {
   correlation_id: '019268ab-0000-7000-8000-0000000000aa',
   payload: { product_id: 'p-1' },
 };
+
+/** What @kafkajs/confluent-schema-registry throws for an HTTP error: a ResponseError carrying the status. */
+function responseError(status: number): Error {
+  return Object.assign(new Error(`Confluent_Schema_Registry - Error, status ${status}`), { name: 'ResponseError', status });
+}
 
 function fakeRegistry(overrides: { getLatestSchemaId?: jest.Mock; encode?: jest.Mock }): SchemaRegistry {
   return {
@@ -55,24 +60,44 @@ describe('AvroEventSerializer', () => {
     expect(getLatestSchemaId).toHaveBeenCalledTimes(1);
   });
 
-  it('should fail as infrastructure, naming the subject, when no schema is registered (schema-init not run yet)', async () => {
-    const serializer = new AvroEventSerializer(
-      fakeRegistry({ getLatestSchemaId: jest.fn().mockRejectedValue(new Error('404 Subject not found')) }),
-    );
+  it('should fail as a MISSING SCHEMA of the topic, naming it, on a registry 404 (schema-init not run yet)', async () => {
+    const serializer = new AvroEventSerializer(fakeRegistry({ getLatestSchemaId: jest.fn().mockRejectedValue(responseError(404)) }));
+
+    const attempt = serializer.serialize('offer.changed', envelope);
+
+    await expect(attempt).rejects.toBeInstanceOf(EventSchemaMissingError);
+    await expect(attempt).rejects.toMatchObject({ topic: 'offer.changed' });
+    await expect(attempt).rejects.toThrow('offer.changed-value');
+  });
+
+  it.each([
+    ['a registry 500', responseError(500)],
+    ['a registry 503', responseError(503)],
+    ['a refused connection', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
+    ['a timeout', Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })],
+    ['fetch failed', new TypeError('fetch failed')],
+  ])('should fail as INFRASTRUCTURE, not as a missing schema, on %s', async (_label, failure) => {
+    const serializer = new AvroEventSerializer(fakeRegistry({ getLatestSchemaId: jest.fn().mockRejectedValue(failure) }));
 
     const attempt = serializer.serialize('offer.changed', envelope);
 
     await expect(attempt).rejects.toBeInstanceOf(EventInfrastructureError);
-    await expect(attempt).rejects.toThrow('offer.changed-value');
+    await expect(attempt).rejects.not.toBeInstanceOf(EventSchemaMissingError);
+  });
+
+  it('should treat an unrecognised lookup failure as infrastructure, the safe side that keeps the attempts', async () => {
+    const serializer = new AvroEventSerializer(fakeRegistry({ getLatestSchemaId: jest.fn().mockRejectedValue(new Error('???')) }));
+
+    await expect(serializer.serialize('offer.changed', envelope)).rejects.toBeInstanceOf(EventInfrastructureError);
   });
 
   it('should remember a failed lookup for 30 s, then ask the registry again, and pick up a schema registered meanwhile', async () => {
     let now = 1_000_000;
-    const getLatestSchemaId = jest.fn().mockRejectedValueOnce(new Error('404')).mockResolvedValue(9);
+    const getLatestSchemaId = jest.fn().mockRejectedValueOnce(responseError(404)).mockResolvedValue(9);
     const serializer = new AvroEventSerializer(fakeRegistry({ getLatestSchemaId }), () => now);
 
-    await expect(serializer.serialize('offer.changed', envelope)).rejects.toBeInstanceOf(EventInfrastructureError);
-    await expect(serializer.serialize('offer.changed', envelope)).rejects.toBeInstanceOf(EventInfrastructureError);
+    await expect(serializer.serialize('offer.changed', envelope)).rejects.toBeInstanceOf(EventSchemaMissingError);
+    await expect(serializer.serialize('offer.changed', envelope)).rejects.toBeInstanceOf(EventSchemaMissingError);
     expect(getLatestSchemaId).toHaveBeenCalledTimes(1); // negative cache: no second round trip
 
     now += SCHEMA_NEGATIVE_TTL_MS + 1;

@@ -47,7 +47,12 @@ export const workersEnvSchema = Joi.object({
   OUTBOX_RETRY_MAX_MS: Joi.number().integer().min(1).default(60000),
   // A pass takes no new row after this long, bounding how long it holds the lock and its transaction.
   OUTBOX_PASS_DEADLINE_MS: Joi.number().integer().min(100).default(3000),
-  KAFKA_PRODUCER_RETRIES: Joi.number().integer().min(0).max(10).default(2),
+  // Passes a topic may be skipped for a missing schema before it starts spending row attempts.
+  OUTBOX_MISSING_SCHEMA_MAX_PASSES: Joi.number().integer().min(1).default(20),
+  // stop() waits this long for the pass in flight; keep it below Docker's 10 s stop grace.
+  OUTBOX_STOP_TIMEOUT_MS: Joi.number().integer().min(100).max(9500).default(8000),
+  // kafkajs refuses an idempotent producer with retries 0, so 1 is the floor.
+  KAFKA_PRODUCER_RETRIES: Joi.number().integer().min(1).max(10).default(2),
   KAFKA_REQUEST_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
   KAFKA_CONNECTION_TIMEOUT_MS: Joi.number().integer().min(500).default(3000),
   // Workers DataSource: pool and server-side time limits (hung statements must not hold locks).
@@ -58,7 +63,26 @@ export const workersEnvSchema = Joi.object({
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),
-});
+})
+  .custom((env: Record<string, number>, helpers) => {
+    if (env['OUTBOX_RETRY_BASE_MS']! > env['OUTBOX_RETRY_MAX_MS']!) {
+      return helpers.message({
+        custom: `OUTBOX_RETRY_BASE_MS (${env['OUTBOX_RETRY_BASE_MS']}) must not exceed OUTBOX_RETRY_MAX_MS (${env['OUTBOX_RETRY_MAX_MS']})`,
+      });
+    }
+    // A pass holds its transaction for the deadline plus one send that may still be retrying; the
+    // server-side idle-in-transaction limit must outlast that, or Postgres kills a healthy pass.
+    const worstPassMs = env['OUTBOX_PASS_DEADLINE_MS']! + (env['KAFKA_PRODUCER_RETRIES']! + 1) * env['KAFKA_REQUEST_TIMEOUT_MS']!;
+    if (env['DB_IDLE_IN_TRANSACTION_TIMEOUT_MS']! <= worstPassMs) {
+      return helpers.message({
+        custom:
+          `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS (${env['DB_IDLE_IN_TRANSACTION_TIMEOUT_MS']}) must exceed OUTBOX_PASS_DEADLINE_MS + ` +
+          `(KAFKA_PRODUCER_RETRIES + 1) * KAFKA_REQUEST_TIMEOUT_MS (${worstPassMs}), the longest a relay pass can hold its transaction`,
+      });
+    }
+    return env;
+  })
+  .messages({ 'object.custom': '{{#error.message}}' });
 
 /** Every variable that has no default and is required for `workers`. */
 export const WORKERS_REQUIRED_VARS = [

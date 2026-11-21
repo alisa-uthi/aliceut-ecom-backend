@@ -18,7 +18,7 @@ export type {
   OutboxBacklog,
   OutboxClaim,
 } from './src/outbox/outbox-relay.types';
-export { OutboxRelayTypeOrmStore, OUTBOX_RELAY_LOCK_KEY } from './src/outbox/outbox-relay.typeorm-store';
+export { OutboxRelayTypeOrmStore, OUTBOX_CLAIM_SQL, OUTBOX_RELAY_LOCK_KEY } from './src/outbox/outbox-relay.typeorm-store';
 export { handleOnce } from './src/idempotency/idempotent-handler';
 export type { HandleOutcome } from './src/idempotency/idempotent-handler';
 export { PROCESSED_EVENT_STORE } from './src/idempotency/processed-event.types';
@@ -55,7 +55,7 @@ export type {
 export { ProcessedEventTypeOrmStore, PROCESSED_OUTCOME_OK } from './src/idempotency/processed-event.typeorm-store';
 export { redriveFailedOutbox } from './src/outbox/outbox-redrive';
 export type { RedriveFilter, RedriveResult } from './src/outbox/outbox-redrive';
-export { EventInfrastructureError, EventSerializationError, OutboxTransactionRequiredError } from './src/errors/platform-errors';
+export { EventInfrastructureError, EventSchemaMissingError, EventSerializationError, OutboxTransactionRequiredError } from './src/errors/platform-errors';
 export { PlatformModule } from './src/platform.module';
 export { MetricsModule } from './src/metrics/metrics.module';
 export { MetricsRegistry, ALLOWED_LABEL_NAMES, COLLECT_TIMEOUT_MS, METRIC_PREFIX, MetricLabelError } from './src/metrics/metrics.registry';

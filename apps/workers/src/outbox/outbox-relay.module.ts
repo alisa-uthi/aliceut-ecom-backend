@@ -26,6 +26,8 @@ import { EVENT_PUBLISHER, EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRe
         retryBaseMs: config.getOrThrow<number>('OUTBOX_RETRY_BASE_MS'),
         retryMaxMs: config.getOrThrow<number>('OUTBOX_RETRY_MAX_MS'),
         passDeadlineMs: config.getOrThrow<number>('OUTBOX_PASS_DEADLINE_MS'),
+        missingSchemaMaxPasses: config.getOrThrow<number>('OUTBOX_MISSING_SCHEMA_MAX_PASSES'),
+        stopTimeoutMs: config.getOrThrow<number>('OUTBOX_STOP_TIMEOUT_MS'),
         backlogCacheMs: config.getOrThrow<number>('HEALTH_CACHE_MS'),
       }),
     },

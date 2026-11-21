@@ -13,7 +13,7 @@ import {
 } from '@lib/platform';
 import { runWithCorrelation } from '@lib/shared';
 
-import { isInfrastructureError } from './infrastructure-error';
+import { isInfrastructureError, isSchemaMissingError } from './infrastructure-error';
 import { OnceEvery } from './once-every';
 import {
   EVENT_PUBLISHER,
@@ -38,6 +38,8 @@ export interface RelayPassResult {
   deferred: number;
   /** An infrastructure failure ended the pass early; the rows involved kept their attempts. */
   infrastructureFailure: boolean;
+  /** Rows left PENDING because their topic has no registered schema. */
+  schemaMissing: number;
   /** The pass deadline passed and the rest of the batch was left for the next pass. */
   deadlineReached: boolean;
 }
@@ -50,11 +52,19 @@ const EMPTY_PASS: RelayPassResult = {
   exhausted: 0,
   deferred: 0,
   infrastructureFailure: false,
+  schemaMissing: 0,
   deadlineReached: false,
 };
 
 const ERROR_LOG_WINDOW_MS = 60_000;
 const SHUTDOWN_CLOSE_TIMEOUT_MS = 5_000;
+/** Slack added to the remaining pass deadline before an in-flight send is abandoned. */
+const SEND_GRACE_MS = 250;
+
+/** A send abandoned at the pass deadline. Named like kafkajs's timeout so the classifier treats it as infrastructure. */
+class SendTimeoutError extends Error {
+  override name = 'KafkaJSRequestTimeoutError';
+}
 
 /**
  * Transactional-outbox relay (US-P-10, backend-module-architecture 6). Each pass, under the
@@ -67,11 +77,15 @@ const SHUTDOWN_CLOSE_TIMEOUT_MS = 5_000;
  * again; every consumer dedupes on event_id (platform.processed_event). A row committed as
  * PUBLISHED is never selected again, so it is never re-published.
  *
- * Two classes of failure (infrastructure-error.ts):
- * - infrastructure (Kafka or the registry unreachable, subject not registered yet): the row is
- *   innocent, so it keeps its attempts. The pass stops, commits the marks already made, and the
- *   WHOLE loop backs off exponentially (OUTBOX_RETRY_BASE_MS..OUTBOX_RETRY_MAX_MS) until a pass
- *   succeeds.
+ * Three classes of failure (infrastructure-error.ts):
+ * - infrastructure (Kafka or the registry unreachable, timing out or answering 5xx, or a send that
+ *   outlives the pass deadline): the row is innocent, so it keeps its attempts. The pass stops,
+ *   commits the marks already made, and the WHOLE loop backs off exponentially
+ *   (OUTBOX_RETRY_BASE_MS..OUTBOX_RETRY_MAX_MS) until a pass succeeds.
+ * - schema missing (the registry has no subject for a topic): permanent and per TOPIC, so it must not
+ *   stop the pass. The topic's rows are skipped like a blocked key while every other topic keeps
+ *   publishing. After OUTBOX_MISSING_SCHEMA_MAX_PASSES consecutive passes the topic's oldest row
+ *   spends one attempt per pass, so a topic that is never fixed ends FAILED instead of silent forever.
  * - row (the payload does not fit its schema): spends an attempt; at OUTBOX_MAX_ATTEMPTS the row
  *   is FAILED.
  *
@@ -93,6 +107,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
    */
   private lastPassHeldLock = false;
   private consecutiveInfrastructureFailures = 0;
+  /** Consecutive passes each topic has been skipped for a missing schema; cleared when it publishes. */
+  private readonly missingSchemaPasses = new Map<string, number>();
 
   constructor(
     @Inject(OUTBOX_RELAY_STORE) private readonly store: IOutboxRelayStore,
@@ -127,13 +143,13 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
   }
 
   /**
-   * Graceful stop: the pass in flight ends after its current row and commits what it published.
-   * It never hangs on a broker that is down (the producer close is time-boxed) and never throws
-   * because the producer failed to close.
+   * Graceful stop: the pass in flight ends after its current row and commits what it published,
+   * but only for OUTBOX_STOP_TIMEOUT_MS (below Docker's 10 s grace). It never hangs on a broker that
+   * is down, and never throws because the producer failed to close.
    */
   async stop(): Promise<void> {
     this.stopSignal.abort();
-    await this.loop;
+    await this.waitForLoop();
     this.loop = undefined;
     this.lastPassHeldLock = false;
     let timer: NodeJS.Timeout | undefined;
@@ -145,6 +161,29 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
         this.publisher.close().catch((error: unknown) => this.logger.warn({ err: errorText(error) }, 'outbox publisher close failed')),
         timedOut,
       ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Waits for the pass in flight, but never longer than OUTBOX_STOP_TIMEOUT_MS. A pass stuck on a
+   * broker that never answers is abandoned: its claim transaction is rolled back when the pool
+   * closes, so every row stays PENDING and nothing is lost.
+   */
+  private async waitForLoop(): Promise<void> {
+    if (this.loop === undefined) {
+      return;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), this.settings.stopTimeoutMs);
+    });
+    try {
+      const outcome = await Promise.race([this.loop.then(() => 'done' as const), timedOut]);
+      if (outcome === 'timeout') {
+        this.logger.warn({ stopTimeoutMs: this.settings.stopTimeoutMs }, 'outbox relay pass did not finish in time; abandoning it');
+      }
     } finally {
       clearTimeout(timer);
     }
@@ -167,6 +206,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
   private async processBatch(claim: OutboxClaim, signal: AbortSignal | undefined, deadline: number): Promise<RelayPassResult> {
     const result: RelayPassResult = { ...EMPTY_PASS, acquired: true, claimed: claim.rows.length };
     const blockedKeys = new Set<string>();
+    // Topics found to have no schema in this pass, and whether this pass already spent their attempt.
+    const missingTopics = new Map<string, { attemptSpent: boolean }>();
     for (const row of claim.rows) {
       if (signal?.aborted) {
         break;
@@ -179,9 +220,25 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
         result.deferred += 1;
         continue;
       }
+      const missing = missingTopics.get(row.topic);
+      if (missing !== undefined) {
+        // Skipped like a blocked key: the row stays PENDING and so does everything behind it on its key.
+        blockedKeys.add(row.key);
+        result.schemaMissing += 1;
+        if (!missing.attemptSpent && this.budgetSpent(row.topic)) {
+          missing.attemptSpent = true;
+          await this.spendAttempt(claim, row, new Error(`no schema registered for topic ${row.topic}`), result);
+        }
+        continue;
+      }
       try {
-        await this.send(row);
+        await this.send(row, deadline);
       } catch (error) {
+        if (isSchemaMissingError(error) && !isInfrastructureError(error)) {
+          await this.onSchemaMissing(claim, row, error, missingTopics, result);
+          blockedKeys.add(row.key);
+          continue;
+        }
         if (isInfrastructureError(error)) {
           // Not the row's fault: keep its attempts, keep what this pass already published, stop.
           result.infrastructureFailure = true;
@@ -189,14 +246,10 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
           break;
         }
         blockedKeys.add(row.key);
-        const attempts = row.attempt_count + 1;
-        const terminal = attempts >= this.settings.maxAttempts;
-        await claim.recordFailure(row.id, attempts, terminal);
-        result.failed += 1;
-        result.exhausted += terminal ? 1 : 0;
-        this.logFailure('outbox row failed', error, { eventId: row.id, topic: row.topic, attempts, terminal });
+        await this.spendAttempt(claim, row, error, result);
         continue;
       }
+      this.missingSchemaPasses.delete(row.topic);
       if (await claim.markPublished(row.id)) {
         result.published += 1;
       } else {
@@ -206,7 +259,42 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     return result;
   }
 
-  private async send(row: ClaimedOutboxRow): Promise<void> {
+  /** First sight of a missing schema for a topic in this pass: count the pass, log, and spend an attempt if the budget is gone. */
+  private async onSchemaMissing(
+    claim: OutboxClaim,
+    row: ClaimedOutboxRow,
+    error: unknown,
+    missingTopics: Map<string, { attemptSpent: boolean }>,
+    result: RelayPassResult,
+  ): Promise<void> {
+    const passes = (this.missingSchemaPasses.get(row.topic) ?? 0) + 1;
+    this.missingSchemaPasses.set(row.topic, passes);
+    const state = { attemptSpent: false };
+    missingTopics.set(row.topic, state);
+    result.schemaMissing += 1;
+    this.logFailure('outbox topic has no registered schema, skipping it', error, { topic: row.topic, passes }, row.topic);
+    if (this.budgetSpent(row.topic)) {
+      state.attemptSpent = true;
+      await this.spendAttempt(claim, row, error, result);
+    }
+  }
+
+  /** True once a topic has been skipped for OUTBOX_MISSING_SCHEMA_MAX_PASSES consecutive passes. */
+  private budgetSpent(topic: string): boolean {
+    return (this.missingSchemaPasses.get(topic) ?? 0) >= this.settings.missingSchemaMaxPasses;
+  }
+
+  /** Records one failed attempt on a row; at OUTBOX_MAX_ATTEMPTS it becomes FAILED. */
+  private async spendAttempt(claim: OutboxClaim, row: ClaimedOutboxRow, error: unknown, result: RelayPassResult): Promise<void> {
+    const attempts = row.attempt_count + 1;
+    const terminal = attempts >= this.settings.maxAttempts;
+    await claim.recordFailure(row.id, attempts, terminal);
+    result.failed += 1;
+    result.exhausted += terminal ? 1 : 0;
+    this.logFailure('outbox row failed', error, { eventId: row.id, topic: row.topic, attempts, terminal }, `${row.id}:${String(terminal)}`);
+  }
+
+  private async send(row: ClaimedOutboxRow, deadline: number): Promise<void> {
     const envelope: EventEnvelope = {
       event_id: row.id,
       event_type: row.event_type,
@@ -218,8 +306,28 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     // The row's correlation id is the originating request's: log lines of the publish carry it.
     await runWithCorrelation(row.correlation_id, async () => {
       const value = await this.serializer.serialize(row.topic, envelope);
-      await this.publisher.publish({ topic: row.topic, key: row.key, value });
+      await this.withinDeadline(this.publisher.publish({ topic: row.topic, key: row.key, value }), deadline);
     });
+  }
+
+  /**
+   * Races a send against what is left of the pass deadline (plus a small grace), so a broker that
+   * accepts the connection and never answers cannot hold the claim transaction and the advisory
+   * lock open. The timeout is infrastructure-class: the row keeps its attempts. A send that loses
+   * the race may still reach the broker; consumers dedupe on event_id.
+   */
+  private async withinDeadline(send: Promise<void>, deadline: number): Promise<void> {
+    const remaining = Math.max(deadline - Date.now(), 0) + SEND_GRACE_MS;
+    let timer: NodeJS.Timeout | undefined;
+    const expiry = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new SendTimeoutError('publish did not complete before the pass deadline')), remaining);
+    });
+    try {
+      await Promise.race([send, expiry]);
+    } finally {
+      clearTimeout(timer);
+      send.catch(() => undefined); // a late failure of the abandoned send is not an unhandled rejection
+    }
   }
 
   private async runLoop(): Promise<void> {
@@ -254,10 +362,14 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     return backoffDelayMs(this.consecutiveInfrastructureFailures, this.settings.retryBaseMs, this.settings.retryMaxMs);
   }
 
-  /** One log line per distinct failure per minute: a down broker must not write two lines a second. */
-  private logFailure(message: string, error: unknown, fields: Record<string, unknown>): void {
+  /**
+   * One log line per distinct failure per minute: a down broker must not write two lines a second.
+   * `scope` makes the dedupe key specific (an event id plus whether the failure was terminal, or a
+   * topic), so a terminal "row FAILED" line is never suppressed by an earlier non-terminal one.
+   */
+  private logFailure(message: string, error: unknown, fields: Record<string, unknown>, scope = ''): void {
     const text = errorText(error);
-    if (this.errorLogs.shouldRun(`${message}:${text}`)) {
+    if (this.errorLogs.shouldRun(`${message}:${scope}:${text}`)) {
       this.logger.error({ ...fields, err: text }, message);
     }
   }
