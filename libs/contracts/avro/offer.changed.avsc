@@ -9,13 +9,11 @@
     },
     {
       "name": "event_type",
-      "type": "string",
-      "default": "offer.changed"
+      "type": "string"
     },
     {
       "name": "event_version",
-      "type": "int",
-      "default": 1
+      "type": "int"
     },
     {
       "name": "occurred_at",

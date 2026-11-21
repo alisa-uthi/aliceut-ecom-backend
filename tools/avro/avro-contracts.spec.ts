@@ -37,6 +37,8 @@ function provisionedTopics(): string[] {
 
 /** Walks up from the repo looking for the sibling documentation repo (absent in plain CI). */
 function findSpec(): string | undefined {
+  const override = process.env['KAFKA_EVENTS_SPEC'];
+  if (override && existsSync(override)) return override;
   let dir = ROOT;
   for (let i = 0; i < 5; i++) {
     const candidate = join(dir, 'aliceut-ecom-document', 'phase-1', 'technical-design', 'kafka-events.md');
@@ -75,10 +77,15 @@ describe('libs/contracts/avro', () => {
       expect(payload.name).toBe(`${schema.name}Payload`);
     });
 
-    it('should default event_type to its own topic name and event_version to 1', () => {
-      const fields = load(file).fields;
-      expect(fields.find((f) => f.name === 'event_type')?.default).toBe(topic);
-      expect(fields.find((f) => f.name === 'event_version')?.default).toBe(1);
+    it('should give no envelope field an Avro default (ADR-0034)', () => {
+      const withDefault = load(file)
+        .fields.filter((f) => 'default' in f)
+        .map((f) => f.name);
+      expect(withDefault).toEqual([]);
+    });
+
+    it('should name its own topic in the file name', () => {
+      expect(topic).toMatch(/^[a-z_]+(.[a-z_]+)+$/);
     });
 
     it('should not use a floating-point type anywhere (money travels as string)', () => {
@@ -94,10 +101,32 @@ describe('libs/contracts/avro', () => {
     const blocks = [...md.matchAll(/\*\*Avro schema\*\*\r?\n```json\r?\n([\s\S]*?)```/g)].map(
       (m) => JSON.parse(m[1] as string) as AvroRecord,
     );
-    const byTopic = new Map(blocks.map((b) => [b.fields.find((f) => f.name === 'event_type')?.default as string, b]));
+    const topics = [...md.matchAll(/^### \d+\.\d+ `([^`]+)`/gm)].map((m) => m[1] as string);
+    expect(topics).toHaveLength(blocks.length);
+    const byTopic = new Map(blocks.map((b, i) => [topics[i] as string, b]));
     expect([...byTopic.keys()].sort()).toEqual(files.map((f) => f.replace(/\.avsc$/, '')));
     for (const file of files) {
       expect(load(file)).toEqual(byTopic.get(file.replace(/\.avsc$/, '')));
     }
+  });
+
+  it('should define a nested record identically in every schema that declares it', () => {
+    const defs = new Map<string, Map<string, string[]>>();
+    const walk = (node: unknown, file: string): void => {
+      if (Array.isArray(node)) return node.forEach((n) => walk(n, file));
+      if (!node || typeof node !== 'object') return;
+      const o = node as Record<string, unknown>;
+      if (o['type'] === 'record' && typeof o['name'] === 'string') {
+        const seen = defs.get(o['name']) ?? new Map<string, string[]>();
+        const key = JSON.stringify(o);
+        seen.set(key, [...(seen.get(key) ?? []), file]);
+        defs.set(o['name'], seen);
+      }
+      Object.values(o).forEach((v) => walk(v, file));
+    };
+    for (const file of files) for (const f of load(file).fields) walk(f.type, file);
+    const shared = [...defs.entries()].filter(([, v]) => [...v.values()].flat().length > 1).map(([n]) => n);
+    const conflicting = [...defs.entries()].filter(([, v]) => v.size > 1).map(([n]) => n);
+    expect({ conflicting, shared: conflicting.length ? shared : [] }).toEqual({ conflicting: [], shared: [] });
   });
 });
