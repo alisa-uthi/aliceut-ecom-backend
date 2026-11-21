@@ -27,13 +27,29 @@ function trimSlash(url) {
   return url.replace(/\/+$/, '');
 }
 
-async function call(baseUrl, method, route, body, okStatuses) {
-  const res = await fetch(`${trimSlash(baseUrl)}${route}`, {
-    method,
-    headers: { 'Content-Type': CONTENT_TYPE, Accept: CONTENT_TYPE },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
+const DEFAULTS = { timeoutMs: 10_000, retries: 3, retryBaseMs: 500 };
+const SERVER_ERROR_FLOOR = 500;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A failed call worth repeating: the registry was unreachable or timed out, or answered 5xx. */
+class TransientError extends Error {}
+
+async function attempt(baseUrl, method, route, body, okStatuses, timeoutMs) {
+  let res;
+  let text;
+  try {
+    res = await fetch(`${trimSlash(baseUrl)}${route}`, {
+      method,
+      headers: { 'Content-Type': CONTENT_TYPE, Accept: CONTENT_TYPE },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    text = await res.text();
+  } catch (err) {
+    // fetch rejects for DNS/connect/reset failures and the timeout signal: all are transport faults.
+    throw new TransientError(`${method} ${route} -> ${err instanceof Error ? err.message : String(err)}`);
+  }
   let json = null;
   try {
     json = text ? JSON.parse(text) : null;
@@ -42,9 +58,47 @@ async function call(baseUrl, method, route, body, okStatuses) {
   }
   if (!res.ok && !(okStatuses && okStatuses.has(res.status))) {
     const detail = json && json.message ? json.message : text;
-    throw new Error(`${method} ${route} -> HTTP ${res.status}: ${detail}`);
+    const message = `${method} ${route} -> HTTP ${res.status}: ${detail}`;
+    throw res.status >= SERVER_ERROR_FLOOR ? new TransientError(message) : new Error(message);
   }
   return { status: res.status, json };
+}
+
+/**
+ * One registry call with a per-request timeout (default 10 s) and up to 3 retries on transport
+ * errors and 5xx, backing off 500 ms, 1 s, 2 s. A 4xx is the caller's mistake and is never retried.
+ */
+async function call(baseUrl, method, route, body, okStatuses, options) {
+  const { timeoutMs, retries, retryBaseMs } = { ...DEFAULTS, ...options };
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await attempt(baseUrl, method, route, body, okStatuses, timeoutMs);
+    } catch (err) {
+      if (!(err instanceof TransientError) || tries >= retries) throw err;
+      await sleep(retryBaseMs * 2 ** tries);
+    }
+  }
+}
+
+/** Object keys sorted at every level (array order kept): two spellings of one schema compare equal. */
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((k) => [k, canonical(value[k])]),
+    );
+  }
+  return value;
+}
+
+function sameSchema(a, b) {
+  try {
+    return JSON.stringify(canonical(JSON.parse(a))) === JSON.stringify(canonical(JSON.parse(b)));
+  } catch {
+    return a === b;
+  }
 }
 
 /** Minified JSON string, which is what the registry expects in the `schema` field. */
@@ -60,36 +114,49 @@ function loadSchemas(dir, prefix) {
   });
 }
 
-/** Returns one of: registered | unchanged | incompatible. Throws on transport errors. */
-async function registerOne(baseUrl, { subject, schema }) {
+/**
+ * Sets the subject's compatibility level only when it differs. GET /config/{subject} with
+ * defaultToGlobal=false answers 404 for a subject that has no level of its own yet.
+ */
+async function ensureCompatibility(baseUrl, enc, options) {
+  const current = await call(baseUrl, 'GET', `/config/${enc}?defaultToGlobal=false`, undefined, NOT_FOUND, options);
+  if (current.status === 200 && current.json && current.json.compatibilityLevel === COMPATIBILITY) return;
+  await call(baseUrl, 'PUT', `/config/${enc}`, { compatibility: COMPATIBILITY }, undefined, options);
+}
+
+/**
+ * Returns one of: registered | unchanged | incompatible. Throws on transport errors that outlast
+ * the retries.
+ *
+ * "Unchanged" means the file equals the LATEST registered version. A schema that merely matches
+ * some earlier version is NOT unchanged: POST /subjects/{subject} answers 200 for any version it
+ * has ever seen, so using it would report a revert to an old schema as a no-op and leave the new
+ * one live. Such a schema goes through the compatibility check against the latest like any other.
+ */
+async function registerOne(baseUrl, { subject, schema }, options) {
   const enc = encodeURIComponent(subject);
-  await call(baseUrl, 'PUT', `/config/${enc}`, { compatibility: COMPATIBILITY });
+  await ensureCompatibility(baseUrl, enc, options);
 
-  const found = await call(baseUrl, 'POST', `/subjects/${enc}`, { schema }, NOT_FOUND);
-  if (found.status === 200) return { outcome: 'unchanged', id: found.json && found.json.id };
-
-  const latest = await call(baseUrl, 'GET', `/subjects/${enc}/versions/latest`, undefined, NOT_FOUND);
+  const latest = await call(baseUrl, 'GET', `/subjects/${enc}/versions/latest`, undefined, NOT_FOUND, options);
   if (latest.status === 200) {
-    const check = await call(
-      baseUrl,
-      'POST',
-      `/compatibility/subjects/${enc}/versions/latest`,
-      { schema },
-    );
+    if (latest.json && typeof latest.json.schema === 'string' && sameSchema(latest.json.schema, schema)) {
+      return { outcome: 'unchanged', id: latest.json.id };
+    }
+    const check = await call(baseUrl, 'POST', `/compatibility/subjects/${enc}/versions/latest`, { schema }, undefined, options);
     if (!check.json || check.json.is_compatible !== true) return { outcome: 'incompatible' };
   }
-  const created = await call(baseUrl, 'POST', `/subjects/${enc}/versions`, { schema });
+  const created = await call(baseUrl, 'POST', `/subjects/${enc}/versions`, { schema }, undefined, options);
   return { outcome: 'registered', id: created.json && created.json.id };
 }
 
-async function registerAll({ registryUrl, schemaDir, subjectPrefix, log }) {
+async function registerAll({ registryUrl, schemaDir, subjectPrefix, log, http }) {
   const schemas = loadSchemas(schemaDir, subjectPrefix);
   if (schemas.length === 0) throw new Error(`no .avsc files in ${schemaDir}`);
   const results = [];
   for (const entry of schemas) {
     let result;
     try {
-      result = await registerOne(registryUrl, entry);
+      result = await registerOne(registryUrl, entry, http);
     } catch (err) {
       result = { outcome: 'error', error: err instanceof Error ? err.message : String(err) };
     }
@@ -122,4 +189,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { loadSchemas, registerOne, registerAll, COMPATIBILITY };
+module.exports = { loadSchemas, registerOne, registerAll, COMPATIBILITY, DEFAULTS };

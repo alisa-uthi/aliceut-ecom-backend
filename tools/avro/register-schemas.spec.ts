@@ -16,6 +16,8 @@ class FakeRegistry {
   readonly subjects = new Map<string, string[]>();
   readonly compatibility = new Map<string, string>();
   readonly requests: string[] = [];
+  /** Fault injection: the next N requests answer this status (or hang, for 0) before normal handling. */
+  faults: Array<number> = [];
   private server: Server | undefined;
   url = '';
 
@@ -43,7 +45,18 @@ class FakeRegistry {
       res.end(JSON.stringify(json));
     };
     const match = (re: RegExp): string | undefined => re.exec(url)?.[1];
+    const fault = this.faults.shift();
+    if (fault === 0) {
+      return; // never answer: the client's own timeout must fire
+    }
+    if (fault !== undefined) {
+      return send(fault, { error_code: fault * 100, message: 'injected fault' });
+    }
     let subject: string | undefined;
+    if (method === 'GET' && (subject = match(/^\/config\/([^?]+)/))) {
+      const level = this.compatibility.get(subject);
+      return level ? send(200, { compatibilityLevel: level }) : send(404, { error_code: 40408, message: 'no config' });
+    }
     if (method === 'PUT' && (subject = match(/^\/config\/(.+)$/))) {
       this.compatibility.set(subject, body.compatibility ?? '');
       return send(200, { compatibility: body.compatibility });
@@ -57,7 +70,7 @@ class FakeRegistry {
     if (method === 'GET' && (subject = match(/^\/subjects\/([^/]+)\/versions\/latest$/))) {
       const versions = this.subjects.get(subject);
       return versions
-        ? send(200, { version: versions.length, schema: versions[versions.length - 1] })
+        ? send(200, { version: versions.length, id: versions.length, schema: versions[versions.length - 1] })
         : send(404, { error_code: 40401, message: 'Subject not found' });
     }
     if (method === 'POST' && (subject = match(/^\/compatibility\/subjects\/([^/]+)\/versions\/latest$/))) {
@@ -109,6 +122,7 @@ describe('register-schemas', () => {
     fake.subjects.clear();
     fake.compatibility.clear();
     fake.requests.length = 0;
+    fake.faults = [];
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -192,6 +206,133 @@ describe('register-schemas', () => {
 
     it('should reject an empty schema directory', async () => {
       await expect(run()).rejects.toThrow('no .avsc files');
+    });
+  });
+
+  describe('"unchanged" compares against the LATEST version only (C10)', () => {
+    it('should not call a revert to an earlier version unchanged: it is checked against the latest', async () => {
+      write('thing.created', V1);
+      await run();
+      write('thing.created', V2_COMPATIBLE);
+      await run();
+      // The file goes back to V1. POST /subjects/{subject} would answer 200 (V1 was registered once),
+      // but the live latest is V2, so this is not a no-op.
+      write('thing.created', V1);
+      fake.requests.length = 0;
+
+      const { results } = await run();
+
+      expect(results[0]?.outcome).not.toBe('unchanged');
+      expect(fake.requests.some((r) => r.startsWith('POST /compatibility/subjects/'))).toBe(true);
+    });
+
+    it('should report unchanged when the file equals the latest, even if its keys are spelled in another order', async () => {
+      write('thing.created', V1);
+      await run();
+      write('thing.created', { fields: V1.fields, namespace: V1.namespace, name: V1.name, type: V1.type });
+
+      const { results } = await run();
+
+      expect(results[0]?.outcome).toBe('unchanged');
+      expect(fake.subjects.get('thing.created-value')).toHaveLength(1);
+    });
+
+    it('should never POST /subjects/{subject} to look a schema up: that answers for any prior version', async () => {
+      write('thing.created', V1);
+
+      await run();
+      await run();
+
+      expect(fake.requests.filter((r) => /^POST \/subjects\/[^/]+$/.test(r))).toEqual([]);
+    });
+  });
+
+  describe('subject config is read before it is written (C10)', () => {
+    it('should PUT /config only when the level differs, and not on a second run', async () => {
+      write('thing.created', V1);
+
+      await run();
+      const firstPuts = fake.requests.filter((r) => r.startsWith('PUT /config/')).length;
+      fake.requests.length = 0;
+      await run();
+
+      expect(firstPuts).toBe(1);
+      expect(fake.requests.filter((r) => r.startsWith('PUT '))).toEqual([]);
+      expect(fake.requests.some((r) => r.startsWith('GET /config/thing.created-value'))).toBe(true);
+    });
+
+    it('should correct a subject whose level is not BACKWARD', async () => {
+      write('thing.created', V1);
+      await run();
+      fake.compatibility.set('thing.created-value', 'NONE');
+
+      await run();
+
+      expect(fake.compatibility.get('thing.created-value')).toBe('BACKWARD');
+    });
+  });
+
+  describe('timeouts and retries (C10)', () => {
+    const quick = { timeoutMs: 150, retries: 3, retryBaseMs: 1 };
+
+    it('should retry a 5xx and then succeed', async () => {
+      write('thing.created', V1);
+      fake.faults = [503, 502];
+
+      const { ok, results } = await registerAll({ registryUrl: fake.url, schemaDir: dir, http: quick });
+
+      expect(ok).toBe(true);
+      expect(results[0]?.outcome).toBe('registered');
+    });
+
+    it('should retry a request that times out, then succeed', async () => {
+      write('thing.created', V1);
+      fake.faults = [0];
+
+      const { ok } = await registerAll({ registryUrl: fake.url, schemaDir: dir, http: quick });
+
+      expect(ok).toBe(true);
+    });
+
+    it('should give up after three retries on a persistent 5xx and report an error', async () => {
+      write('thing.created', V1);
+      fake.faults = [500, 500, 500, 500, 500, 500];
+
+      const { ok, results } = await registerAll({ registryUrl: fake.url, schemaDir: dir, http: quick });
+
+      expect(ok).toBe(false);
+      expect(results[0]).toMatchObject({ outcome: 'error', error: expect.stringContaining('HTTP 500') as string });
+      expect(fake.requests.filter((r) => r.startsWith('GET /config/'))).toHaveLength(4); // 1 try + 3 retries
+    });
+
+    it('should NOT retry a 4xx', async () => {
+      write('thing.created', V1);
+      fake.faults = [422];
+
+      const { results } = await registerAll({ registryUrl: fake.url, schemaDir: dir, http: quick });
+
+      expect(results[0]?.outcome).toBe('error');
+      expect(fake.requests.filter((r) => r.startsWith('GET /config/'))).toHaveLength(1);
+    });
+
+    it('should time out a hung registry rather than wait forever', async () => {
+      write('thing.created', V1);
+      fake.faults = [0, 0, 0, 0];
+      const started = Date.now();
+
+      const { ok } = await registerAll({ registryUrl: fake.url, schemaDir: dir, http: { timeoutMs: 100, retries: 3, retryBaseMs: 1 } });
+
+      expect(ok).toBe(false);
+      expect(Date.now() - started).toBeLessThan(5000);
+    });
+
+    it('should default to a 10 s timeout and 3 retries', () => {
+       
+      expect(jest.requireActual<{ DEFAULTS: unknown }>('./register-schemas').DEFAULTS).toEqual({
+        timeoutMs: 10_000,
+        retries: 3,
+        retryBaseMs: 500,
+      });
     });
   });
 
