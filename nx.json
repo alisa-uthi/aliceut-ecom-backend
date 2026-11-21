@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "useDaemonProcess": false,
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json"],
+    "sharedGlobals": ["{workspaceRoot}/eslint.config.mjs", "{workspaceRoot}/jest.preset.js"]
+  },
+  "targetDefaults": {
+    "build": { "cache": true, "dependsOn": [], "inputs": ["default", "sharedGlobals"], "outputs": ["{workspaceRoot}/dist/{projectRoot}"] },
+    "lint": { "cache": true, "inputs": ["default", "sharedGlobals"] },
+    "test": { "cache": true, "inputs": ["default", "sharedGlobals"], "outputs": ["{workspaceRoot}/coverage/{projectRoot}"] }
+  }
+}
