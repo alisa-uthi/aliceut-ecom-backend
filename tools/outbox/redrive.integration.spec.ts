@@ -8,8 +8,25 @@ jest.setTimeout(180_000);
 const ID = '019268ab-0000-7000-8000-000000000001';
 
 describe('parseRedriveArgs', () => {
-  it('should parse no arguments as "everything, for real"', () => {
-    expect(parseRedriveArgs([])).toEqual({});
+  it('should REFUSE a bare invocation: re-driving every FAILED row releases every blocked aggregate at once', () => {
+    expect(() => parseRedriveArgs([])).toThrow(RedriveUsageError);
+    expect(() => parseRedriveArgs([])).toThrow(/without --all/);
+  });
+
+  it('should accept --all as the explicit "everything, for real"', () => {
+    expect(parseRedriveArgs(['--all'])).toEqual({});
+  });
+
+  it('should accept a dry run with no filter and no --all: it changes nothing', () => {
+    expect(parseRedriveArgs(['--dry-run'])).toEqual({ dryRun: true });
+  });
+
+  it('should accept --all with --dry-run', () => {
+    expect(parseRedriveArgs(['--all', '--dry-run'])).toEqual({ dryRun: true });
+  });
+
+  it.each([[['--all', '--topic', 'a.b']], [['--all', '--id', ID]]])('should refuse --all combined with a filter: %j', (argv) => {
+    expect(() => parseRedriveArgs(argv)).toThrow(/--all cannot be combined/);
   });
 
   it('should parse topic, id and dry-run', () => {
@@ -72,6 +89,16 @@ describe('runRedrive (real Postgres)', () => {
 
     expect(out).toContain('1 FAILED outbox row(s) would be re-driven');
     expect(await status()).toBe('FAILED');
+  });
+
+  it('should refuse a bare real run and leave the row FAILED, and re-drive it once --all is given', async () => {
+    await expect(runRedrive(db.url, [])).rejects.toBeInstanceOf(RedriveUsageError);
+    expect(await status()).toBe('FAILED');
+
+    const out = await runRedrive(db.url, ['--all']);
+
+    expect(out).toContain('1 FAILED outbox row(s) re-driven to PENDING');
+    expect(await status()).toBe('PENDING');
   });
 
   it('should re-drive for real and print per-topic counts', async () => {

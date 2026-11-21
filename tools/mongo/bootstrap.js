@@ -64,10 +64,26 @@ function keyShape(key) {
 function assertSameShape(collection, name, key, options, have) {
   const wantUnique = options.unique === true;
   const haveUnique = have.unique === true;
-  if (keyShape(have.key) !== keyShape(key) || haveUnique !== wantUnique) {
+  // Options that change WHAT an index covers or how it matches. A TTL's expireAfterSeconds is
+  // excluded on purpose: it is corrected in place below.
+  const wantFilter = JSON.stringify(options.partialFilterExpression ?? null);
+  const haveFilter = JSON.stringify(have.partialFilterExpression ?? null);
+  const wantSparse = options.sparse === true;
+  const haveSparse = have.sparse === true;
+  const wantCollation = JSON.stringify(options.collation ?? null);
+  const haveCollation = JSON.stringify(have.collation ?? null);
+  const differs = [];
+  if (keyShape(have.key) !== keyShape(key)) differs.push('key');
+  if (haveUnique !== wantUnique) differs.push('unique');
+  if (haveFilter !== wantFilter) differs.push('partialFilterExpression');
+  if (haveSparse !== wantSparse) differs.push('sparse');
+  if (haveCollation !== wantCollation) differs.push('collation');
+  // A TTL index and a plain one on the same key are different indexes.
+  if ((options.expireAfterSeconds === undefined) !== (have.expireAfterSeconds === undefined)) differs.push('expireAfterSeconds (TTL vs non-TTL)');
+  if (differs.length > 0) {
     throw new Error(
       `index ${collection}.${name} already exists with a different definition ` +
-        `(expected key ${JSON.stringify(key)}${wantUnique ? ' unique' : ''}, ` +
+        `(differs in: ${differs.join(', ')}; expected key ${JSON.stringify(key)}${wantUnique ? ' unique' : ''}, ` +
         `found key ${JSON.stringify(have.key)}${haveUnique ? ' unique' : ''}). ` +
         'Refusing to skip it: drop or rename the old index deliberately, then re-run.',
     );
@@ -118,7 +134,8 @@ async function main() {
   const { MongoClient } = require('mongodb');
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('MONGODB_URI is not set');
-  const client = new MongoClient(uri);
+  // A bootstrap against an unreachable MongoDB must fail in seconds, not sit on the driver's 30 s default.
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
   try {
     await client.connect();
     const dbName = databaseNameFromUri(uri);

@@ -128,7 +128,7 @@ describe('mongo bootstrap', () => {
       await drift.collection('audit_logs').dropIndex('event_id_unique');
       await drift.collection('audit_logs').createIndex({ event_id: 1 }, { name: 'event_id_unique' });
 
-      await expect(bootstrap(drift)).rejects.toThrow(/expected key \{"event_id":1\} unique, found key \{"event_id":1\}\./);
+      await expect(bootstrap(drift)).rejects.toThrow(/differs in: unique; expected key \{"event_id":1\} unique, found key \{"event_id":1\}\./);
     });
 
     it('should FAIL when a compound index has the same fields in a different order', async () => {
@@ -138,6 +138,45 @@ describe('mongo bootstrap', () => {
       await drift.collection('audit_logs').createIndex({ occurred_at: -1, entity_id: 1 }, { name: 'entity_id_occurred_at' });
 
       await expect(bootstrap(drift)).rejects.toThrow(/audit_logs\.entity_id_occurred_at already exists with a different definition/);
+    });
+
+    it('should FAIL naming partialFilterExpression when an index of the right name and key has a partial filter the spec does not', async () => {
+      if (!client) return;
+      const coll = drift.collection('audit_logs');
+      await coll.dropIndex('entity_id_occurred_at').catch(() => undefined);
+      await coll.createIndex({ entity_id: 1, occurred_at: -1 }, { name: 'entity_id_occurred_at', partialFilterExpression: { entity_id: { $exists: true } } });
+
+      await expect(bootstrap(drift)).rejects.toThrow(/entity_id_occurred_at already exists with a different definition \(differs in: partialFilterExpression/);
+      await coll.dropIndex('entity_id_occurred_at');
+    });
+
+    it('should FAIL naming sparse when an index is sparse and the spec says it is not', async () => {
+      if (!client) return;
+      const coll = drift.collection('audit_logs');
+      await coll.createIndex({ entity_id: 1, occurred_at: -1 }, { name: 'entity_id_occurred_at', sparse: true });
+
+      await expect(bootstrap(drift)).rejects.toThrow(/differs in: sparse/);
+      await coll.dropIndex('entity_id_occurred_at');
+    });
+
+    it('should FAIL naming collation when an index has a collation the spec does not', async () => {
+      if (!client) return;
+      const coll = drift.collection('audit_logs');
+      await coll.createIndex({ entity_id: 1, occurred_at: -1 }, { name: 'entity_id_occurred_at', collation: { locale: 'en', strength: 2 } });
+
+      await expect(bootstrap(drift)).rejects.toThrow(/differs in: collation/);
+      await coll.dropIndex('entity_id_occurred_at');
+    });
+
+    it('should FAIL when a TTL index has been replaced by a plain index of the same name, and report every difference at once', async () => {
+      if (!client) return;
+      const coll = drift.collection('audit_logs');
+      await coll.dropIndex('occurred_at_ttl');
+      await coll.createIndex({ occurred_at: 1 }, { name: 'occurred_at_ttl' });
+
+      await expect(bootstrap(drift)).rejects.toThrow(/occurred_at_ttl already exists with a different definition \(differs in: expireAfterSeconds \(TTL vs non-TTL\)/);
+      await coll.dropIndex('occurred_at_ttl');
+      await coll.createIndex({ occurred_at: 1 }, { name: 'occurred_at_ttl', expireAfterSeconds: 63072000 });
     });
 
     it('should still pass, and correct a TTL, when only expireAfterSeconds differs', async () => {
