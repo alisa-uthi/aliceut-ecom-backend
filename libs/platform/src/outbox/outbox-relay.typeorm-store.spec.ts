@@ -197,7 +197,20 @@ describe('OutboxRelayTypeOrmStore (unit, fake query runner)', () => {
 
       const claimSql = fake.queries[1]?.sql ?? '';
       expect(claimSql).toContain('e.attempt_count > 0 AND');
-      expect(claimSql).toContain("b.publication_status = 'FAILED'");
+      expect(claimSql).toContain('b.attempt_count > 0'); // an earlier row only blocks its key while it is itself backing off
+    });
+
+    it('should take the FAILED keys once per claim as a hashed set, not probe for a FAILED row per candidate (item 3)', async () => {
+      const fake = fakeRunner({});
+
+      await storeWith(fake).claimBatch(5, BACKOFF, () => Promise.resolve());
+
+      const claimSql = fake.queries[1]?.sql ?? '';
+      expect(claimSql).toContain('WITH failed_keys AS MATERIALIZED (');
+      expect(claimSql).toContain("SELECT DISTINCT key FROM platform.outbox_event WHERE publication_status = 'FAILED'");
+      expect(claimSql).toContain('e.key NOT IN (SELECT key FROM failed_keys)');
+      // The per-candidate probe must not look for FAILED rows any more: that was the 250 ms plan.
+      expect(claimSql).not.toMatch(/b\.publication_status = 'FAILED'/);
     });
   });
 
