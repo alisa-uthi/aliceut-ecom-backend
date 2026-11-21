@@ -1,9 +1,11 @@
-import { VersioningType, type INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
-import { workersEnvSchema } from '../src/config/env.validation';
+import { configureApp, configureObservability } from '@lib/shared';
+
+import { WORKERS_ENV_FILE_PATHS, workersEnvSchema } from '../src/config/env.validation';
 import { WorkersModule } from '../src/workers.module';
 
 describe('workers health (integration)', () => {
@@ -14,8 +16,8 @@ describe('workers health (integration)', () => {
     process.env['LOG_LEVEL'] = 'fatal';
     const moduleRef = await Test.createTestingModule({ imports: [WorkersModule] }).compile();
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api');
-    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+    // The same shared wiring main.ts runs: prefix, versioning, pipe, filter, correlation.
+    configureApp(app, configureObservability(app));
     await app.init();
   });
 
@@ -30,13 +32,22 @@ describe('workers health (integration)', () => {
     expect(res.headers['x-correlation-id']).toMatch(/^[0-9a-f]{8}-/);
   });
 
-  it('should have no unversioned alias', async () => {
-    await request(app.getHttpServer() as App).get('/health').expect(404);
+  it('should have no unversioned alias and a NOT_FOUND envelope for it', async () => {
+    const res = await request(app.getHttpServer() as App).get('/health').expect(404);
     await request(app.getHttpServer() as App).get('/api/health').expect(404);
+
+    expect(res.body).toMatchObject({ statusCode: 404, error: 'NOT_FOUND' });
   });
 
-  it('should default PORT_WORKERS to 3001 and require NODE_ENV', () => {
+  it('should serve no CORS headers: workers has no browser clients', async () => {
+    const res = await request(app.getHttpServer() as App).get('/api/v1/health').set('Origin', 'http://localhost:4200').expect(200);
+
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('should default PORT_WORKERS to 3001, require NODE_ENV and read the workers env files', () => {
     expect(workersEnvSchema.validate({ NODE_ENV: 'test' }).value).toMatchObject({ PORT_WORKERS: 3001 });
     expect(workersEnvSchema.validate({}).error?.message).toContain('NODE_ENV');
+    expect(WORKERS_ENV_FILE_PATHS).toEqual(['apps/workers/.env', '.env']);
   });
 });
