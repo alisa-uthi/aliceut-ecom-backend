@@ -24,3 +24,16 @@ export class EventSerializationError extends AppError {
     super(message, context);
   }
 }
+
+/**
+ * The relay could not reach what it needs to serialise or publish (Schema Registry down, subject
+ * not registered yet). Nothing is wrong with the row, so it never spends an attempt: the relay
+ * stops the pass and backs off as a whole.
+ */
+export class EventInfrastructureError extends AppError {
+  readonly code = 'EVENT_INFRASTRUCTURE_UNAVAILABLE';
+
+  constructor(message: string, context?: Record<string, unknown>) {
+    super(message, context);
+  }
+}

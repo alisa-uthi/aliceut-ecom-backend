@@ -14,6 +14,7 @@ export type {
   ClaimedOutboxRow,
   ClaimResult,
   IOutboxRelayStore,
+  BackoffPolicy,
   OutboxBacklog,
   OutboxClaim,
 } from './src/outbox/outbox-relay.types';
@@ -52,5 +53,7 @@ export type {
   ProbeOutcome,
 } from './src/health/health.types';
 export { ProcessedEventTypeOrmStore, PROCESSED_OUTCOME_OK } from './src/idempotency/processed-event.typeorm-store';
-export { EventSerializationError, OutboxTransactionRequiredError } from './src/errors/platform-errors';
+export { redriveFailedOutbox } from './src/outbox/outbox-redrive';
+export type { RedriveFilter, RedriveResult } from './src/outbox/outbox-redrive';
+export { EventInfrastructureError, EventSerializationError, OutboxTransactionRequiredError } from './src/errors/platform-errors';
 export { PlatformModule } from './src/platform.module';

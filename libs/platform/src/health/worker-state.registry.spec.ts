@@ -114,18 +114,18 @@ describe('worker state probes', () => {
   describe('outbox relay', () => {
     it('should be up with backlog detail when this process holds the lock', async () => {
       const registry = new WorkerStateRegistry();
-      registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0 }) });
+      registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
       const outcome = await new OutboxRelayProbe(registry).check();
 
-      expect(outcome).toEqual({ state: 'up', detail: { lockHeld: true, pendingCount: 0, oldestPendingAgeMs: 0 } });
+      expect(outcome).toEqual({ state: 'up', detail: { lockHeld: true, pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 } });
     });
 
     it('should be down, non-fatal, with the backlog when the lock is not held', async () => {
       const registry = new WorkerStateRegistry();
       registry.registerRelay({
         lockHeld: () => false,
-        backlog: () => Promise.resolve({ pendingCount: 1842, oldestPendingAgeMs: 92_000 }),
+        backlog: () => Promise.resolve({ pendingCount: 1842, oldestPendingAgeMs: 92_000, failedCount: 0, oldestFailedAgeMs: 0 }),
       });
       const probe = new OutboxRelayProbe(registry);
 

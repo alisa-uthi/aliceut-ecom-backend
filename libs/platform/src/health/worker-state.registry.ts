@@ -18,6 +18,8 @@ export interface ConsumerGroupStateSource {
 export interface RelayBacklog {
   pendingCount: number;
   oldestPendingAgeMs: number;
+  failedCount: number;
+  oldestFailedAgeMs: number;
 }
 
 /** The outbox relay's lock and backlog (health.md: `outboxRelay`). */
@@ -130,8 +132,12 @@ export class ConsumersProbe implements DependencyProbe {
 }
 
 /**
- * `outboxRelay` (non-fatal): down, hence `degraded`, when this process does not hold the relay
- * lock. A relay that was never registered is reported `down` with `lockHeld: false`, honestly.
+ * `outboxRelay` (non-fatal): `down`, hence `degraded`, when this process does not hold the relay
+ * lock OR any outbox row is FAILED. `lockHeld` is the relay's own report: the lock is transaction
+ * scoped, so it reads true only while the last pass acquired it. A FAILED row is an event that
+ * never reached Kafka and blocks its aggregate until re-driven, so it must be visible. The spec
+ * (health.md) names only the lock; the FAILED condition is an addition and stays non-fatal for the
+ * same reason the lock does: a restart cures neither. A relay that never registered is `down`.
  */
 export class OutboxRelayProbe implements DependencyProbe {
   readonly name = 'outboxRelay';
@@ -146,7 +152,19 @@ export class OutboxRelayProbe implements DependencyProbe {
     }
     const lockHeld = source.lockHeld();
     const backlog = await source.backlog();
-    const detail = { lockHeld, pendingCount: backlog.pendingCount, oldestPendingAgeMs: backlog.oldestPendingAgeMs };
-    return lockHeld ? { state: 'up', detail } : { state: 'down', reason: 'advisory lock not held', detail };
+    const detail = {
+      lockHeld,
+      pendingCount: backlog.pendingCount,
+      oldestPendingAgeMs: backlog.oldestPendingAgeMs,
+      failedCount: backlog.failedCount,
+      oldestFailedAgeMs: backlog.oldestFailedAgeMs,
+    };
+    if (!lockHeld) {
+      return { state: 'down', reason: 'advisory lock not held', detail };
+    }
+    if (backlog.failedCount > 0) {
+      return { state: 'down', reason: `${backlog.failedCount} outbox rows FAILED; re-drive with npm run outbox:redrive`, detail };
+    }
+    return { state: 'up', detail };
   }
 }

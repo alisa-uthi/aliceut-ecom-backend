@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, type QueryRunner } from 'typeorm';
 
 import type {
+  BackoffPolicy,
   ClaimedOutboxRow,
   ClaimResult,
   IOutboxRelayStore,
@@ -9,17 +10,36 @@ import type {
   OutboxClaim,
 } from './outbox-relay.types';
 
-/** Key of the relay's session-level advisory lock; `hashtext` as every other job (cleanup-jobs.md). */
+/** Key of the relay's advisory lock, hashed with `hashtext` as every other job (cleanup-jobs.md). */
 export const OUTBOX_RELAY_LOCK_KEY = 'outbox-relay';
 
+/** SQL mirror of `backoffDelayMs` in apps/workers: base * 2^(attempts-1), capped (exponent clamped). */
+const backoffMs = (alias: string): string =>
+  `LEAST($3::float8, $2::float8 * power(2, LEAST(${alias}.attempt_count - 1, 30)))`;
+const elapsedMs = (alias: string): string => `(EXTRACT(EPOCH FROM (now() - ${alias}.updated_at)) * 1000)`;
+/**
+ * A row is backing off only after a failure (attempt_count > 0): `updated_at` of a NEW row is
+ * written by the app clock, and `now() - updated_at` can be negative under clock skew, which must
+ * never hold a new event back. A retry row's `updated_at` is the database's own now().
+ */
+const inBackoff = (alias: string): string => `(${alias}.attempt_count > 0 AND ${elapsedMs(alias)} < ${backoffMs(alias)})`;
+
+// $1 limit, $2 base ms, $3 max ms.
 const CLAIM_SQL = `
-  SELECT id, key, topic, event_type, event_version, payload, correlation_id, occurred_at,
-         attempt_count, (EXTRACT(EPOCH FROM (now() - updated_at)) * 1000)::float8 AS idle_ms
-    FROM platform.outbox_event
-   WHERE publication_status = 'PENDING'
-   ORDER BY created_at, id
+  SELECT e.id, e.key, e.topic, e.event_type, e.event_version, e.payload, e.correlation_id,
+         e.occurred_at, e.attempt_count
+    FROM platform.outbox_event e
+   WHERE e.publication_status = 'PENDING'
+     AND NOT ${inBackoff('e')}
+     AND NOT EXISTS (
+           SELECT 1 FROM platform.outbox_event b
+            WHERE b.key = e.key
+              AND b.publication_status <> 'PUBLISHED'
+              AND (b.created_at, b.id) < (e.created_at, e.id)
+              AND (b.publication_status = 'FAILED' OR ${inBackoff('b')}))
+   ORDER BY e.created_at, e.id
    LIMIT $1
-   FOR UPDATE SKIP LOCKED`;
+   FOR UPDATE OF e SKIP LOCKED`;
 
 // CTE + SELECT so the driver returns rows (a bare UPDATE returns a [rows, count] tuple).
 const MARK_PUBLISHED_SQL = `
@@ -40,17 +60,31 @@ const RECORD_FAILURE_SQL = `
     RETURNING id)
   SELECT count(*)::int AS n FROM u`;
 
+/**
+ * Four scalar subqueries, each served by a partial index (ix_outbox_event_pending / _failed), so
+ * the health probe never aggregates the whole table. Ages are clamped at 0: `created_at` is written
+ * by the app clock and can be ahead of the database's.
+ */
 const BACKLOG_SQL = `
-  SELECT count(*) FILTER (WHERE publication_status = 'PENDING')::int AS pending_count,
-         count(*) FILTER (WHERE publication_status = 'FAILED')::int AS failed_count,
-         -- created_at is written by the app clock: clamp so skew never yields a negative age.
-         GREATEST(COALESCE((EXTRACT(EPOCH FROM (now() - min(created_at) FILTER (WHERE publication_status = 'PENDING'))) * 1000)::float8, 0), 0) AS oldest_pending_age_ms
-    FROM platform.outbox_event`;
+  SELECT
+    (SELECT count(*) FROM platform.outbox_event WHERE publication_status = 'PENDING')::int AS pending_count,
+    (SELECT count(*) FROM platform.outbox_event WHERE publication_status = 'FAILED')::int AS failed_count,
+    GREATEST(COALESCE((SELECT EXTRACT(EPOCH FROM (now() - created_at)) * 1000
+                         FROM platform.outbox_event WHERE publication_status = 'PENDING'
+                        ORDER BY created_at, id LIMIT 1), 0), 0)::float8 AS oldest_pending_age_ms,
+    GREATEST(COALESCE((SELECT EXTRACT(EPOCH FROM (now() - updated_at)) * 1000
+                         FROM platform.outbox_event WHERE publication_status = 'FAILED'
+                        ORDER BY updated_at LIMIT 1), 0), 0)::float8 AS oldest_failed_age_ms`;
+
+interface PostgresRunner {
+  releasePostgresConnection?: (error?: Error) => Promise<void>;
+}
 
 /**
- * TypeORM adapter for the relay port. One dedicated connection per pass holds both the advisory
- * lock (session level) and the claim transaction, so the lock and the row locks share a lifetime:
- * if the process dies, Postgres drops the connection, rolls the claim back and releases the lock.
+ * TypeORM adapter for the relay port. One dedicated connection per pass holds the claim
+ * transaction AND a transaction-scoped advisory lock (`pg_try_advisory_xact_lock`). Both end with
+ * the transaction, commit or rollback, so no lock can outlive a pass or return to the pool: if the
+ * process dies, Postgres drops the connection and rolls back, releasing row locks and the lock.
  */
 @Injectable()
 export class OutboxRelayTypeOrmStore implements IOutboxRelayStore {
@@ -58,44 +92,43 @@ export class OutboxRelayTypeOrmStore implements IOutboxRelayStore {
 
   constructor(private readonly dataSource: DataSource) {}
 
-  async claimBatch<T>(limit: number, fn: (claim: OutboxClaim) => Promise<T>): Promise<ClaimResult<T>> {
+  async claimBatch<T>(limit: number, backoff: BackoffPolicy, fn: (claim: OutboxClaim) => Promise<T>): Promise<ClaimResult<T>> {
     const runner = this.dataSource.createQueryRunner();
-    let locked = false;
+    let poisoned: Error | undefined;
     try {
       await runner.connect();
-      const lock = await rows<{ acquired: boolean }>(
-        runner,
-        'SELECT pg_try_advisory_lock(hashtext($1)) AS acquired',
-        [OUTBOX_RELAY_LOCK_KEY],
-      );
-      locked = lock[0]?.acquired === true;
-      if (!locked) {
-        return { acquired: false };
-      }
       await runner.startTransaction();
       try {
-        const claimed = await rows<ClaimedOutboxRow>(runner, CLAIM_SQL, [limit]);
+        const lock = await rows<{ acquired: boolean }>(runner, 'SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired', [
+          OUTBOX_RELAY_LOCK_KEY,
+        ]);
+        if (lock[0]?.acquired !== true) {
+          await runner.rollbackTransaction();
+          return { acquired: false };
+        }
+        const claimed = await rows<ClaimedOutboxRow>(runner, CLAIM_SQL, [limit, backoff.baseMs, backoff.maxMs]);
         const result = await fn(this.buildClaim(runner, claimed));
         await runner.commitTransaction();
         return { acquired: true, result };
       } catch (error) {
-        await this.rollbackQuietly(runner);
+        poisoned = await this.rollbackQuietly(runner);
         throw error;
       }
     } finally {
-      await this.unlockAndRelease(runner, locked);
+      await this.release(runner, poisoned);
     }
   }
 
   async backlog(): Promise<OutboxBacklog> {
     const result = await this.dataSource.query<
-      Array<{ pending_count: number; failed_count: number; oldest_pending_age_ms: number }>
+      Array<{ pending_count: number; failed_count: number; oldest_pending_age_ms: number; oldest_failed_age_ms: number }>
     >(BACKLOG_SQL);
     const row = result[0];
     return {
       pendingCount: row?.pending_count ?? 0,
       failedCount: row?.failed_count ?? 0,
-      oldestPendingAgeMs: Math.round(row?.oldest_pending_age_ms ?? 0),
+      oldestPendingAgeMs: Math.max(0, Math.round(row?.oldest_pending_age_ms ?? 0)),
+      oldestFailedAgeMs: Math.max(0, Math.round(row?.oldest_failed_age_ms ?? 0)),
     };
   }
 
@@ -111,32 +144,33 @@ export class OutboxRelayTypeOrmStore implements IOutboxRelayStore {
     };
   }
 
-  private async rollbackQuietly(runner: QueryRunner): Promise<void> {
+  /** Returns the error when the rollback itself failed: the connection's state is then unknown. */
+  private async rollbackQuietly(runner: QueryRunner): Promise<Error | undefined> {
+    if (!runner.isTransactionActive) {
+      return undefined;
+    }
     try {
-      if (runner.isTransactionActive) {
-        await runner.rollbackTransaction();
-      }
+      await runner.rollbackTransaction();
+      return undefined;
     } catch (error) {
-      // The connection is usually already gone (a killed relay); Postgres has rolled back for us.
+      // A killed relay's connection is already gone and Postgres has rolled back for us.
       this.logger.warn(`outbox relay rollback failed: ${errorText(error)}`);
+      return error instanceof Error ? error : new Error(errorText(error));
     }
   }
 
   /**
-   * A session lock must never go back to the pool held: the next pass on that connection would
-   * re-enter it and every other replica would read `lock_held` until the connection recycled
-   * (cleanup-jobs.md, "The lock connection is never returned dirty").
+   * A connection whose rollback failed may still hold an open transaction, and with it row locks:
+   * it is destroyed (released with an error, which makes the pool discard it) rather than reused.
    */
-  private async unlockAndRelease(runner: QueryRunner, locked: boolean): Promise<void> {
+  private async release(runner: QueryRunner, poisoned: Error | undefined): Promise<void> {
     try {
-      if (locked && !runner.isReleased) {
-        await runner.query('SELECT pg_advisory_unlock_all()');
+      const destroy = (runner as unknown as PostgresRunner).releasePostgresConnection;
+      if (poisoned !== undefined && typeof destroy === 'function') {
+        await destroy.call(runner, poisoned);
+      } else {
+        await runner.release();
       }
-    } catch (error) {
-      this.logger.warn(`outbox relay unlock failed: ${errorText(error)}`);
-    }
-    try {
-      await runner.release();
     } catch (error) {
       this.logger.warn(`outbox relay release failed: ${errorText(error)}`);
     }
