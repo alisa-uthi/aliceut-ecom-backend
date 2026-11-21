@@ -1,0 +1,28 @@
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+
+import { CorrelationMiddleware } from '@lib/shared';
+
+import { WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';
+import { WorkersHealthController } from './health/workers-health.controller';
+
+/**
+ * Workers composition root. Sprint 0 wires no outbox relay, consumer or scheduler: each is added
+ * here with the module that owns it. The process still serves HTTP, solely for /api/v1/health.
+ */
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: '.env',
+      validationSchema: workersEnvSchema,
+      validationOptions: WORKERS_ENV_VALIDATION_OPTIONS,
+    }),
+  ],
+  controllers: [WorkersHealthController],
+})
+export class WorkersModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(CorrelationMiddleware).forRoutes('*path');
+  }
+}
