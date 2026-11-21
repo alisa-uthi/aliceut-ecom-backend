@@ -44,7 +44,9 @@ describe('MetricsRegistry', () => {
 
       expect(status).toBe(200);
       expect(contentType).toContain('text/plain');
-      expect(body.match(/^# TYPE (\S+)/gm)).toEqual(['# TYPE aliceut_metrics_collect_errors_total counter']);
+      expect([...body.matchAll(/^# TYPE (\S+) (\S+)/gm)].map((m) => `${m[1]} ${m[2]}`)).toEqual([
+        'aliceut_metrics_collect_errors_total counter',
+      ]);
       expect(body).toMatch(/^aliceut_metrics_collect_errors_total 0$/m);
     });
   });
