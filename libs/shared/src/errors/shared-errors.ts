@@ -58,17 +58,3 @@ export class SellerSuspendedError extends AppError {
     super('Seller account is suspended.');
   }
 }
-
-/** Every concrete class above, so tests can prove each code is mapped. */
-export const SHARED_APP_ERROR_CLASSES = [
-  NotFoundError,
-  UnauthorizedError,
-  ForbiddenError,
-  ForbiddenOperationError,
-  ConflictError,
-  UnprocessableError,
-  InvalidCursorError,
-  EmailNotVerifiedError,
-  SellerNotApprovedError,
-  SellerSuspendedError,
-] as const;

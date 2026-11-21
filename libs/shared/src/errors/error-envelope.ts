@@ -9,7 +9,10 @@ export interface FieldError {
   message: string;
 }
 
-/** The standard error shape (api-conventions "Standard Error Shape"). */
+/**
+ * The standard error shape (api-conventions "Standard Error Shape", ADR-0030). `error` is always
+ * an upper-snake code: a status name for framework errors, the AppError's own code otherwise.
+ */
 export interface ErrorEnvelope {
   statusCode: number;
   error: string;
@@ -19,8 +22,32 @@ export interface ErrorEnvelope {
 }
 
 export const INTERNAL_ERROR_MESSAGE = 'An unexpected error occurred.';
+export const INTERNAL_ERROR_CODE = 'INTERNAL_SERVER_ERROR';
 
-const HTTP_PHRASES: Readonly<Record<number, string>> = {
+const STATUS_CODES: Readonly<Record<number, string>> = {
+  400: 'BAD_REQUEST',
+  401: 'UNAUTHORIZED',
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+  405: 'METHOD_NOT_ALLOWED',
+  409: 'CONFLICT',
+  413: 'PAYLOAD_TOO_LARGE',
+  415: 'UNSUPPORTED_MEDIA_TYPE',
+  422: 'UNPROCESSABLE',
+  429: 'TOO_MANY_REQUESTS',
+  500: INTERNAL_ERROR_CODE,
+  502: 'BAD_GATEWAY',
+  503: 'SERVICE_UNAVAILABLE',
+  504: 'GATEWAY_TIMEOUT',
+};
+
+/** Upper-snake status name for an HTTP status (ADR-0030). Unlisted statuses become `HTTP_<n>`. */
+export function statusErrorCode(status: number): string {
+  return STATUS_CODES[status] ?? (status >= 500 ? INTERNAL_ERROR_CODE : `HTTP_${status}`);
+}
+
+/** Human reason phrase used as the generic `message` for a framework error. */
+const REASON_PHRASES: Readonly<Record<number, string>> = {
   400: 'Bad Request',
   401: 'Unauthorized',
   403: 'Forbidden',
@@ -38,7 +65,7 @@ const HTTP_PHRASES: Readonly<Record<number, string>> = {
 };
 
 export function httpPhrase(status: number): string {
-  return HTTP_PHRASES[status] ?? (status >= 500 ? 'Internal Server Error' : 'Error');
+  return REASON_PHRASES[status] ?? (status >= 500 ? 'Internal Server Error' : 'Error');
 }
 
 export function buildAppErrorEnvelope(error: AppError): ErrorEnvelope {
@@ -54,7 +81,7 @@ export function buildAppErrorEnvelope(error: AppError): ErrorEnvelope {
 export function buildInternalErrorEnvelope(): ErrorEnvelope {
   return {
     statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-    error: 'INTERNAL_SERVER_ERROR',
+    error: INTERNAL_ERROR_CODE,
     message: INTERNAL_ERROR_MESSAGE,
   };
 }

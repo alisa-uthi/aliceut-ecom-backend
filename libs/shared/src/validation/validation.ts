@@ -24,7 +24,7 @@ export function flattenValidationErrors(errors: readonly ValidationError[], pare
 export function validationExceptionFactory(errors: ValidationError[]): BadRequestException {
   const body: ErrorEnvelope = {
     statusCode: 400,
-    error: 'Bad Request',
+    error: 'BAD_REQUEST',
     message: VALIDATION_FAILED_MESSAGE,
     errors: flattenValidationErrors(errors),
   };
@@ -37,6 +37,9 @@ export const GLOBAL_VALIDATION_PIPE_OPTIONS: ValidationPipeOptions = {
   forbidNonWhitelisted: true,
   transform: true,
   transformOptions: { enableImplicitConversion: false },
+  // Never echo the rejected object or value back through the validation error tree: a failed
+  // login DTO would otherwise carry the submitted password into anything that logs the error.
+  validationError: { target: false, value: false },
   exceptionFactory: validationExceptionFactory,
 };
 

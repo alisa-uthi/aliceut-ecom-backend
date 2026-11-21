@@ -26,6 +26,12 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   CURRENCY_SCALE_UNAVAILABLE: 500, // server fault, not a validation failure (coding standards 3.2)
 };
 
+/** True when the code has an explicit entry. Own-property check: `constructor` is not a code. */
+export function isMappedAppErrorCode(code: string): boolean {
+  return Object.hasOwn(APP_ERROR_STATUS_MAP, code);
+}
+
 export function statusForAppErrorCode(code: string): number {
-  return APP_ERROR_STATUS_MAP[code] ?? UNMAPPED_DEFAULT_STATUS;
+  const status = Object.hasOwn(APP_ERROR_STATUS_MAP, code) ? APP_ERROR_STATUS_MAP[code] : undefined;
+  return status ?? UNMAPPED_DEFAULT_STATUS;
 }

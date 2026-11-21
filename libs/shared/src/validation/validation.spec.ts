@@ -35,6 +35,7 @@ async function failure(body: unknown): Promise<Record<string, unknown>> {
 describe('global validation pipe', () => {
   it('should use whitelist, forbidNonWhitelisted, transform and no implicit conversion', () => {
     expect(GLOBAL_VALIDATION_PIPE_OPTIONS).toMatchObject({
+      validationError: { target: false, value: false },
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
@@ -47,7 +48,7 @@ describe('global validation pipe', () => {
 
     expect(body).toMatchObject({
       statusCode: 400,
-      error: 'Bad Request',
+      error: 'BAD_REQUEST',
       message: 'Validation failed',
       errors: [{ field: 'email', message: 'email must be an email' }],
     });
@@ -78,6 +79,19 @@ describe('global validation pipe', () => {
     );
 
     expect(out).toBeInstanceOf(SampleDto);
+  });
+
+  it('should not echo the rejected value or target object back through the error tree', async () => {
+    const pipe = createGlobalValidationPipe();
+    let raw: unknown;
+    try {
+      await pipe.transform({ email: 'hunter2-not-an-email', price: '1', items: [] }, { type: 'body', metatype: SampleDto });
+    } catch (e) {
+      raw = (e as BadRequestException).getResponse();
+    }
+
+    expect(raw).toBeDefined();
+    expect(JSON.stringify(raw)).not.toContain('hunter2-not-an-email');
   });
 
   it('should flatten an error tree with no constraints', () => {

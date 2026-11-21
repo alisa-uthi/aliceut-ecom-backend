@@ -1,7 +1,8 @@
 import { AppError } from './app-error';
-import { APP_ERROR_STATUS_MAP, statusForAppErrorCode } from './app-error-status-map';
+import { APP_ERROR_STATUS_MAP, isMappedAppErrorCode, statusForAppErrorCode } from './app-error-status-map';
 import { buildAppErrorEnvelope, buildInternalErrorEnvelope, httpPhrase } from './error-envelope';
-import { InvalidCursorError, NotFoundError, SHARED_APP_ERROR_CLASSES } from './shared-errors';
+import { SHARED_APP_ERROR_CLASSES } from './shared-error-classes.testing';
+import { InvalidCursorError, NotFoundError } from './shared-errors';
 
 class UnmappedError extends AppError {
   readonly code = 'SOMETHING_UNMAPPED';
@@ -36,6 +37,14 @@ describe('APP_ERROR_STATUS_MAP', () => {
       CURRENCY_SCALE_UNAVAILABLE: 500,
       INVALID_CURSOR: 400,
     });
+  });
+
+  it('should not treat inherited Object properties as mapped codes', () => {
+    for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      expect(isMappedAppErrorCode(code)).toBe(false);
+      expect(statusForAppErrorCode(code)).toBe(422);
+    }
+    expect(isMappedAppErrorCode('NOT_FOUND')).toBe(true);
   });
 
   it('should fall back to 422 for an unmapped code', () => {

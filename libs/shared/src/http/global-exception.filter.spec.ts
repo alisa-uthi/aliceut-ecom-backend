@@ -1,8 +1,21 @@
-import { BadRequestException, ForbiddenException, HttpException, type ArgumentsHost, type LoggerService } from '@nestjs/common';
-
-import { AppError, InvalidCursorError, NotFoundError } from '@lib/shared';
+import {
+  BadGatewayException,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  UnprocessableEntityException,
+  type ArgumentsHost,
+  type LoggerService,
+} from '@nestjs/common';
 
 import { GlobalExceptionFilter } from './global-exception.filter';
+import { AppError } from '../errors/app-error';
+import { InvalidCursorError, NotFoundError } from '../errors/shared-errors';
+
 
 class CurrencyScaleUnavailableError extends AppError {
   readonly code = 'CURRENCY_SCALE_UNAVAILABLE';
@@ -11,6 +24,7 @@ class CurrencyScaleUnavailableError extends AppError {
     super('Currency configuration is unavailable. Please try again later.', {
       currencyCode,
       diagnosis: 'pricing.currency is unseeded or CurrencyScaleCache has not refreshed',
+      password: 'must-be-masked',
     });
   }
 }
@@ -19,13 +33,14 @@ class UnmappedError extends AppError {
   readonly code = 'NOT_IN_MAP';
 }
 
-function setup(): {
-  filter: GlobalExceptionFilter;
-  logger: jest.Mocked<Pick<LoggerService, 'error' | 'log' | 'warn'>>;
+type Mocked = jest.Mocked<Pick<LoggerService, 'error' | 'log' | 'warn'>>;
+
+function setup(now: () => number = Date.now): {
+  logger: Mocked;
   run: (e: unknown) => { status: number; body: Record<string, unknown> };
 } {
-  const logger = { error: jest.fn(), log: jest.fn(), warn: jest.fn() };
-  const filter = new GlobalExceptionFilter(logger);
+  const logger: Mocked = { error: jest.fn(), log: jest.fn(), warn: jest.fn() };
+  const filter = new GlobalExceptionFilter(logger, { now });
   const run = (e: unknown): { status: number; body: Record<string, unknown> } => {
     let status = 0;
     let body: Record<string, unknown> = {};
@@ -39,46 +54,91 @@ function setup(): {
     filter.catch(e, host);
     return { status, body };
   };
-  return { filter, logger, run };
+  return { logger, run };
+}
+
+function loggedLine(logger: Mocked): Record<string, unknown> {
+  return logger.error.mock.calls[0]?.[0] as Record<string, unknown>;
 }
 
 describe('GlobalExceptionFilter', () => {
-  describe('AppError', () => {
-    it('should map a code through APP_ERROR_STATUS_MAP into the standard envelope', () => {
-      const { run, logger } = setup();
+  describe('error codes are upper-snake (ADR-0030)', () => {
+    it.each([
+      [new BadRequestException('bad'), 400, 'BAD_REQUEST'],
+      [new UnauthorizedException(), 401, 'UNAUTHORIZED'],
+      [new ForbiddenException(), 403, 'FORBIDDEN'],
+      [new NotFoundException(), 404, 'NOT_FOUND'],
+      [new ConflictException(), 409, 'CONFLICT'],
+      [new UnprocessableEntityException(), 422, 'UNPROCESSABLE'],
+      [new HttpException('slow down', 429), 429, 'TOO_MANY_REQUESTS'],
+      [new ServiceUnavailableException(), 503, 'SERVICE_UNAVAILABLE'],
+      [new BadGatewayException(), 502, 'BAD_GATEWAY'],
+      [new HttpException('teapot', 418), 418, 'HTTP_418'],
+    ])('should map %p to %i %s', (exception, status, code) => {
+      const out = setup().run(exception);
 
-      const out = run(new NotFoundError('Product not found.'));
+      expect(out.status).toBe(status);
+      expect(out.body['error']).toBe(code);
+      expect(out.body['statusCode']).toBe(status);
+    });
+
+    it('should emit an AppError its own code', () => {
+      expect(setup().run(new NotFoundError('Product not found.')).body).toEqual({
+        statusCode: 404,
+        error: 'NOT_FOUND',
+        message: 'Product not found.',
+      });
+      expect(setup().run(new InvalidCursorError()).body['error']).toBe('INVALID_CURSOR');
+    });
+
+    it('should emit INTERNAL_SERVER_ERROR for an unknown error', () => {
+      expect(setup().run(new Error('boom')).body).toEqual({
+        statusCode: 500,
+        error: 'INTERNAL_SERVER_ERROR',
+        message: 'An unexpected error occurred.',
+      });
+    });
+
+    it('should normalise a 4xx http-errors style exception (body-parser)', () => {
+      const out = setup().run(Object.assign(new Error('too large at /srv/node_modules/raw-body'), { status: 413 }));
 
       expect(out).toEqual({
-        status: 404,
-        body: { statusCode: 404, error: 'NOT_FOUND', message: 'Product not found.' },
+        status: 413,
+        body: { statusCode: 413, error: 'PAYLOAD_TOO_LARGE', message: 'Payload Too Large' },
       });
-      expect(logger.error).not.toHaveBeenCalled();
     });
+  });
 
-    it('should return 400 for a malformed cursor', () => {
+  describe('AppError', () => {
+    it('should return 400 for a malformed cursor and 422 for an unmapped code', () => {
       expect(setup().run(new InvalidCursorError()).status).toBe(400);
-    });
-
-    it('should fall back to 422 for an unmapped code', () => {
       expect(setup().run(new UnmappedError('Nope.')).status).toBe(422);
     });
 
-    it('should log operator context for a 5xx AppError and never return it', () => {
+    it('should warn when a code is missing from the status map', () => {
+      const { run, logger } = setup();
+
+      run(new UnmappedError('Nope.'));
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ context: { code: 'NOT_IN_MAP' } }));
+    });
+
+    it('should log operator context for a 5xx AppError, masked, and never return it', () => {
       const { run, logger } = setup();
 
       const out = run(new CurrencyScaleUnavailableError('JPY'));
 
       expect(out.status).toBe(500);
+      expect(out.body).toEqual({
+        statusCode: 500,
+        error: 'CURRENCY_SCALE_UNAVAILABLE',
+        message: 'Currency configuration is unavailable. Please try again later.',
+      });
       expect(JSON.stringify(out.body)).not.toContain('pricing.currency');
-      expect(JSON.stringify(out.body)).not.toContain('JPY');
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.objectContaining({
-          code: 'CURRENCY_SCALE_UNAVAILABLE',
-          context: expect.objectContaining({ currencyCode: 'JPY' }) as unknown,
-        }),
-        'GlobalExceptionFilter',
-      );
+      const line = JSON.stringify(loggedLine(logger));
+      expect(line).toContain('currencyCode');
+      expect(line).toContain('pricing.currency');
+      expect(line).not.toContain('must-be-masked');
     });
   });
 
@@ -89,44 +149,57 @@ describe('GlobalExceptionFilter', () => {
 
       const out = run(err);
 
-      expect(out).toEqual({
-        status: 500,
-        body: { statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred.' },
-      });
-      const serialized = JSON.stringify(out.body);
-      expect(serialized).not.toMatch(/select|identity|password_hash|\/srv|at .*\.js|stack/i);
-      expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ message: err.message, stack: err.stack }), 'GlobalExceptionFilter');
+      expect(JSON.stringify(out.body)).not.toMatch(/select|identity|password_hash|\/srv|at .*\.js|stack/i);
+      const context = loggedLine(logger)['context'] as Record<string, unknown>;
+      expect(context['errorMessage']).toBe(err.message);
+      expect(context['stack']).toBe(err.stack);
     });
 
-    it('should return a generic 500 for a thrown non-Error', () => {
+    it('should return a generic 500 for a thrown non-Error and log what was thrown', () => {
       const { run, logger } = setup();
 
       expect(run('boom').body).toMatchObject({ statusCode: 500, error: 'INTERNAL_SERVER_ERROR' });
-      expect(logger.error).toHaveBeenCalledWith({ thrown: 'boom' }, 'GlobalExceptionFilter');
-    });
-
-    it('should pass a 4xx http-errors style exception (body-parser) as a client error', () => {
-      const { run, logger } = setup();
-
-      const out = run(Object.assign(new Error('request entity too large at /srv/node_modules/raw-body'), { status: 413 }));
-
-      expect(out).toEqual({
-        status: 413,
-        body: { statusCode: 413, error: 'Payload Too Large', message: 'Payload Too Large' },
-      });
-      expect(logger.error).not.toHaveBeenCalled();
+      expect(JSON.stringify(loggedLine(logger))).toContain('boom');
     });
 
     it('should treat a 5xx-status plain error as an internal error', () => {
       expect(setup().run(Object.assign(new Error('x'), { status: 503 })).status).toBe(500);
     });
+
+    it('should not let a throwing logger break the response', () => {
+      const { run, logger } = setup();
+      logger.error.mockImplementation(() => {
+        throw new Error('sink closed');
+      });
+
+      expect(run(new Error('x')).status).toBe(500);
+    });
+  });
+
+  describe('repeated 5xx stacks', () => {
+    it('should log every occurrence but the stack once per window per signature', () => {
+      let clock = 0;
+      const { run, logger } = setup(() => clock);
+
+      run(new Error('db down'));
+      run(new Error('db down'));
+      clock = 61_000;
+      run(new Error('db down'));
+      run(new Error('other'));
+
+      const stacks = logger.error.mock.calls.map(
+        (c) => ((c[0] as Record<string, unknown>)['context'] as Record<string, unknown>)['stack'] !== undefined,
+      );
+      expect(logger.error).toHaveBeenCalledTimes(4);
+      expect(stacks).toEqual([true, false, true, true]);
+    });
   });
 
   describe('HttpException', () => {
-    it('should keep a validation envelope with its errors array', () => {
+    it('should keep a validation envelope with its errors array and take the real status', () => {
       const exception = new BadRequestException({
-        statusCode: 400,
-        error: 'Bad Request',
+        statusCode: 200,
+        error: 'BAD_REQUEST',
         message: 'Validation failed',
         errors: [{ field: 'email', message: 'email must be an email' }],
       });
@@ -135,50 +208,45 @@ describe('GlobalExceptionFilter', () => {
         status: 400,
         body: {
           statusCode: 400,
-          error: 'Bad Request',
+          error: 'BAD_REQUEST',
           message: 'Validation failed',
           errors: [{ field: 'email', message: 'email must be an email' }],
         },
       });
     });
 
-    it('should normalise a Nest 404 and a string-body exception', () => {
-      const { run } = setup();
+    it('should hide the body of a 5xx that already looks like an envelope, and log it', () => {
+      const { run, logger } = setup();
 
-      expect(run(new HttpException('Cannot GET /x', 404)).body).toEqual({
-        statusCode: 404,
-        error: 'Not Found',
-        message: 'Cannot GET /x',
-      });
-      expect(run(new ForbiddenException()).body).toMatchObject({ statusCode: 403, error: 'Forbidden' });
+      const out = run(new HttpException({ statusCode: 500, message: 'connect ECONNREFUSED 10.0.0.5:5432' }, 500));
+
+      expect(out.body).toEqual({ statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' });
+      expect(JSON.stringify(out.body)).not.toContain('ECONNREFUSED');
+      expect(logger.error).toHaveBeenCalledTimes(1);
     });
 
-    it('should default a missing error name from the status', () => {
-      const body = setup().run(new HttpException({ statusCode: 429, message: 'slow down' }, 429)).body;
-
-      expect(body).toEqual({ statusCode: 429, error: 'Too Many Requests', message: 'slow down' });
-    });
-
-    it('should log a 5xx HttpException and hide its detail', () => {
+    it('should log a 5xx HttpException with a string body and hide its detail', () => {
       const { run, logger } = setup();
 
       const out = run(new HttpException('upstream stack trace here', 503));
 
-      expect(out.status).toBe(503);
+      expect(out.body['message']).toBe('Service Unavailable');
       expect(logger.error).toHaveBeenCalled();
     });
 
-    it('should use a generic message for a 5xx HttpException with an object body lacking message', () => {
-      const out = setup().run(new HttpException({ detail: 'sql' }, 502));
-
-      expect(out.body).toEqual({ statusCode: 502, error: 'Bad Gateway', message: 'Bad Gateway' });
+    it('should normalise a Nest 404 and keep a string message', () => {
+      expect(setup().run(new HttpException('Cannot GET /x', 404)).body).toEqual({
+        statusCode: 404,
+        error: 'NOT_FOUND',
+        message: 'Cannot GET /x',
+      });
     });
 
     it('should fall back to exception.message for a 4xx with an unrecognised object body', () => {
       const out = setup().run(new HttpException({ weird: true }, 409));
 
       expect(out.status).toBe(409);
-      expect(out.body['error']).toBe('Conflict');
+      expect(out.body['error']).toBe('CONFLICT');
     });
   });
 });
