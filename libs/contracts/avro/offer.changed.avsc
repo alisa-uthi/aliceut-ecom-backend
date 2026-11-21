@@ -1,0 +1,138 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "OfferChanged",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "OfferChangedPayload",
+        "fields": [
+          {
+            "name": "offer_id",
+            "type": "string"
+          },
+          {
+            "name": "product_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "variant_id",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "UUID of the offer's variant. Every offer has one (ADR-0013), so events produced now always carry a non-null string; the null branch stays only so schema version 1 remains BACKWARD-compatible, and consumers must still tolerate null on a replay of an older event."
+          },
+          {
+            "name": "change_type",
+            "type": {
+              "type": "enum",
+              "name": "OfferChangeType",
+              "symbols": [
+                "CREATED",
+                "UPDATED",
+                "DEACTIVATED",
+                "REMOVED",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            },
+            "doc": "Names the status the offer row reached, not the operation the endpoint is called: CREATED is the first publish, DEACTIVATED the ACTIVE-to-INACTIVE transition a seller makes through PATCH /seller/offers/:offerId (catalog.offer.status_changed_reason = SELLER_DEACTIVATED), REMOVED the soft delete. UPDATED covers everything else, including a status move that has no symbol of its own — a reactivation back to ACTIVE, or a move to FLAGGED — where status carries the truth and change_type only says the change was not one of the named kinds. One status change does not appear on this topic at all: an admin suspension sets a seller's offers INACTIVE and publishes seller.suspended carrying offer_ids (§2.3), so a consumer sees that transition there and not here"
+          },
+          {
+            "name": "status",
+            "type": "string",
+            "doc": "catalog.offer.status — ACTIVE, INACTIVE, REMOVED or FLAGGED. V1 has no draft state: a listing goes live on successful submit. Authoritative for any consumer deciding whether the offer belongs in the search index: change_type says what kind of change it was, status says what the row now is"
+          },
+          {
+            "name": "seller_name",
+            "type": "string",
+            "doc": "seller.seller_profile.business_name — the seller's catalogue-facing display name, indexed on the offers[] entry and rendered beside the listing. Obtained through SellerApplicationService in the producing transaction, because the search consumer may not read seller.seller_profile; a later rename travels on seller.profile_changed (§2.28)"
+          },
+          {
+            "name": "seller_active",
+            "type": "boolean",
+            "doc": "True when the seller is kyc_status = APPROVED and suspension_status = ACTIVE. Seller eligibility is applied at index time, so a new offers[] entry cannot be created without it, and this event is the only one that may set it on the entry it creates — the seller topics own every later change to the value (api-design/search.md § Document composition)"
+          },
+          {
+            "name": "currency_code",
+            "type": "string",
+            "doc": "ISO 4217 — catalog.offer.native_currency_code, the offer's single pricing currency. Carried once at this level because pricing.offer_price has no currency column: every price row below inherits it"
+          },
+          {
+            "name": "prices",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "OfferPriceRef",
+                "fields": [
+                  {
+                    "name": "amount",
+                    "type": "string"
+                  },
+                  {
+                    "name": "price_type",
+                    "type": "string",
+                    "doc": "LIST or SALE. There is no third value: B2B_TIER is not a V1 price type, and the min_qty field that existed only to carry its quantity break is gone with it"
+                  },
+                  {
+                    "name": "starts_at",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null
+                  },
+                  {
+                    "name": "ends_at",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "display_prices",
+            "type": {
+              "type": "map",
+              "values": "string"
+            },
+            "doc": "The effective price converted into each V1 display currency — keys USD, THB, JPY, SGD, values NUMERIC(19,4) as strings. Browse-time display only. Carried because priceMin, priceMax, the price sorts and the priceRange facet all read the indexed display_prices, so an offer published between two FX refreshes would otherwise be unfindable by price until the next fx_rate.updated. Computed by PricingApplicationService from pricing.fx_rate inside the producing transaction; a pair with no stored rate is absent from the map rather than present as null, which is the same distinction api-design/catalog.md draws with displayAmount: null"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "FulfillmentRefunded",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "FulfillmentRefundedPayload",
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "string"
+          },
+          {
+            "name": "fulfillment_id",
+            "type": "string"
+          },
+          {
+            "name": "display_id",
+            "type": "string"
+          },
+          {
+            "name": "buyer_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the REFUND_ISSUED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "buyer_email",
+            "type": "string",
+            "doc": "ET-04 is addressed to it"
+          },
+          {
+            "name": "buyer_name",
+            "type": "string",
+            "doc": "The buyer's full name — ET-04 greets with it"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "refunded_at",
+            "type": "string"
+          },
+          {
+            "name": "refund_amount",
+            "type": "string",
+            "doc": "NUMERIC(19,4) as string; total refund amount in seller's native currency (currency_code below)"
+          },
+          {
+            "name": "currency_code",
+            "type": "string",
+            "doc": "ISO 4217 — seller's native currency; matches fulfillment.placed.currency_code. Refund amount is always in this currency."
+          },
+          {
+            "name": "prior_status",
+            "type": {
+              "type": "enum",
+              "name": "PriorStatus",
+              "symbols": [
+                "PENDING",
+                "SHIPPED",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            },
+            "doc": "Stock is restored only when PENDING — the inventory consumer branches on this field. A reader that decodes UNKNOWN restores nothing, which is the safe side of the branch"
+          },
+          {
+            "name": "stock_restored",
+            "type": "boolean",
+            "doc": "Mirrors prior_status = PENDING; carried so notification and audit consumers can state the outcome without re-deriving it"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "buyer_display_currency",
+            "type": "string",
+            "doc": "ISO 4217 — snapshot of orders.fulfillment.buyer_display_currency; display only, never used for refund arithmetic"
+          },
+          {
+            "name": "buyer_currency_total",
+            "type": "string",
+            "doc": "NUMERIC(19,4) as string; snapshot of orders.fulfillment.buyer_currency_total — the refunded total expressed in buyer_display_currency"
+          },
+          {
+            "name": "reason",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "The seller's refund reason (max 500 chars), as submitted to POST /seller/orders/:fulfillmentId/refund and stored in orders.fulfillment.refund_reason — ET-04 shows it to the buyer. Null on events published before this field existed; the seller endpoint always supplies one (ADR-0022)"
+          },
+          {
+            "name": "items",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "RefundedItem",
+                "fields": [
+                  {
+                    "name": "offer_id",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "orders.fulfillment_item.offer_id (ADR-0025). Null only on events published before this field existed"
+                  },
+                  {
+                    "name": "product_id",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "catalog.offer.product_id, snapshotted on orders.fulfillment_item at checkout (ADR-0025). inventory.changed requires it and the inventory consumer may not read catalog.offer. Null only on events published before this field existed"
+                  },
+                  {
+                    "name": "product_title",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variant_label",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null
+                  },
+                  {
+                    "name": "quantity",
+                    "type": "int"
+                  },
+                  {
+                    "name": "unit_price",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; seller's native currency amount from fulfillment_item snapshot"
+                  },
+                  {
+                    "name": "currency_code",
+                    "type": "string",
+                    "doc": "ISO 4217 — seller's native pricing currency; mirrors fulfillment_item.currency_code at capture"
+                  },
+                  {
+                    "name": "buyer_currency_unit_price",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; snapshot of fulfillment_item.buyer_currency_unit_price, in buyer_display_currency"
+                  },
+                  {
+                    "name": "fx_rate_used_at_capture",
+                    "type": "string",
+                    "doc": "NUMERIC(19,8) as string; snapshot from fulfillment_item. 1.00000000 when native and buyer display currency are the same — never null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

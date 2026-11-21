@@ -1,0 +1,89 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "SellerKycDecided",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "SellerKycDecidedPayload",
+        "fields": [
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the KYC_DECIDED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "kyc_application_id",
+            "type": "string"
+          },
+          {
+            "name": "decision",
+            "type": {
+              "type": "enum",
+              "name": "KycDecision",
+              "symbols": [
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "reason",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "Required for REJECTED"
+          },
+          {
+            "name": "reviewer_user_id",
+            "type": "string"
+          },
+          {
+            "name": "decided_at",
+            "type": "string"
+          },
+          {
+            "name": "seller_email",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "business_name",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}

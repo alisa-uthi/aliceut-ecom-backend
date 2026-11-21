@@ -1,0 +1,99 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "ModerationListingRemoved",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "ModerationListingRemovedPayload",
+        "fields": [
+          {
+            "name": "offer_id",
+            "type": "string"
+          },
+          {
+            "name": "product_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the LISTING_REMOVED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "seller_email",
+            "type": "string",
+            "doc": "ET-09 is addressed to it. Copied onto the pending_listing_removal_digest row, because the 23:00 digest scheduler sends hours later, holds no event, and may not read seller.seller_profile"
+          },
+          {
+            "name": "seller_name",
+            "type": "string",
+            "doc": "The person's full name — ET-09 greets with it. Copied onto the digest row for the same reason as seller_email"
+          },
+          {
+            "name": "product_title",
+            "type": "string"
+          },
+          {
+            "name": "removal_category",
+            "type": {
+              "type": "enum",
+              "name": "RemovalCategory",
+              "symbols": [
+                "PROHIBITED_CATEGORY",
+                "IP_VIOLATION",
+                "MISLEADING",
+                "OTHER",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            },
+            "doc": "Mirrors admin.moderation_case.removal_category, the admin.removal_category enum. Not moderation_source and not the ModerationCaseSource enum carried by listing.flagged — the case's origin and the category it was removed under are different values, and they overlap only on PROHIBITED_CATEGORY. UNKNOWN is the decode fallback: a consumer that reads it DLQs the event instead of persisting it"
+          },
+          {
+            "name": "removal_reason_text",
+            "type": "string"
+          },
+          {
+            "name": "admin_user_id",
+            "type": "string"
+          },
+          {
+            "name": "moderation_case_id",
+            "type": "string"
+          },
+          {
+            "name": "removed_at",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "ProductChanged",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "ProductChangedPayload",
+        "fields": [
+          {
+            "name": "product_id",
+            "type": "string"
+          },
+          {
+            "name": "change_type",
+            "type": {
+              "type": "enum",
+              "name": "ProductChangeType",
+              "symbols": [
+                "CREATED",
+                "UPDATED",
+                "REMOVED",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            }
+          },
+          {
+            "name": "category_id",
+            "type": "string"
+          },
+          {
+            "name": "category_path",
+            "type": {
+              "type": "array",
+              "items": "string"
+            },
+            "doc": "Ancestor-to-leaf category slugs, e.g. ['electronics','cameras'] — the indexed keyword field the search `category` slug filter matches on, so a parent slug matches its subcategories' products (ADR-0005). Slugs, not names: display names come from the catalog category tree. Catalog owns catalog.category and resolves the path inside the producing transaction; the search consumer cannot walk the tree itself without reading catalog"
+          },
+          {
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "name": "brand",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          {
+            "name": "description",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "created_at",
+            "type": "string",
+            "doc": "ISO 8601 — catalog.product.created_at, carried on every change_type and not only on CREATED, because the sortBy=newest key must survive a later UPDATE re-merging the document"
+          },
+          {
+            "name": "variants",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "ProductVariantRef",
+                "fields": [
+                  {
+                    "name": "variant_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "sku",
+                    "type": "string"
+                  },
+                  {
+                    "name": "attributes",
+                    "type": "string",
+                    "doc": "JSON-encoded attributes"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "images",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "ProductImageRef",
+                "fields": [
+                  {
+                    "name": "storage_key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "position",
+                    "type": "int"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
