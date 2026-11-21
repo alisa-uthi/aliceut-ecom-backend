@@ -17,12 +17,13 @@
     "dev:workers": "nx run workers:serve",
     "schemas:register": "node tools/avro/register-schemas.js",
     "mongo:bootstrap": "node tools/mongo/bootstrap.js",
-    "openapi:generate": "ts-node -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/openapi/openapi-cli.ts generate",
-    "openapi:check": "ts-node -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/openapi/openapi-cli.ts check",
+    "openapi:generate": "ts-node --transpile-only -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/openapi/openapi-cli.ts generate",
+    "openapi:check": "ts-node --transpile-only -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/openapi/openapi-cli.ts check",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d migrations/phase-1/datasource.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d migrations/phase-1/datasource.ts",
     "migration:show": "typeorm-ts-node-commonjs migration:show -d migrations/phase-1/datasource.ts",
-    "outbox:redrive": "ts-node -r tsconfig-paths/register -P tsconfig.json --transpile-only tools/outbox/redrive.ts"
+    "outbox:redrive": "ts-node -r tsconfig-paths/register -P tsconfig.json --transpile-only tools/outbox/redrive.ts",
+    "test:integration": "nx run-many -t test:integration --skip-nx-cache --parallel=1"
   },
   "dependencies": {
     "@kafkajs/confluent-schema-registry": "^4.1.0",
