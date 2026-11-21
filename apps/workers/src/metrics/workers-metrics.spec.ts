@@ -15,6 +15,7 @@ describe('WorkersMetrics', () => {
   it('should register exactly the five gauges health.md names, and no more', () => {
     const { metrics } = build();
 
+    // The collect-error counter is the registry's own, not one of these five.
     expect(metrics.names().sort()).toEqual([
       'aliceut_consumer_assigned_partitions',
       'aliceut_outbox_failed',
@@ -64,7 +65,7 @@ describe('WorkersMetrics', () => {
     expect(backlog).toHaveBeenCalledTimes(3);
   });
 
-  it('should keep the last good outbox value when the backlog read fails during a scrape', async () => {
+  it('should drop the outbox series, not keep the last value, when the backlog read fails during a scrape', async () => {
     const { metrics, state } = build();
     const backlog = jest.fn().mockResolvedValueOnce(BACKLOG).mockRejectedValue(new Error('db down'));
     state.registerRelay({ lockHeld: () => true, backlog });
@@ -72,7 +73,8 @@ describe('WorkersMetrics', () => {
 
     const { body } = await metrics.render();
 
-    expect(body).toMatch(/^aliceut_outbox_pending 12$/m);
+    expect(body).not.toMatch(/^aliceut_outbox_pending \d/m);
+    expect(body).toMatch(/^aliceut_metrics_collect_errors_total [1-9]/m);
   });
 
   describe('aliceut_consumer_assigned_partitions', () => {

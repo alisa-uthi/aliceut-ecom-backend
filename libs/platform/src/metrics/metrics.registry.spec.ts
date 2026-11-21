@@ -39,11 +39,13 @@ describe('MetricsRegistry', () => {
       expect(names).toContain('aliceut_process_cpu_user_seconds_total');
     });
 
-    it('should serve an empty but valid body when nothing is registered (no default metrics enabled)', async () => {
-      const { body, contentType } = await new MetricsRegistry().render();
+    it('should serve only the collect-error counter, at 0, when nothing else is registered', async () => {
+      const { status, body, contentType } = await new MetricsRegistry().render();
 
-      expect(body.trim()).toBe('');
+      expect(status).toBe(200);
       expect(contentType).toContain('text/plain');
+      expect(body.match(/^# TYPE (\S+)/gm)).toEqual(['# TYPE aliceut_metrics_collect_errors_total counter']);
+      expect(body).toMatch(/^aliceut_metrics_collect_errors_total 0$/m);
     });
   });
 
@@ -85,7 +87,7 @@ describe('MetricsRegistry', () => {
       expect(second.body).toMatch(/^aliceut_x 2$/m);
     });
 
-    it('should keep the last good value when collect rejects, and still serve every other metric', async () => {
+    it('should REMOVE the series when collect rejects, not keep the last value, and still serve every other metric', async () => {
       const metrics = new MetricsRegistry();
       let fail = false;
       metrics.gauge({
@@ -98,13 +100,71 @@ describe('MetricsRegistry', () => {
         },
       });
       metrics.gauge({ name: 'aliceut_stable', help: 'x' }).set(1);
-      await metrics.render();
+      expect((await metrics.render()).body).toMatch(/^aliceut_flaky 5$/m);
       fail = true;
 
+      const { status, body } = await metrics.render();
+
+      expect(status).toBe(200);
+      expect(body).not.toMatch(/^aliceut_flaky \d/m); // absent: a stale 5 would read as healthy while the source is down
+      expect(body).toMatch(/^aliceut_stable 1$/m);
+    });
+
+    it('should bring the series back as soon as collect succeeds again', async () => {
+      const metrics = new MetricsRegistry();
+      let fail = true;
+      metrics.gauge({
+        name: 'aliceut_flaky',
+        help: 'x',
+        collect: (g) => {
+          if (fail) return Promise.reject(new Error('db down'));
+          g.set(9);
+          return Promise.resolve();
+        },
+      });
+      expect((await metrics.render()).body).not.toMatch(/^aliceut_flaky \d/m);
+      fail = false;
+
+      expect((await metrics.render()).body).toMatch(/^aliceut_flaky 9$/m);
+    });
+
+    it('should remove every series of a LABELLED gauge when its collect fails', async () => {
+      const metrics = new MetricsRegistry();
+      let fail = false;
+      metrics.gauge({
+        name: 'aliceut_consumer_assigned_partitions',
+        help: 'x',
+        labelNames: ['consumer_group'],
+        collect: (g) => {
+          if (fail) return Promise.reject(new Error('boom'));
+          g.set({ consumer_group: 'a' }, 2);
+          return Promise.resolve();
+        },
+      });
+      expect((await metrics.render()).body).toContain('{consumer_group="a"} 2');
+      fail = true;
+
+      expect((await metrics.render()).body).not.toContain('consumer_group="a"');
+    });
+
+    it('should count each failed or timed-out collect in aliceut_metrics_collect_errors_total, which has no labels', async () => {
+      const metrics = new MetricsRegistry();
+      metrics.gauge({ name: 'aliceut_a', help: 'x', collect: () => Promise.reject(new Error('1')) });
+      metrics.gauge({ name: 'aliceut_b', help: 'x', collect: () => Promise.reject(new Error('2')) });
+      metrics.gauge({ name: 'aliceut_ok', help: 'x', collect: (g) => g.set(1) });
+
+      await metrics.render();
       const { body } = await metrics.render();
 
-      expect(body).toMatch(/^aliceut_flaky 5$/m);
-      expect(body).toMatch(/^aliceut_stable 1$/m);
+      expect(body).toMatch(/^aliceut_metrics_collect_errors_total 4$/m); // 2 failing gauges x 2 scrapes
+      expect(body).not.toMatch(/aliceut_metrics_collect_errors_total\{/);
+    });
+
+    it('should not count a collect that succeeds', async () => {
+      const metrics = new MetricsRegistry();
+      metrics.gauge({ name: 'aliceut_ok', help: 'x', collect: (g) => g.set(1) });
+
+      expect((await metrics.render()).body).toMatch(/^aliceut_metrics_collect_errors_total 0$/m);
     });
 
     it('should omit the series, not report 0, when collect has never succeeded', async () => {
@@ -116,7 +176,7 @@ describe('MetricsRegistry', () => {
       expect(body).not.toMatch(/^aliceut_never \d/m);
     });
 
-    it('should abandon a collect that hangs, within the deadline, and keep the last value', async () => {
+    it('should abandon a collect that hangs, within the deadline, drop its series and count the timeout', async () => {
       jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
       try {
         const metrics = new MetricsRegistry();
@@ -125,18 +185,24 @@ describe('MetricsRegistry', () => {
         const rendering = metrics.render();
         await jest.advanceTimersByTimeAsync(COLLECT_TIMEOUT_MS + 10);
 
-        await expect(rendering).resolves.toMatchObject({ contentType: expect.stringContaining('text/plain') as string });
+        const { status, body } = await rendering;
+        expect(status).toBe(200);
+        expect(body).not.toMatch(/^aliceut_slow \d/m);
+        expect(body).toMatch(/^aliceut_metrics_collect_errors_total 1$/m);
       } finally {
         jest.useRealTimers();
       }
     });
 
-    it('should never throw out of render even if the registry itself fails', async () => {
+    it('should answer status 500, not an empty 200, when the exposition itself fails, and never throw', async () => {
       const metrics = new MetricsRegistry();
       const registry = (metrics as unknown as { registry: { metrics: () => Promise<string> } }).registry;
       jest.spyOn(registry, 'metrics').mockRejectedValue(new Error('boom'));
 
-      await expect(metrics.render()).resolves.toMatchObject({ body: '' });
+      const out = await metrics.render();
+
+      expect(out.status).toBe(500);
+      expect(out.body).not.toContain('boom'); // the failure detail is logged, never served
     });
   });
 });

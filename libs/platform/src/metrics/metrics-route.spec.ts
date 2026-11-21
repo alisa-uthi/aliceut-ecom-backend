@@ -96,6 +96,17 @@ describe('GET /metrics (exposition route)', () => {
     expect(second.text).toMatch(/^aliceut_outbox_pending 8$/m);
   });
 
+  it('should answer HTTP 500, not an empty 200, when the exposition itself fails', async () => {
+    const booted = await bootApp();
+    app = booted.app;
+    const registry = (booted.metrics as unknown as { registry: { metrics: () => Promise<string> } }).registry;
+    jest.spyOn(registry, 'metrics').mockRejectedValue(new Error('registry broke'));
+
+    const res = await request(booted.http).get('/metrics').expect(500);
+
+    expect(res.text).not.toContain('registry broke');
+  });
+
   it('should answer 200 even when a collect callback throws, never a 500', async () => {
     const booted = await bootApp();
     app = booted.app;

@@ -58,7 +58,7 @@ export type { RedriveFilter, RedriveResult } from './src/outbox/outbox-redrive';
 export { EventInfrastructureError, EventSchemaMissingError, EventSerializationError, OutboxTransactionRequiredError } from './src/errors/platform-errors';
 export { PlatformModule } from './src/platform.module';
 export { MetricsModule } from './src/metrics/metrics.module';
-export { MetricsRegistry, ALLOWED_LABEL_NAMES, COLLECT_TIMEOUT_MS, METRIC_PREFIX, MetricLabelError } from './src/metrics/metrics.registry';
+export { MetricsRegistry, ALLOWED_LABEL_NAMES, COLLECT_ERRORS_METRIC, COLLECT_TIMEOUT_MS, METRIC_PREFIX, MetricLabelError } from './src/metrics/metrics.registry';
 export type { GaugeOptions, MetricsResponse } from './src/metrics/metrics.registry';
 export { mountMetricsRoute } from './src/metrics/mount-metrics-route';
 export { memoizeAsync } from './src/metrics/memoize-async';

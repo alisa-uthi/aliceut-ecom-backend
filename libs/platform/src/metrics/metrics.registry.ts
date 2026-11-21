@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { collectDefaultMetrics, Gauge, Registry } from 'prom-client';
+import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
 
 /** Every metric carries this prefix (observability.md 6). */
 export const METRIC_PREFIX = 'aliceut_';
@@ -16,8 +16,17 @@ export const COLLECT_TIMEOUT_MS = 1500;
 
 export class MetricLabelError extends Error {}
 
-/** One Prometheus text-format response. */
+/**
+ * Counts collect callbacks that failed or timed out. It has NO labels on purpose: observability.md 6
+ * allows only `consumer_group`, and "which gauge failed" is in the log line (`metric`), where an
+ * identifier belongs. NOTE: this name is not in health.md's gauge inventory; it is an addition that the
+ * spec must list.
+ */
+export const COLLECT_ERRORS_METRIC = 'aliceut_metrics_collect_errors_total';
+
+/** One Prometheus text-format response. `status` is 200, or 500 when the exposition itself failed. */
 export interface MetricsResponse {
+  status: number;
   contentType: string;
   body: string;
 }
@@ -49,6 +58,13 @@ export class MetricsRegistry {
   private readonly registry = new Registry();
   private readonly gauges = new Map<string, Gauge<string>>();
   private defaultsEnabled = false;
+  /** Collect callbacks, run by render() before the exposition so the error counter is read AFTER them. */
+  private readonly collectors: Array<{ name: string; gauge: Gauge<string>; collect: NonNullable<GaugeOptions['collect']> }> = [];
+  private readonly collectErrors = new Counter({
+    name: COLLECT_ERRORS_METRIC,
+    help: 'Gauge collect callbacks that failed or timed out; the affected series is absent from that scrape',
+    registers: [this.registry],
+  });
 
   /** Process metrics (event loop, memory, GC, handles) under the aliceut_ prefix. Idempotent. */
   enableDefaultMetrics(): void {
@@ -76,22 +92,10 @@ export class MetricsRegistry {
       throw new MetricLabelError(`Metric "${options.name}" is already registered.`);
     }
     const { collect } = options;
-    // prom-client invokes `collect` with the gauge as `this`, which is how the callback reaches it.
-    const runCollect = (target: Gauge<string>, fn: NonNullable<GaugeOptions['collect']>): Promise<void> =>
-      this.collectSafely(options.name, target, fn);
-    const gauge: Gauge<string> = new Gauge<string>({
-      name: options.name,
-      help: options.help,
-      labelNames,
-      registers: [this.registry],
-      ...(collect === undefined
-        ? {}
-        : {
-            async collect(this: Gauge<string>): Promise<void> {
-              await runCollect(this, collect);
-            },
-          }),
-    });
+    const gauge: Gauge<string> = new Gauge<string>({ name: options.name, help: options.help, labelNames, registers: [this.registry] });
+    if (collect !== undefined) {
+      this.collectors.push({ name: options.name, gauge, collect });
+    }
     if (collect !== undefined && labelNames.length === 0) {
       // prom-client starts an unlabelled gauge at 0. A gauge refreshed by `collect` has no value
       // until its source answers: an absent series means "not running", a 0 would read as "running
@@ -103,14 +107,21 @@ export class MetricsRegistry {
     return gauge;
   }
 
-  /** The exposition text of every registered metric. Never throws. */
+  /**
+   * The exposition text of every registered metric, after every gauge's collect has run. Never throws. A failing gauge never gets here (its
+   * collect is contained), so a failure of the exposition itself is a real fault of the endpoint and
+   * is answered with status 500: a 200 with an empty body would make Prometheus read "no metrics" as
+   * a healthy, empty target.
+   */
   async render(): Promise<MetricsResponse> {
     try {
-      return { contentType: this.registry.contentType, body: await this.registry.metrics() };
+      // prom-client renders every metric in parallel, so a collect run from inside it would still be in
+      // flight when the error counter is read. Running them here first makes the counter exact.
+      await Promise.all(this.collectors.map((c) => this.collectSafely(c.name, c.gauge, c.collect)));
+      return { status: 200, contentType: this.registry.contentType, body: await this.registry.metrics() };
     } catch (error) {
-      // A broken metric must not turn a scrape into a 500 for every other metric.
-      this.logger.warn({ err: error instanceof Error ? error.message : String(error) }, 'metrics render failed');
-      return { contentType: this.registry.contentType, body: '' };
+      this.logger.error({ err: error instanceof Error ? error.message : String(error) }, 'metrics render failed');
+      return { status: 500, contentType: 'text/plain; charset=utf-8', body: 'metrics unavailable\n' };
     }
   }
 
@@ -118,7 +129,21 @@ export class MetricsRegistry {
     return [...this.gauges.keys()];
   }
 
-  /** Runs one collect callback under a deadline, swallowing its failure. The gauge keeps its last value. */
+  /** Removes every series of a gauge and counts the failure. (reset() would re-seed an unlabelled gauge at 0.) */
+  private dropSeries(gauge: Gauge<string>): void {
+    this.collectErrors.inc();
+    gauge.reset();
+    // An unlabelled gauge is re-seeded at 0 by reset(); remove that seed so the series really is absent.
+    if ((gauge as unknown as { labelNames: string[] }).labelNames.length === 0) {
+      gauge.remove();
+    }
+  }
+
+  /**
+   * Runs one collect callback under a deadline and contains its failure. On a failure or a timeout
+   * the series is REMOVED, so it is absent from the scrape: a stale value kept from the last good
+   * collect would read as healthy for as long as the source stays down. The failure is counted.
+   */
   private async collectSafely(name: string, gauge: Gauge<string>, collect: NonNullable<GaugeOptions['collect']>): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<'timeout'>((resolve) => {
@@ -127,10 +152,12 @@ export class MetricsRegistry {
     try {
       const outcome = await Promise.race([Promise.resolve(collect(gauge)).then(() => 'done' as const), deadline]);
       if (outcome === 'timeout') {
-        this.logger.warn({ metric: name }, 'metric collect timed out; keeping the last value');
+        this.dropSeries(gauge);
+        this.logger.warn({ metric: name }, 'metric collect timed out; the series is absent from this scrape');
       }
     } catch (error) {
-      this.logger.warn({ metric: name, err: error instanceof Error ? error.message : String(error) }, 'metric collect failed; keeping the last value');
+      this.dropSeries(gauge);
+      this.logger.warn({ metric: name, err: error instanceof Error ? error.message : String(error) }, 'metric collect failed; the series is absent from this scrape');
     } finally {
       clearTimeout(timer);
     }

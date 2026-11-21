@@ -29,8 +29,8 @@ interface RouteAdapter {
 export function mountMetricsRoute(app: INestApplication, path: string, registry: MetricsRegistry): void {
   const adapter = app.getHttpAdapter() as unknown as RouteAdapter;
   adapter.get(path, async (_request, response) => {
-    const { contentType, body } = await registry.render();
+    const { status, contentType, body } = await registry.render();
     response.setHeader('Content-Type', contentType);
-    response.status(200).send(body);
+    response.status(status).send(body);
   });
 }
