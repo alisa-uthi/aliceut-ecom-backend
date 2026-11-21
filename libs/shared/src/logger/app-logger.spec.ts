@@ -90,6 +90,8 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
       requestId: 'corr-42',
     });
     expect(typeof completed?.['timestamp']).toBe('string');
+    const raw = JSON.stringify(completed);
+    expect(raw.match(/"correlationId"/g)).toHaveLength(1);
     const all = JSON.stringify(lines);
     expect(all).not.toContain('hunter2');
     expect(all).not.toContain('secret-token');

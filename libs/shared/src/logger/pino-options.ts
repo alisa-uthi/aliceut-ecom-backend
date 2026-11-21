@@ -51,7 +51,6 @@ export function buildPinoHttpOptions(input: PinoOptionsInput): Options<IncomingM
       res.setHeader(CORRELATION_RESPONSE_HEADER, id);
       return id;
     },
-    customProps: (req) => ({ correlationId: req.id, requestId: req.id }),
     serializers: {
       req: (req: { method?: string; url?: string; raw?: RequestWithBody }) => ({
         method: req.method,
