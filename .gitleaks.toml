@@ -4,14 +4,25 @@ title = "aliceut-ecom-backend gitleaks config"
 [extend]
 useDefault = true
 
+# Placeholder env files hold no real value by construction, so they are exempt as whole files.
 [[allowlists]]
-description = "Checked-in example env files and test fixtures: placeholder values only"
+description = "Checked-in example env files: placeholder values only"
 paths = [
   '''^apps/api/\.env\.example$''',
   '''^apps/workers/\.env\.example$''',
   '''^docker/\.env\.compose\.example$''',
-  # Fixed fake env values used by unit tests (JWT_SECRET: 'test-jwt-secret-...').
-  '''^tools/test-env\.ts$''',
-  # The self-test builds a fake secret at runtime; it never contains a literal one.
-  '''^scripts/secret-scan\.selftest\.sh$''',
+]
+
+# tools/test-env.ts is NOT exempt as a file: a real secret pasted there must still be found. Only the
+# known fake values are allowed, by pattern, and only inside that file (both conditions must hold).
+# scripts/secret-scan.selftest.sh needs no exemption: it assembles its fake secret at runtime and
+# never contains a literal one.
+[[allowlists]]
+description = "Fixed fake env values used by unit tests (tools/test-env.ts)"
+condition = "AND"
+paths = ['''^tools/test-env\.ts$''']
+regexTarget = "match"
+regexes = [
+  '''test-jwt-secret-[A-Za-z0-9-]*''',
+  '''test-(access-key|secret-key|google-id|google-secret|facebook-id|facebook-secret)''',
 ]

@@ -20,3 +20,19 @@ if "$GL" dir --no-banner --config "$CFG" "$TMP" >/dev/null 2>&1; then
   exit 1
 fi
 echo "ok: fake secret is detected"
+
+# tools/test-env.ts is allowlisted by PATTERN, not as a whole file (.gitleaks.toml). Prove both halves
+# in a temp tree that mirrors the path: a known fake value is still allowed there, and a different
+# secret planted in the same file is detected. The planted value is assembled at runtime.
+TREE="$TMP/tree"
+mkdir -p "$TREE/tools"
+printf "JWT_SECRET: 'test-jwt-secret-test-jwt-secret-0123456789',\n" > "$TREE/tools/test-env.ts"
+"$GL" dir --no-banner --config "$CFG" "$TREE" >/dev/null
+echo "ok: the known fake test values in tools/test-env.ts are allowed"
+
+printf "aws_access_key_id = '%s%s'\n" 'AKIA' 'QYLPMN5HHHFPZAM4' >> "$TREE/tools/test-env.ts"
+if "$GL" dir --no-banner --config "$CFG" "$TREE" >/dev/null 2>&1; then
+  echo "FAIL: a different secret planted in tools/test-env.ts was not detected" >&2
+  exit 1
+fi
+echo "ok: a different secret planted in tools/test-env.ts is detected"
