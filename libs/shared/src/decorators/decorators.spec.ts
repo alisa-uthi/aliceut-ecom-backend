@@ -9,15 +9,58 @@ class PriceDto {
   price!: string;
 }
 
-describe('decorators', () => {
-  it('ApiMoney should accept decimal strings and reject JSON numbers', async () => {
-    const ok = Object.assign(new PriceDto(), { price: '99.99' });
-    const bad = Object.assign(new PriceDto(), { price: 99.99 as unknown as string });
+class AdjustmentDto {
+  @ApiMoney({ signed: true })
+  delta!: string;
+}
 
-    expect(await validate(ok)).toHaveLength(0);
-    expect(await validate(bad)).toHaveLength(1);
+const priceErrors = async (value: unknown): Promise<number> =>
+  (await validate(Object.assign(new PriceDto(), { price: value }))).length;
+
+const deltaErrors = async (value: unknown): Promise<number> =>
+  (await validate(Object.assign(new AdjustmentDto(), { delta: value }))).length;
+
+describe('ApiMoney', () => {
+  it.each(['0', '99', '99.99', '0.0001', '123456789012345', '123456789012345.1234', '0.50'])(
+    'should accept the amount %p',
+    async (value) => {
+      expect(await priceErrors(value)).toBe(0);
+    },
+  );
+
+  it.each([
+    ['a JSON number', 99.99],
+    ['exponent notation', '1e5'],
+    ['a leading minus when unsigned', '-1'],
+    ['a plus sign', '+1'],
+    ['a leading dot', '.5'],
+    ['a trailing dot', '5.'],
+    ['five fractional digits', '1.12345'],
+    ['sixteen integer digits', '1234567890123456'],
+    ['a hex literal', '0x10'],
+    ['whitespace', ' 1'],
+    ['an empty string', ''],
+    ['a thousand-digit run', '9'.repeat(1000)],
+    ['null', null],
+  ])('should reject %s', async (_label, value) => {
+    expect(await priceErrors(value)).toBe(1);
   });
 
+  it('should accept a negative amount only when signed', async () => {
+    expect(await deltaErrors('-12.5')).toBe(0);
+    expect(await deltaErrors('12.5')).toBe(0);
+    expect(await deltaErrors('--1')).toBe(1);
+    expect(await deltaErrors('-1.12345')).toBe(1);
+  });
+
+  it('should name the field in the message', async () => {
+    const [error] = await validate(Object.assign(new PriceDto(), { price: 'x' }));
+
+    expect(Object.values(error?.constraints ?? {})[0]).toContain('price must be a decimal string');
+  });
+});
+
+describe('decorators', () => {
   it('SkipJwtAuth should set its metadata flag', () => {
     class C {
       @SkipJwtAuth()

@@ -81,6 +81,25 @@ describe('Money', () => {
     });
   });
 
+  describe('negative zero', () => {
+    it.each([
+      ['-0.001', 2, '0.00'],
+      ['-0.4', 0, '0'],
+      ['-0.00001', 4, '0.0000'],
+      ['-0', 2, '0.00'],
+    ])('should render %s at scale %i as the unsigned %s', (amount, scale, expected) => {
+      expect(Money.of(amount, 'USD').toWire(scale)).toBe(expected);
+    });
+
+    it('should not emit -0.0000 in storage form', () => {
+      expect(Money.of('-0.00001', 'USD').toStorage()).toBe('0.0000');
+    });
+
+    it('should still render a real negative amount with its sign', () => {
+      expect(Money.of('-0.01', 'USD').toWire(2)).toBe('-0.01');
+    });
+  });
+
   describe('toStorage', () => {
     it('should render 4 fractional digits', () => {
       expect(Money.of('1', 'JPY').toStorage()).toBe('1.0000');
@@ -101,8 +120,21 @@ describe('Money', () => {
 
     it('should reject malformed currency codes and non-finite amounts', () => {
       expect(() => Money.of('1', 'usd')).toThrow('Invalid ISO 4217');
-      expect(() => Money.of('Infinity', 'USD')).toThrow('finite');
+      expect(() => Money.of('Infinity', 'USD')).toThrow('plain decimal');
+      expect(() => Money.of(new Decimal('Infinity'), 'USD')).toThrow('finite');
       expect(() => Money.of('abc', 'USD')).toThrow();
+    });
+
+    it.each(['0x10', '0b1', '1e3', '1E3', 'NaN', '+1', ' 1', '1 ', '.5', '5.', '1_000', ''])(
+      'should reject the non-decimal string %p',
+      (text) => {
+        expect(() => Money.of(text, 'USD')).toThrow();
+      },
+    );
+
+    it('should accept plain signed decimals', () => {
+      expect(Money.of('-12.5', 'USD').toWire(2)).toBe('-12.50');
+      expect(Money.of('0', 'USD').toWire(2)).toBe('0.00');
     });
 
     it('should build zero and accept Decimal', () => {

@@ -1,7 +1,14 @@
 import Decimal from 'decimal.js';
 
 const CURRENCY_PATTERN = /^[A-Z]{3}$/;
+/** Plain decimal text only: Decimal also parses 0x10, 0b1, 1e3 and NaN, none of which is an amount. */
+const DECIMAL_STRING = /^-?\d+(\.\d+)?$/;
 const STORAGE_SCALE = 4;
+
+/** Rounding can leave "-0.00"; an amount has no negative zero on the wire or in storage. */
+function unsignedZero(text: string): string {
+  return /^-0(\.0+)?$/.test(text) ? text.slice(1) : text;
+}
 
 /**
  * Monetary value: a decimal amount plus an ISO 4217 code.
@@ -26,6 +33,9 @@ export class Money {
     }
     if (!CURRENCY_PATTERN.test(currency)) {
       throw new TypeError(`Invalid ISO 4217 currency code: ${String(currency)}`);
+    }
+    if (typeof amount === 'string' && !DECIMAL_STRING.test(amount)) {
+      throw new TypeError('Money amount must be a plain decimal string.');
     }
     const value = new Decimal(amount);
     if (!value.isFinite()) {
@@ -67,7 +77,7 @@ export class Money {
 
   /** Storage form for NUMERIC(19,4) columns and event payloads (4 dp, half-up). */
   toStorage(): string {
-    return this.amount.toFixed(STORAGE_SCALE, Decimal.ROUND_HALF_UP);
+    return unsignedZero(this.amount.toFixed(STORAGE_SCALE, Decimal.ROUND_HALF_UP));
   }
 
   /**
@@ -79,7 +89,7 @@ export class Money {
     if (!Number.isInteger(scale) || scale < 0 || scale > STORAGE_SCALE) {
       throw new RangeError(`Invalid currency scale: ${String(scale)}`);
     }
-    return this.amount.toFixed(scale, Decimal.ROUND_HALF_UP);
+    return unsignedZero(this.amount.toFixed(scale, Decimal.ROUND_HALF_UP));
   }
 
   /**

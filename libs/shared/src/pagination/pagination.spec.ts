@@ -2,29 +2,34 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 
-import { decodeCursor, encodeCursor } from './cursor';
+import { decodeCursor, encodeCursor, isCursorDecimal, isCursorIsoDate } from './cursor';
 import { buildCursorPage, DEFAULT_PAGE_LIMIT, fetchSize } from './cursor-page';
 import { PaginationQueryDto } from './pagination-query.dto';
 import { InvalidCursorError } from '../errors/shared-errors';
 
+const ID = '01930abc-0000-7000-8000-000000000001';
+const PLACED_AT = '2026-09-02T14:30:00.000Z';
+const schema = { placedAt: isCursorIsoDate } as const;
+const forge = (obj: Record<string, string>): string => Buffer.from(JSON.stringify(obj)).toString('base64url');
+
 describe('cursor', () => {
-  const values = { placedAt: '2026-09-02T14:30:00.000Z', id: '01930abc-0000-7000-8000-000000000001' };
+  const values = { placedAt: PLACED_AT, id: ID };
 
   it('should round-trip a sort tuple through base64url', () => {
     const cursor = encodeCursor(values);
 
     expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(decodeCursor(cursor).values).toEqual(values);
+    expect(decodeCursor(cursor, undefined, schema).values).toEqual(values);
   });
 
   it('should round-trip with a matching scope', () => {
-    expect(decodeCursor(encodeCursor(values, 'placedAt:desc'), 'placedAt:desc').values).toEqual(values);
+    expect(decodeCursor(encodeCursor(values, 'placedAt:desc'), 'placedAt:desc', schema).values).toEqual(values);
   });
 
   it('should reject a cursor presented under a different sort or filter scope', () => {
-    expect(() => decodeCursor(encodeCursor(values, 'placedAt:desc'), 'price:asc')).toThrow(InvalidCursorError);
-    expect(() => decodeCursor(encodeCursor(values), 'price:asc')).toThrow(InvalidCursorError);
-    expect(() => decodeCursor(encodeCursor(values, 'x'))).toThrow(InvalidCursorError);
+    expect(() => decodeCursor(encodeCursor(values, 'placedAt:desc'), 'price:asc', schema)).toThrow(InvalidCursorError);
+    expect(() => decodeCursor(encodeCursor(values), 'price:asc', schema)).toThrow(InvalidCursorError);
+    expect(() => decodeCursor(encodeCursor(values, 'x'), undefined, schema)).toThrow(InvalidCursorError);
   });
 
   it.each([
@@ -34,8 +39,8 @@ describe('cursor', () => {
     ['json array', Buffer.from('[1]').toString('base64url')],
     ['json scalar', Buffer.from('42').toString('base64url')],
     ['json null', Buffer.from('null').toString('base64url')],
-    ['non-string value', Buffer.from('{"id":1}').toString('base64url')],
-    ['missing id', Buffer.from('{"placedAt":"x"}').toString('base64url')],
+    ['numeric value', Buffer.from(`{"id":"${ID}","n":5}`).toString('base64url')],
+    ['missing id', forge({ placedAt: 'x' })],
     ['oversize', 'a'.repeat(2000)],
   ])('should throw InvalidCursorError (a 400) for a malformed cursor: %s', (_label, raw) => {
     expect(() => decodeCursor(raw)).toThrow(InvalidCursorError);
@@ -47,8 +52,38 @@ describe('cursor', () => {
   });
 });
 
+describe('cursor shape validation', () => {
+  it('should round-trip a tuple that matches the endpoint schema', () => {
+    expect(decodeCursor(encodeCursor({ placedAt: PLACED_AT, id: ID }, 's'), 's', schema).values).toEqual({
+      placedAt: PLACED_AT,
+      id: ID,
+    });
+  });
+
+  it('should accept a decimal sort column and reject exponent notation', () => {
+    const amount = { amount: isCursorDecimal } as const;
+
+    expect(decodeCursor(encodeCursor({ amount: '12.5', id: ID }), undefined, amount).values).toEqual({ amount: '12.5', id: ID });
+    expect(() => decodeCursor(encodeCursor({ amount: '1e5', id: ID }), undefined, amount)).toThrow(InvalidCursorError);
+  });
+
+  it.each([
+    ['a non-UUID id', { placedAt: PLACED_AT, id: '1; DROP TABLE x' }],
+    ['a non-ISO date', { placedAt: 'yesterday', id: ID }],
+    ['an impossible date', { placedAt: '2026-13-45T99:99:99.000Z', id: ID }],
+    ['a missing schema key', { id: ID }],
+    ['an extra key', { placedAt: PLACED_AT, id: ID, admin: 'true' }],
+  ])('should reject a forged cursor with %s', (_label, body) => {
+    expect(() => decodeCursor(forge(body), undefined, schema)).toThrow(InvalidCursorError);
+  });
+
+  it('should require a UUID id even without a schema', () => {
+    expect(() => decodeCursor(forge({ id: 'not-a-uuid' }))).toThrow(InvalidCursorError);
+  });
+});
+
 describe('buildCursorPage', () => {
-  const rows = [1, 2, 3].map((n) => ({ id: `id-${n}`, n }));
+  const rows = [1, 2, 3].map((n) => ({ id: `01930abc-0000-7000-8000-00000000000${n}`, n }));
   const cursorOf = (r: { id: string }): Record<string, string> => ({ id: r.id });
 
   it('should drop the extra row and issue a nextCursor when more exist', () => {
@@ -56,7 +91,7 @@ describe('buildCursorPage', () => {
 
     expect(page.data).toHaveLength(2);
     expect(page.meta.hasMore).toBe(true);
-    expect(decodeCursor(page.meta.nextCursor ?? '').values).toEqual({ id: 'id-2' });
+    expect(decodeCursor(page.meta.nextCursor ?? '').values).toEqual({ id: '01930abc-0000-7000-8000-000000000002' });
   });
 
   it('should return a null cursor on the last page and expose no totals', () => {
