@@ -11,7 +11,8 @@
   "include": [
     "apps/**/*.ts",
     "libs/**/*.ts",
-    "tools/**/*.ts"
+    "tools/**/*.ts",
+    "migrations/**/*.ts"
   ],
   "exclude": [
     "node_modules",
