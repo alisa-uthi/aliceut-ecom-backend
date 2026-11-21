@@ -1,7 +1,7 @@
 # TEMPORARY mock trace API
 
 **This folder is temporary. Delete it when you are done tracing.** It exists only to produce a
-realistic, end-to-end log trail (inbound request, domain lines, outgoing HTTP, response) that you
+realistic, end-to-end log trail (the inbound call, domain lines, and each outgoing call) that you
 can follow by one correlation id in Grafana Loki. It has no database, no auth and hardcoded data.
 
 ## What it is
@@ -63,16 +63,42 @@ line: it is masked as `[Redacted]`.
 Open Grafana at <http://localhost:3200>, go to **Explore**, pick the **Loki** datasource. The
 `correlationId` is structured metadata, not an indexed label, so filter it in the line.
 
+**One line per HTTP call** (ADR-0032), written when the call finishes: `Incoming request` for the
+call you make to the api, `Outgoing request` for each call the api makes downstream. A call that
+fails (status 400 or above, or no response) is `Incoming request failed` or `Outgoing request
+failed`. Every call line carries `direction`, `method`, `url`, `status`, `durationMs`, `requestBody`
+and `responseBody`. The old `Response`, `Outgoing response` and `request completed` lines no longer
+exist.
+
 Everything for one request, in time order:
 
 ```logql
 {service="aliceut-api"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de"
 ```
 
-Only the outbound hops (`direction` is `outgoing`):
+Only the call lines, both directions (one row per call):
 
 ```logql
+{service="aliceut-api"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de" | message =~ "(Incoming|Outgoing) request.*"
+```
+
+Only the inbound call, or only the downstream hops:
+
+```logql
+{service="aliceut-api"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de" | message =~ "Incoming request.*"
 {service="aliceut-api"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de" | direction = "outgoing"
+```
+
+Only failed calls (warn for 4xx, error for 5xx or no response), with the reason under `context`:
+
+```logql
+{service="aliceut-api"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de" | message =~ ".* request failed" | line_format "{{.direction}} {{.method}} {{.url}} {{.status}} {{.context_error}}"
+```
+
+Slow calls (over 500 ms), as a table of calls:
+
+```logql
+{service="aliceut-api"} | json | direction != "" | durationMs > 500 | line_format "{{.direction}} {{.method}} {{.url}} {{.status}} {{.durationMs}}ms"
 ```
 
 Only the domain lines (nested under `context`):
@@ -81,21 +107,24 @@ Only the domain lines (nested under `context`):
 {service="aliceut-api"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de" | context_orderId != ""
 ```
 
-Errors for that request (the `/mock/boom` operator line and the failed downstream call):
+The operator line for a 5xx (the stack, rate limited, separate from the call line):
 
 ```logql
-{service="aliceut-api", level="error"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de"
+{service="aliceut-api", level="error"} | json | correlationId = "019268ab-0000-7000-8000-00000000c0de" | message = "Server error"
 ```
 
-What a `POST /mock/orders` trace looks like, in order: `request completed` is logged last by
-pino-http, so read by `timestamp`.
+What a `POST /mock/orders` trace looks like. The inbound call line is written when the response
+finishes, so it comes last; read by `timestamp`:
 
 1. `Placing mock order` (domain, `context.postId`, `context.quantity`)
-2. `Outgoing request` (`direction: outgoing`, `method: POST`, sanitised `body`)
-3. `Outgoing response` (`status`, `durationMs`, sanitised `body`)
-4. `Mock order placed` (domain, `context.orderId`, `context.totalAmount: "399.98"`, `context.currency`)
-5. `Response` (the interceptor: `direction: outgoing`, `statusCode: 201`, sanitised `body`)
-6. `request completed` (pino-http: `req`, `res.statusCode`, `responseTime`)
+2. `Outgoing request` (`direction: outgoing`, `method: POST`, `status: 201`, `durationMs`, sanitised `requestBody` and `responseBody`)
+3. `Mock order placed` (domain, `context.orderId`, `context.totalAmount: "399.98"`, `context.currency`)
+4. `Incoming request` (`direction: incoming`, `status: 201`, `durationMs`, `requestBody` with `password` masked, `responseBody`)
+
+`GET /mock/fail` shows the failure shape: an `Outgoing request failed` at `warn` (`status: 404`,
+`context.error`, `context.code`) followed by an `Incoming request failed` at `error` (`status: 502`).
+`GET /mock/boom` writes an `Incoming request failed` at `error` (`status: 500`) plus one separate
+`Server error` line with the stack.
 
 If a `{service="aliceut-api"}` query returns nothing, check the stream selector first:
 `{compose_service="api"}` is the other label Alloy sets.

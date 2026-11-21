@@ -110,8 +110,11 @@ async function boot(env: Record<string, string>): Promise<{ app: INestApplicatio
 
 const baseEnv = { SERVICE_NAME: 'aliceut-api', LOG_LEVEL: 'info', NODE_ENV: 'test' };
 
+/** The one pino-http line per incoming call (ADR-0032). */
+const callLines = (lines: Line[]): Line[] => lines.filter((l) => l['direction'] === 'incoming');
+
 describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
-  it('should log the request envelope with service, correlation ids and a sanitised request body', async () => {
+  it('should write exactly one line per call carrying both bodies, flat fields and the correlation ids', async () => {
     const { app, lines } = await boot(baseEnv);
 
     await request(app.getHttpServer() as App)
@@ -123,35 +126,63 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
     await settle();
     await app.close();
 
-    const completed = lines.find((l) => l['req'] !== undefined);
-    expect(completed).toMatchObject({
+    const calls = callLines(lines);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      message: 'Incoming request',
       level: 'info',
       service: 'aliceut-api',
+      direction: 'incoming',
+      method: 'POST',
+      url: '/api/v1/t/login',
+      status: 201,
       correlationId: UUID,
       requestId: UUID,
+      requestBody: { email: 'a@b.co', password: '[Redacted]' },
+      responseBody: { data: { accessToken: '[Redacted]', echoed: 'a@b.co' } },
     });
-    expect(typeof completed?.['timestamp']).toBe('string');
-    expect(JSON.stringify(completed).match(/"correlationId"/g)).toHaveLength(1);
+    expect(typeof calls[0]?.['durationMs']).toBe('number');
+    expect(typeof calls[0]?.['timestamp']).toBe('string');
+    expect(JSON.stringify(calls[0]).match(/"correlationId"/g)).toHaveLength(1);
     const all = JSON.stringify(lines);
     expect(all).not.toContain('hunter2');
     expect(all).not.toContain('secret-token');
     expect(all).not.toContain('tok-123');
   });
 
-  it('should log the response body through LoggingInterceptor with sensitive keys masked', async () => {
+  it('should not use the retired keys or messages anywhere', async () => {
     const { app, lines } = await boot(baseEnv);
 
     await request(app.getHttpServer() as App).post('/api/v1/t/login').send({ email: 'a@b.co' }).expect(201);
     await settle();
     await app.close();
 
-    const response = lines.find((l) => l['message'] === 'Response');
-    expect(response).toMatchObject({
-      direction: 'outgoing',
-      method: 'POST',
-      statusCode: 201,
-      body: { data: { accessToken: '[Redacted]', echoed: 'a@b.co' } },
+    for (const line of lines.filter((l) => l['direction'] !== undefined)) {
+      expect(line).not.toHaveProperty('body');
+      expect(line).not.toHaveProperty('statusCode');
+      expect(line).not.toHaveProperty('req');
+      expect(line).not.toHaveProperty('res');
+    }
+    const messages = lines.map((l) => l['message']);
+    expect(messages).not.toContain('Response');
+    expect(messages).not.toContain('request completed');
+    expect(messages).not.toContain('request errored');
+  });
+
+  it('should not bind the req object to the domain lines of the request', async () => {
+    const { app, lines, logger } = await boot(baseEnv);
+
+    runWithCorrelation(JOB_ID, () => {
+      logger.log({ message: 'Order placed', context: { orderId: 'o-1' } });
     });
+    await request(app.getHttpServer() as App).post('/api/v1/t/login').send({ email: 'a@b.co' }).expect(201);
+    await settle();
+    await app.close();
+
+    const domain = lines.find((l) => l['message'] === 'Order placed');
+    expect(domain).not.toHaveProperty('req');
+    expect(domain).not.toHaveProperty('requestBody');
+    expect(domain).toMatchObject({ context: { orderId: 'o-1' } });
   });
 
   it('should truncate bodies over LOG_MAX_BODY_BYTES', async () => {
@@ -161,8 +192,7 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
     await settle();
     await app.close();
 
-    const response = lines.find((l) => l['message'] === 'Response');
-    expect(response?.['body']).toMatchObject({ _truncated: true });
+    expect(callLines(lines)[0]?.['responseBody']).toMatchObject({ _truncated: true });
   });
 
   it('should honour LOG_SENSITIVE_KEYS overrides', async () => {
@@ -187,11 +217,10 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
       const all = JSON.stringify(lines);
       expect(all).not.toContain('top-secret-cookie');
       expect(all.toLowerCase()).not.toContain('set-cookie');
-      const completed = lines.find((l) => l['res'] !== undefined);
-      expect(completed?.['res']).toEqual({ statusCode: 200 });
+      expect(callLines(lines)[0]).toMatchObject({ status: 200 });
     });
 
-    it('should mask a sensitive query value in both the request line and the response line', async () => {
+    it('should mask a sensitive query value in the one call line', async () => {
       const { app, lines } = await boot(baseEnv);
 
       await request(app.getHttpServer() as App).get('/api/v1/t/search?code=abc&q=shoes&token=t0k3n').expect(200);
@@ -201,10 +230,7 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
       const all = JSON.stringify(lines);
       expect(all).not.toContain('abc');
       expect(all).not.toContain('t0k3n');
-      expect(all).toContain('q=shoes');
-      expect(all).toContain('code=[Redacted]');
-      const response = lines.find((l) => l['message'] === 'Response');
-      expect(response?.['url']).toBe('/api/v1/t/search?code=[Redacted]&q=shoes&token=[Redacted]');
+      expect(callLines(lines)[0]?.['url']).toBe('/api/v1/t/search?code=[Redacted]&q=shoes&token=[Redacted]');
     });
 
     it('should never fail a response because the body cannot be logged', async () => {
@@ -220,50 +246,61 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
     });
   });
 
-  describe('error responses are logged too', () => {
-    it('should log the sanitised body of a 400 validation error with its errors array', async () => {
+  describe('level and message follow the outcome (ADR-0032)', () => {
+    it('should log a 400 validation error as one warn line with both bodies', async () => {
       const { app, lines } = await boot(baseEnv);
 
       await request(app.getHttpServer() as App).post('/api/v1/t/validated').send({ email: 'bad', password: 'hunter2' }).expect(400);
       await settle();
       await app.close();
 
-      const response = lines.find((l) => l['message'] === 'Response' && l['statusCode'] === 400);
-      expect(response).toMatchObject({
-        direction: 'outgoing',
+      const calls = callLines(lines);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({
+        message: 'Incoming request failed',
+        level: 'warn',
         method: 'POST',
-        statusCode: 400,
-        body: { statusCode: 400, error: 'BAD_REQUEST', message: 'Validation failed' },
+        status: 400,
+        requestBody: { email: 'bad', password: '[Redacted]' },
+        responseBody: { statusCode: 400, error: 'BAD_REQUEST', message: 'Validation failed' },
       });
       expect(JSON.stringify(lines)).not.toContain('hunter2');
     });
 
-    it('should log a 404 response line and no error-level line', async () => {
+    it('should log a 404 as one warn line and write no Server error line', async () => {
       const { app, lines } = await boot(baseEnv);
 
       await request(app.getHttpServer() as App).get('/api/v1/t/nowhere').expect(404);
       await settle();
       await app.close();
 
-      expect(lines.find((l) => l['message'] === 'Response' && l['statusCode'] === 404)).toMatchObject({
-        body: { error: 'NOT_FOUND' },
-      });
+      const calls = callLines(lines);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ message: 'Incoming request failed', level: 'warn', status: 404, responseBody: { error: 'NOT_FOUND' } });
       expect(lines.some((l) => l['message'] === 'Server error')).toBe(false);
     });
 
-    it('should log a 500 as a client-facing response line plus one separate server-error diagnosis', async () => {
+    it('should log a 500 as one error call line plus one separate Server error diagnosis', async () => {
       const { app, lines } = await boot(baseEnv);
 
       await request(app.getHttpServer() as App).get('/api/v1/t/boom').expect(500);
       await settle();
       await app.close();
 
-      const response = lines.find((l) => l['message'] === 'Response' && l['statusCode'] === 500);
+      const calls = callLines(lines);
       const diagnoses = lines.filter((l) => l['message'] === 'Server error');
-      expect(response).toMatchObject({ body: { error: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred.' } });
-      expect(JSON.stringify(response)).not.toContain('secret_table');
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({
+        message: 'Incoming request failed',
+        level: 'error',
+        status: 500,
+        responseBody: { error: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred.' },
+      });
+      // The call line is what the client saw: no stack, no internal message.
+      expect(JSON.stringify(calls[0])).not.toMatch(/secret_table|stack/);
       expect(diagnoses).toHaveLength(1);
       expect(diagnoses[0]).toMatchObject({ level: 'error' });
+      expect(diagnoses[0]).not.toHaveProperty('direction');
       expect(JSON.stringify(diagnoses[0])).toContain('secret_table');
     });
   });
@@ -339,40 +376,92 @@ describe('buildLogConfig', () => {
 
 describe('buildPinoHttpOptions', () => {
   const input = { service: 's', level: 'info', sensitiveKeys: new Set(['password']), maxBodyLogBytes: 100 };
+  const opts = buildPinoHttpOptions({ ...input, pretty: false });
+  const req = (over: Record<string, unknown> = {}): never => ({ method: 'GET', url: '/x', headers: {}, ...over }) as never;
+  const res = (status: number, body?: unknown): never =>
+    ({ statusCode: status, locals: body === undefined ? {} : { responseBody: body } }) as never;
 
   it('should only enable the pretty transport when asked', () => {
     expect(buildPinoHttpOptions({ ...input, pretty: false })).not.toHaveProperty('transport');
     expect(buildPinoHttpOptions({ ...input, pretty: true })).toHaveProperty('transport.target', 'pino-pretty');
   });
 
-  it('should redact request credentials and the Set-Cookie response header', () => {
-    const opts = buildPinoHttpOptions({ ...input, pretty: false });
+  it('should keep the req and res objects off the lines and rename the timer to durationMs', () => {
+    expect(opts.quietReqLogger).toBe(true);
+    expect(opts.quietResLogger).toBe(true);
+    expect(opts.customAttributeKeys).toEqual({ responseTime: 'durationMs' });
+    expect(opts.serializers).toBeUndefined();
+  });
 
+  it('should still redact credential header paths as a backstop', () => {
     expect(opts.redact).toEqual({
-      paths: [
-        'req.headers.authorization',
-        'req.headers.cookie',
-        'req.headers["x-api-key"]',
-        'res.headers["set-cookie"]',
-      ],
+      paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]', 'res.headers["set-cookie"]'],
       censor: '[Redacted]',
     });
   });
 
-  it('should serialise a request without a body and sanitise one with a body', () => {
-    const serializer = buildPinoHttpOptions({ ...input, pretty: false }).serializers?.['req'] as (r: unknown) => unknown;
+  it.each([
+    [200, false, 'info'],
+    [201, false, 'info'],
+    [400, false, 'warn'],
+    [404, false, 'warn'],
+    [499, false, 'warn'],
+    [500, false, 'error'],
+    [503, false, 'error'],
+    [200, true, 'error'],
+  ])('should log status %i (error=%p) at %s', (status, failed, level) => {
+    const customLogLevel = opts.customLogLevel as (r: never, s: never, e?: Error) => string;
 
-    expect(serializer({ method: 'GET', url: '/x' })).toEqual({ method: 'GET', url: '/x', body: undefined });
-    expect(serializer({ method: 'POST', url: '/x', raw: { body: { password: 'p', a: 1 } } })).toEqual({
+    expect(customLogLevel(req(), res(status), failed ? new Error('x') : undefined)).toBe(level);
+  });
+
+  it('should word the message by outcome', () => {
+    const success = opts.customSuccessMessage as unknown as (r: never, s: never) => string;
+    const failure = opts.customErrorMessage as unknown as () => string;
+
+    expect(success(req(), res(200))).toBe('Incoming request');
+    expect(success(req(), res(399))).toBe('Incoming request');
+    expect(success(req(), res(404))).toBe('Incoming request failed');
+    expect(failure()).toBe('Incoming request failed');
+  });
+
+  it('should build the flat call fields with masked url, sanitised requestBody and the stored responseBody', () => {
+    const props = opts.customProps as (r: never, s: never) => Record<string, unknown>;
+
+    expect(props(req({ method: 'POST', originalUrl: '/x?code=abc&q=1', body: { password: 'p', a: 1 } }), res(201, { data: 'ok' }))).toEqual({
+      direction: 'incoming',
       method: 'POST',
-      url: '/x',
-      body: { password: '[Redacted]', a: 1 },
+      url: '/x?code=[Redacted]&q=1',
+      status: 201,
+      requestBody: { password: '[Redacted]', a: 1 },
+      responseBody: { data: 'ok' },
     });
   });
 
-  it('should keep only the status code of a response', () => {
-    const serializer = buildPinoHttpOptions({ ...input, pretty: false }).serializers?.['res'] as (r: unknown) => unknown;
+  it('should leave requestBody and responseBody undefined when there are none', () => {
+    const props = opts.customProps as (r: never, s: never) => Record<string, unknown>;
 
-    expect(serializer({ statusCode: 204, headers: { 'set-cookie': 'x' } })).toEqual({ statusCode: 204 });
+    expect(props(req(), res(200))).toMatchObject({ direction: 'incoming', status: 200, requestBody: undefined, responseBody: undefined });
+  });
+
+  it('should never throw while building the call fields', () => {
+    const props = opts.customProps as (r: never, s: never) => Record<string, unknown>;
+    // defineProperty: a getter in an object literal would fire when the fixture is spread.
+    const hostile = req();
+    Object.defineProperty(hostile, 'body', {
+      get: (): never => {
+        throw new Error('getter exploded');
+      },
+    });
+
+    expect(props(hostile, res(200))).toEqual({ direction: 'incoming' });
+  });
+
+  it('should carry only the duration in the default success and error objects', () => {
+    const success = opts.customSuccessObject as (r: never, s: never, v: unknown) => unknown;
+    const failure = opts.customErrorObject as (r: never, s: never, e: Error, v: unknown) => unknown;
+
+    expect(success(req(), res(200), { res: {}, durationMs: 7 })).toEqual({ durationMs: 7 });
+    expect(failure(req(), res(500), new Error('x'), { res: {}, err: {}, durationMs: 9 })).toEqual({ durationMs: 9 });
   });
 });

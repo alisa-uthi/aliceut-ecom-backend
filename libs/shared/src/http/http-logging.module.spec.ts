@@ -33,6 +33,8 @@ function startServer(seen: Seen[]): Promise<{ server: Server; base: string }> {
       seen.push({ method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') });
       if (req.url?.startsWith('/missing')) {
         res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'nope', token: 'resp-secret' }));
+      } else if (req.url?.startsWith('/fivehundred')) {
+        res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'down' }));
       } else if (req.url?.startsWith('/slow')) {
         setTimeout(() => res.writeHead(200).end('late'), 500);
       } else {
@@ -45,14 +47,14 @@ function startServer(seen: Seen[]): Promise<{ server: Server; base: string }> {
   });
 }
 
-type Recorded = Array<{ level: 'log' | 'error'; entry: Record<string, unknown> }>;
+type Recorded = Array<{ level: 'log' | 'warn' | 'error'; entry: Record<string, unknown> }>;
 
 function recordingLogger(): { logger: LoggerService; lines: Recorded } {
   const lines: Recorded = [];
   const logger: LoggerService = {
     log: (m: unknown) => void lines.push({ level: 'log', entry: m as Record<string, unknown> }),
+    warn: (m: unknown) => void lines.push({ level: 'warn', entry: m as Record<string, unknown> }),
     error: (m: unknown) => void lines.push({ level: 'error', entry: m as Record<string, unknown> }),
-    warn: () => undefined,
   };
   return { logger, lines };
 }
@@ -112,15 +114,42 @@ describe('attachHttpLogging', () => {
     });
   });
 
-  describe('request and response logging', () => {
-    it('should log the outgoing request and response with direction, method, url, status and durationMs', async () => {
-      await client.get('/ok?page=2');
+  describe('one line per call (ADR-0032)', () => {
+    it('should write exactly one info line on success with every field and both bodies', async () => {
+      await client.post('/ok?page=2', { orderId: 'o-1' });
 
-      expect(rec.lines.map((l) => l.entry['message'])).toEqual(['Outgoing request', 'Outgoing response']);
-      expect(rec.lines[0]?.entry).toMatchObject({ direction: 'outgoing', method: 'GET', url: `${base}/ok?page=2` });
-      expect(rec.lines[1]?.entry).toMatchObject({ direction: 'outgoing', method: 'GET', status: 200, url: `${base}/ok?page=2` });
-      expect(typeof rec.lines[1]?.entry['durationMs']).toBe('number');
-      expect(rec.lines[1]?.entry['durationMs'] as number).toBeGreaterThanOrEqual(0);
+      expect(rec.lines).toHaveLength(1);
+      const [line] = rec.lines;
+      expect(line?.level).toBe('log');
+      expect(line?.entry).toEqual({
+        message: 'Outgoing request',
+        direction: 'outgoing',
+        method: 'POST',
+        url: `${base}/ok?page=2`,
+        status: 200,
+        durationMs: expect.any(Number) as number,
+        requestBody: { orderId: 'o-1' },
+        responseBody: { ok: true, token: '[Redacted]' },
+      });
+      expect(line?.entry['durationMs'] as number).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should not write a separate Outgoing response line, and use no retired keys', async () => {
+      await client.get('/ok');
+      await client.get('/missing').catch(() => undefined);
+
+      expect(rec.lines.map((l) => l.entry['message'])).not.toContain('Outgoing response');
+      for (const { entry } of rec.lines) {
+        expect(entry).not.toHaveProperty('body');
+        expect(entry).not.toHaveProperty('statusCode');
+      }
+    });
+
+    it('should leave requestBody undefined on a GET and still carry responseBody', async () => {
+      await client.get('/ok');
+
+      expect(rec.lines[0]?.entry['requestBody']).toBeUndefined();
+      expect(rec.lines[0]?.entry['responseBody']).toEqual({ ok: true, token: '[Redacted]' });
     });
 
     it('should mask sensitive query values in the logged url but still send them', async () => {
@@ -133,15 +162,15 @@ describe('attachHttpLogging', () => {
       expect(seen[0]?.url).toBe('/ok?code=abc123&q=shoes');
     });
 
-    it('should mask secrets in the outgoing request body and the response body', async () => {
+    it('should mask secrets in the request body and the response body of the one line', async () => {
       await client.post('/ok', { orderId: 'o-1', password: 'hunter2', nested: { clientSecret: 's3cr3t' } });
 
       const text = JSON.stringify(rec.lines);
       expect(text).not.toContain('hunter2');
       expect(text).not.toContain('s3cr3t');
       expect(text).not.toContain('resp-secret');
-      expect(rec.lines[0]?.entry['body']).toEqual({ orderId: 'o-1', password: '[Redacted]', nested: { clientSecret: '[Redacted]' } });
-      expect(rec.lines[1]?.entry['body']).toEqual({ ok: true, token: '[Redacted]' });
+      expect(rec.lines[0]?.entry['requestBody']).toEqual({ orderId: 'o-1', password: '[Redacted]', nested: { clientSecret: '[Redacted]' } });
+      expect(rec.lines[0]?.entry['responseBody']).toEqual({ ok: true, token: '[Redacted]' });
     });
 
     it('should clamp an oversized body with the shared sanitiser', async () => {
@@ -150,7 +179,7 @@ describe('attachHttpLogging', () => {
 
       await small.post('/ok', { blob: 'x'.repeat(500) });
 
-      expect(rec.lines[0]?.entry['body']).toMatchObject({ _truncated: true });
+      expect(rec.lines[0]?.entry['requestBody']).toMatchObject({ _truncated: true });
     });
 
     it('should never log request or response headers, so Authorization and cookies stay out', async () => {
@@ -170,18 +199,31 @@ describe('attachHttpLogging', () => {
       const result = await client.post('/ok', { total: Money.of('1', 'USD') }, { transformRequest: [() => '{}'] });
 
       expect(result.status).toBe(200);
-      expect(rec.lines[0]?.entry['body']).toEqual({ _unserializable: true });
+      expect(rec.lines).toHaveLength(1);
+    });
+
+    it('should log a 4xx that validateStatus lets through as a failed call at warn, from the success interceptor', async () => {
+      const lenient = axios.create({ baseURL: base, validateStatus: () => true });
+      attachHttpLogging(lenient, rec.logger, buildSanitizer(keys, 4096), keys);
+
+      const res = await lenient.get('/missing');
+
+      expect(res.status).toBe(404);
+      expect(rec.lines).toHaveLength(1);
+      expect(rec.lines[0]?.level).toBe('warn');
+      expect(rec.lines[0]?.entry).toMatchObject({ message: 'Outgoing request failed', status: 404, context: { code: 'ERR_BAD_REQUEST' } });
     });
   });
 
   describe('failure path', () => {
-    it('should log a downstream 404 as a failure with status, context and sanitised bodies, then rethrow the original error', async () => {
+    it('should write one warn line for a downstream 404 with context, both bodies and status, then rethrow the original error', async () => {
       const failure = await client.post('/missing', { password: 'hunter2' }).catch((e: unknown) => e);
 
       expect(failure).toBeInstanceOf(AxiosError);
       expect((failure as AxiosError).response?.status).toBe(404);
-      const line = rec.lines.find((l) => l.level === 'error');
-      expect(line?.entry).toMatchObject({
+      expect(rec.lines).toHaveLength(1);
+      expect(rec.lines[0]?.level).toBe('warn');
+      expect(rec.lines[0]?.entry).toMatchObject({
         message: 'Outgoing request failed',
         direction: 'outgoing',
         method: 'POST',
@@ -190,25 +232,43 @@ describe('attachHttpLogging', () => {
         requestBody: { password: '[Redacted]' },
         responseBody: { error: 'nope', token: '[Redacted]' },
       });
-      expect(typeof line?.entry['durationMs']).toBe('number');
+      expect(typeof rec.lines[0]?.entry['durationMs']).toBe('number');
     });
 
-    it('should log a timeout (no response) as a failure and rethrow it', async () => {
-      const failure = await client.get('/slow', { timeout: 50 }).catch((e: unknown) => e);
+    it('should log a 5xx at error level', async () => {
+      const boom = axios.create({ baseURL: base, timeout: 2000 });
+      attachHttpLogging(boom, rec.logger, buildSanitizer(keys, 4096), keys);
+
+      await boom.get('/fivehundred').catch(() => undefined);
+
+      expect(rec.lines).toHaveLength(1);
+      expect(rec.lines[0]?.level).toBe('error');
+      expect(rec.lines[0]?.entry).toMatchObject({ message: 'Outgoing request failed', status: 500, context: { code: 'ERR_BAD_RESPONSE' } });
+    });
+
+    it('should log a timeout (no response) at error level, status absent, both body keys present, and rethrow it', async () => {
+      const failure = await client.post('/slow', { password: 'hunter2' }, { timeout: 50 }).catch((e: unknown) => e);
 
       expect((failure as AxiosError).code).toBe('ECONNABORTED');
-      const line = rec.lines.find((l) => l.level === 'error');
-      expect(line?.entry).toMatchObject({ message: 'Outgoing request failed', context: { code: 'ECONNABORTED' } });
-      expect(line?.entry['status']).toBeUndefined();
+      expect(rec.lines).toHaveLength(1);
+      expect(rec.lines[0]?.level).toBe('error');
+      const entry = rec.lines[0]?.entry ?? {};
+      expect(entry).toMatchObject({ message: 'Outgoing request failed', context: { code: 'ECONNABORTED' }, requestBody: { password: '[Redacted]' } });
+      expect(entry['status']).toBeUndefined();
+      expect('responseBody' in entry).toBe(true);
+      expect(entry['responseBody']).toBeUndefined();
     });
 
-    it('should log a connection failure with no config url problems and rethrow', async () => {
+    it('should log a refused connection at error level with no status, and rethrow', async () => {
       const dead = axios.create({ baseURL: 'http://127.0.0.1:1', timeout: 500 });
       attachHttpLogging(dead, rec.logger, buildSanitizer(keys, 4096), keys);
 
       await expect(dead.get('/x')).rejects.toBeInstanceOf(AxiosError);
 
-      expect(rec.lines.some((l) => l.level === 'error')).toBe(true);
+      expect(rec.lines).toHaveLength(1);
+      expect(rec.lines[0]?.level).toBe('error');
+      expect(rec.lines[0]?.entry['status']).toBeUndefined();
+      expect(rec.lines[0]?.entry).toMatchObject({ message: 'Outgoing request failed', context: { code: expect.any(String) as string } });
     });
 
     it('should hand back the original error object, not a wrapper', async () => {
@@ -220,15 +280,10 @@ describe('attachHttpLogging', () => {
   });
 
   describe('a broken logger never changes the call', () => {
-    const throwing: LoggerService = {
-      log: () => {
-        throw new Error('sink closed');
-      },
-      error: () => {
-        throw new Error('sink closed');
-      },
-      warn: () => undefined,
+    const boom = (): never => {
+      throw new Error('sink closed');
     };
+    const throwing: LoggerService = { log: boom, warn: boom, error: boom };
 
     it('should still return the response and forward the header when the logger throws on success', async () => {
       const c = axios.create({ baseURL: base });
@@ -325,6 +380,6 @@ describe('HttpLoggingModule (Nest wiring)', () => {
 
     expect(res.status).toBe(200);
     expect(seen[0]?.headers['x-correlation-id']).toBe(CORRELATION_ID);
-    expect(lines.map((l) => l.entry['message'])).toEqual(['Outgoing request', 'Outgoing response']);
+    expect(lines.map((l) => l.entry['message'])).toEqual(['Outgoing request']);
   });
 });
