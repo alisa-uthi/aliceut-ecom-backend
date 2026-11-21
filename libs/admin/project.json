@@ -1,0 +1,35 @@
+{
+  "name": "admin",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/admin/src",
+  "tags": [
+    "tier:2"
+  ],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p libs/admin/tsconfig.lib.json --noEmit false --outDir dist/libs/admin"
+      },
+      "outputs": [
+        "{workspaceRoot}/dist/libs/admin"
+      ]
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "eslint libs/admin"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "jest -c libs/admin/jest.config.js --coverage"
+      },
+      "outputs": [
+        "{workspaceRoot}/coverage/libs/admin"
+      ]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "orders",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/orders/src",
+  "tags": [
+    "tier:1"
+  ],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p libs/orders/tsconfig.lib.json --noEmit false --outDir dist/libs/orders"
+      },
+      "outputs": [
+        "{workspaceRoot}/dist/libs/orders"
+      ]
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "eslint libs/orders"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "jest -c libs/orders/jest.config.js --coverage"
+      },
+      "outputs": [
+        "{workspaceRoot}/coverage/libs/orders"
+      ]
+    }
+  }
+}

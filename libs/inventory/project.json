@@ -1,0 +1,35 @@
+{
+  "name": "inventory",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/inventory/src",
+  "tags": [
+    "tier:1"
+  ],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p libs/inventory/tsconfig.lib.json --noEmit false --outDir dist/libs/inventory"
+      },
+      "outputs": [
+        "{workspaceRoot}/dist/libs/inventory"
+      ]
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "eslint libs/inventory"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "jest -c libs/inventory/jest.config.js --coverage"
+      },
+      "outputs": [
+        "{workspaceRoot}/coverage/libs/inventory"
+      ]
+    }
+  }
+}
