@@ -18,7 +18,7 @@ export type {
   OutboxBacklog,
   OutboxClaim,
 } from './src/outbox/outbox-relay.types';
-export { OutboxRelayTypeOrmStore, OUTBOX_CLAIM_SQL, OUTBOX_RELAY_LOCK_KEY } from './src/outbox/outbox-relay.typeorm-store';
+export { OutboxRelayTypeOrmStore, BACKLOG_COUNT_CAP, OUTBOX_CLAIM_SQL, OUTBOX_RELAY_LOCK_KEY } from './src/outbox/outbox-relay.typeorm-store';
 export { handleOnce } from './src/idempotency/idempotent-handler';
 export type { HandleOutcome } from './src/idempotency/idempotent-handler';
 export { PROCESSED_EVENT_STORE } from './src/idempotency/processed-event.types';

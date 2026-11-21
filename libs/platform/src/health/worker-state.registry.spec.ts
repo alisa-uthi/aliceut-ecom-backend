@@ -169,6 +169,20 @@ describe('worker state probes', () => {
         expect(report.checks['outboxRelay']).toMatchObject({ state: 'down', fatal: false, failedCount: 1, oldestFailedAgeMs: 86_400_000 });
       });
 
+      it('should add the capped flags to the detail only when a count hit its cap', async () => {
+        const registry = new WorkerStateRegistry();
+        registry.registerRelay({
+          lockHeld: () => true,
+          backlog: () =>
+            Promise.resolve({ pendingCount: 100_000, pendingCountCapped: true, oldestPendingAgeMs: 9, failedCount: 0, oldestFailedAgeMs: 0 }),
+        });
+
+        const outcome = await new OutboxRelayProbe(registry).check();
+
+        expect(outcome.detail).toMatchObject({ pendingCount: 100_000, pendingCountCapped: true });
+        expect(outcome.detail).not.toHaveProperty('failedCountCapped');
+      });
+
       it('should report the lock problem first when both the lock is not held and rows are FAILED', async () => {
         const outcome = await registerWith(4, false).check();
 

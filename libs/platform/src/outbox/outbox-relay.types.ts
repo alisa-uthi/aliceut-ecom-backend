@@ -34,8 +34,12 @@ export interface OutboxClaim {
 export type ClaimResult<T> = { acquired: false } | { acquired: true; result: T };
 
 export interface OutboxBacklog {
+  /** Capped at BACKLOG_COUNT_CAP; read together with `pendingCountCapped`. */
   pendingCount: number;
+  /** True when there are MORE pending rows than `pendingCount` shows ("100000+"). */
+  pendingCountCapped: boolean;
   failedCount: number;
+  failedCountCapped: boolean;
   /** Age of the oldest PENDING row, 0 when none and never negative. The relay-lag signal. */
   oldestPendingAgeMs: number;
   /** Age since the oldest FAILED row failed, 0 when none and never negative. */

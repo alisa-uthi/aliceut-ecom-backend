@@ -105,7 +105,9 @@ export class FakeRelayStore implements IOutboxRelayStore {
   backlog(): Promise<OutboxBacklog> {
     return Promise.resolve({
       pendingCount: this.rows.filter((r) => r.status === 'PENDING').length,
+      pendingCountCapped: false,
       failedCount: this.rows.filter((r) => r.status === 'FAILED').length,
+      failedCountCapped: false,
       oldestPendingAgeMs: 0,
       oldestFailedAgeMs: 0,
     });

@@ -17,6 +17,9 @@ export interface ConsumerGroupStateSource {
 
 export interface RelayBacklog {
   pendingCount: number;
+  /** The pending count was capped: there are more rows than `pendingCount`. */
+  pendingCountCapped?: boolean;
+  failedCountCapped?: boolean;
   oldestPendingAgeMs: number;
   failedCount: number;
   oldestFailedAgeMs: number;
@@ -158,6 +161,9 @@ export class OutboxRelayProbe implements DependencyProbe {
       oldestPendingAgeMs: backlog.oldestPendingAgeMs,
       failedCount: backlog.failedCount,
       oldestFailedAgeMs: backlog.oldestFailedAgeMs,
+      // Present only when a count hit its cap, so the usual response keeps its documented shape.
+      ...(backlog.pendingCountCapped === true ? { pendingCountCapped: true } : {}),
+      ...(backlog.failedCountCapped === true ? { failedCountCapped: true } : {}),
     };
     if (!lockHeld) {
       return { state: 'down', reason: 'advisory lock not held', detail };

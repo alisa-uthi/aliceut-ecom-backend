@@ -170,12 +170,17 @@ describe('phase-1 migrations (real Postgres)', () => {
     expect(byName['ix_outbox_event_open_key']).toMatch(/\(key, created_at, id\) WHERE .*PUBLISHED/);
   });
 
-  it('should vacuum the outbox table at a 2% dead-row scale factor (0005)', async () => {
+  it('should vacuum the outbox table on a fixed dead-row count, lightly throttled, with 2% fresh statistics (0005)', async () => {
     const rows = await db.migrations.query<Array<{ reloptions: string[] | null }>>(
       "SELECT reloptions FROM pg_class WHERE oid = 'platform.outbox_event'::regclass",
     );
 
-    expect(rows[0]?.reloptions).toEqual(['autovacuum_vacuum_scale_factor=0.02']);
+    expect([...(rows[0]?.reloptions ?? [])].sort()).toEqual([
+      'autovacuum_analyze_scale_factor=0.02',
+      'autovacuum_vacuum_cost_delay=2',
+      'autovacuum_vacuum_scale_factor=0',
+      'autovacuum_vacuum_threshold=5000',
+    ]);
   });
 
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {

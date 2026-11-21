@@ -23,12 +23,12 @@ const COUNT_SQL = `
      AND ($2::uuid IS NULL OR id = $2)
    GROUP BY topic`;
 
-// updated_at = now() (the database clock) restarts the retry bookkeeping consistently; attempt_count 0
+// updated_at = clock_timestamp() (the database clock, at the moment of the statement) restarts the retry bookkeeping consistently; attempt_count 0
 // gives the row a fresh budget and exempts it from backoff. published_at stays NULL.
 const REDRIVE_SQL = `
   WITH moved AS (
     UPDATE platform.outbox_event
-       SET publication_status = 'PENDING', attempt_count = 0, updated_at = now()
+       SET publication_status = 'PENDING', attempt_count = 0, updated_at = clock_timestamp()
      WHERE publication_status = 'FAILED'
        AND ($1::text IS NULL OR topic = $1)
        AND ($2::uuid IS NULL OR id = $2)

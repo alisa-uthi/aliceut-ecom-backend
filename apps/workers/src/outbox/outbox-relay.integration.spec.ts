@@ -346,7 +346,9 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
     it('should report an empty outbox as zero lag', async () => {
       await expect(new OutboxRelayTypeOrmStore(dataSource).backlog()).resolves.toEqual({
         pendingCount: 0,
+        pendingCountCapped: false,
         failedCount: 0,
+        failedCountCapped: false,
         oldestPendingAgeMs: 0,
         oldestFailedAgeMs: 0,
       });

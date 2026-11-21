@@ -174,6 +174,22 @@ describe('OutboxRelayTypeOrmStore (unit, fake query runner)', () => {
       expect(outcome).toEqual({ acquired: true, result: { published: true, failed: false } });
     });
 
+    it('should stamp retry bookkeeping with clock_timestamp(), not the transaction start (item 9)', async () => {
+      const fake = fakeRunner({ claimRows: [ROW] });
+
+      await storeWith(fake).claimBatch(5, BACKOFF, async (claim) => {
+        await claim.markPublished(ROW.id);
+        await claim.recordFailure(ROW.id, 1, false);
+      });
+
+      const updates = fake.queries.map((q) => q.sql).filter((sql) => sql.includes('UPDATE platform.outbox_event'));
+      expect(updates).toHaveLength(2);
+      for (const sql of updates) {
+        expect(sql).toContain('updated_at = clock_timestamp()');
+        expect(sql).not.toMatch(/updated_at = now\(\)/);
+      }
+    });
+
     it('should apply the backoff in SQL only to rows that have already failed, so a new row is never deferred (clock skew)', async () => {
       const fake = fakeRunner({});
 
@@ -192,16 +208,37 @@ describe('OutboxRelayTypeOrmStore (unit, fake query runner)', () => {
 
       await expect(storeWith(fake, rows).backlog()).resolves.toEqual({
         pendingCount: 4,
+        pendingCountCapped: false,
         failedCount: 2,
+        failedCountCapped: false,
         oldestPendingAgeMs: 1235,
         oldestFailedAgeMs: 0,
       });
     });
 
+    it('should cap a count at 100000 and say so, instead of reporting a number it never counted', async () => {
+      const rows = [{ pending_count: 100_001, failed_count: 100_000, oldest_pending_age_ms: 5, oldest_failed_age_ms: 5 }];
+
+      const backlog = await storeWith(fakeRunner({}), rows).backlog();
+
+      expect(backlog).toMatchObject({ pendingCount: 100_000, pendingCountCapped: true, failedCount: 100_000, failedCountCapped: false });
+    });
+
+    it('should bound both counts in SQL with a LIMIT, so the probe never scans a huge backlog', async () => {
+      const query = jest.fn().mockResolvedValue([]);
+      await new OutboxRelayTypeOrmStore({ query } as unknown as DataSource).backlog();
+
+      const sql = String(query.mock.calls[0]?.[0]);
+      expect(sql).toContain('LIMIT 100001');
+      expect(sql.match(/LIMIT 100001/g)).toHaveLength(2);
+    });
+
     it('should report zeros when the query returns no row', async () => {
       await expect(storeWith(fakeRunner({}), []).backlog()).resolves.toEqual({
         pendingCount: 0,
+        pendingCountCapped: false,
         failedCount: 0,
+        failedCountCapped: false,
         oldestPendingAgeMs: 0,
         oldestFailedAgeMs: 0,
       });

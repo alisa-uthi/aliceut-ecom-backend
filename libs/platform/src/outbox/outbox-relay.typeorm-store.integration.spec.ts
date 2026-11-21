@@ -211,7 +211,9 @@ describe('OutboxRelayTypeOrmStore (real Postgres, real migrations)', () => {
   it('should report an empty outbox as zero lag', async () => {
     await expect(store.backlog()).resolves.toEqual({
       pendingCount: 0,
+        pendingCountCapped: false,
       failedCount: 0,
+        failedCountCapped: false,
       oldestPendingAgeMs: 0,
       oldestFailedAgeMs: 0,
     });

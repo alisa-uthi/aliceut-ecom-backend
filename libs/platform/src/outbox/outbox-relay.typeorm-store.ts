@@ -61,16 +61,21 @@ export const OUTBOX_CLAIM_SQL = `
 const MARK_PUBLISHED_SQL = `
   WITH u AS (
     UPDATE platform.outbox_event
-       SET publication_status = 'PUBLISHED', published_at = now(), updated_at = now(),
+       SET publication_status = 'PUBLISHED', published_at = now(), updated_at = clock_timestamp(),
            attempt_count = attempt_count + 1
      WHERE id = $1 AND publication_status = 'PENDING'
     RETURNING id)
   SELECT count(*)::int AS n FROM u`;
 
+// updated_at is clock_timestamp(), not now(): now() is the START of the transaction, and a relay
+// pass holds its claim transaction open for up to the pass deadline. A failure recorded late in a
+// pass would otherwise be stamped with the pass's start, so its backoff would begin that much too
+// early and a retry could be due immediately. The claim query reads `now() - updated_at`, which is
+// the same database clock, so the f45e484 skew behaviour (a NEW row is never held back) is unchanged.
 const RECORD_FAILURE_SQL = `
   WITH u AS (
     UPDATE platform.outbox_event
-       SET attempt_count = $2, updated_at = now(),
+       SET attempt_count = $2, updated_at = clock_timestamp(),
            publication_status = (CASE WHEN $3::boolean THEN 'FAILED' ELSE 'PENDING' END)::platform.outbox_publication_status
      WHERE id = $1 AND publication_status = 'PENDING'
     RETURNING id)
@@ -81,10 +86,17 @@ const RECORD_FAILURE_SQL = `
  * the health probe never aggregates the whole table. Ages are clamped at 0: `created_at` is written
  * by the app clock and can be ahead of the database's.
  */
+/**
+ * A count is capped at this many rows: counting a backlog of millions on every health call would be a
+ * scan the probe cannot afford exactly when the relay is behind and the probe matters most. Above the
+ * cap the figure reads CAP and `pendingCountCapped` / `failedCountCapped` is true ("100000+").
+ */
+export const BACKLOG_COUNT_CAP = 100_000;
+
 const BACKLOG_SQL = `
   SELECT
-    (SELECT count(*) FROM platform.outbox_event WHERE publication_status = 'PENDING')::int AS pending_count,
-    (SELECT count(*) FROM platform.outbox_event WHERE publication_status = 'FAILED')::int AS failed_count,
+    (SELECT count(*) FROM (SELECT 1 FROM platform.outbox_event WHERE publication_status = 'PENDING' LIMIT ${BACKLOG_COUNT_CAP + 1}) c)::int AS pending_count,
+    (SELECT count(*) FROM (SELECT 1 FROM platform.outbox_event WHERE publication_status = 'FAILED' LIMIT ${BACKLOG_COUNT_CAP + 1}) c)::int AS failed_count,
     GREATEST(COALESCE((SELECT EXTRACT(EPOCH FROM (now() - created_at)) * 1000
                          FROM platform.outbox_event WHERE publication_status = 'PENDING'
                         ORDER BY created_at, id LIMIT 1), 0), 0)::float8 AS oldest_pending_age_ms,
@@ -141,8 +153,10 @@ export class OutboxRelayTypeOrmStore implements IOutboxRelayStore {
     >(BACKLOG_SQL);
     const row = result[0];
     return {
-      pendingCount: row?.pending_count ?? 0,
-      failedCount: row?.failed_count ?? 0,
+      pendingCount: Math.min(row?.pending_count ?? 0, BACKLOG_COUNT_CAP),
+      pendingCountCapped: (row?.pending_count ?? 0) > BACKLOG_COUNT_CAP,
+      failedCount: Math.min(row?.failed_count ?? 0, BACKLOG_COUNT_CAP),
+      failedCountCapped: (row?.failed_count ?? 0) > BACKLOG_COUNT_CAP,
       oldestPendingAgeMs: Math.max(0, Math.round(row?.oldest_pending_age_ms ?? 0)),
       oldestFailedAgeMs: Math.max(0, Math.round(row?.oldest_failed_age_ms ?? 0)),
     };

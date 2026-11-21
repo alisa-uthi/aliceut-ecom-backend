@@ -19,5 +19,14 @@ CREATE INDEX IF NOT EXISTS ix_outbox_event_open_key
   ON platform.outbox_event (key, created_at, id)
   WHERE publication_status <> 'PUBLISHED';
 
--- A high-churn queue table: vacuum after 2% dead rows instead of the 20% default.
-ALTER TABLE platform.outbox_event SET (autovacuum_vacuum_scale_factor = 0.02);
+-- A high-churn queue table. A percentage threshold is wrong for it: 2% of a table that holds weeks of
+-- PUBLISHED history is hundreds of thousands of dead rows before vacuum runs, while the PENDING rows the
+-- relay scans every poll bloat long before that. So vacuum on a fixed count of dead rows (the scale
+-- factor is 0, the threshold is the trigger), throttle it lightly so it does not starve the relay
+-- (cost delay 2 ms), and keep planner statistics fresh at 2% because the partial indexes depend on them.
+ALTER TABLE platform.outbox_event SET (
+  autovacuum_vacuum_scale_factor = 0,
+  autovacuum_vacuum_threshold = 5000,
+  autovacuum_vacuum_cost_delay = 2,
+  autovacuum_analyze_scale_factor = 0.02
+);
