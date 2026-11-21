@@ -14,7 +14,7 @@ export * from './src/logger/pino-options';
 export * from './src/pagination/cursor';
 export * from './src/pagination/cursor-page';
 export * from './src/pagination/pagination-query.dto';
-export * from './src/uuidv7/uuidv7';
+export * from './src/uuid/uuid';
 export * from './src/decorators/decorators';
 export * from './src/guards/jwt-claims';
 export * from './src/guards/claim-guards';

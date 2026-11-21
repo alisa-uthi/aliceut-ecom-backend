@@ -6,7 +6,7 @@ import type { Options } from 'pino-http';
 import { correlationStorage } from './correlation-context';
 import { CORRELATION_HEADER, CORRELATION_RESPONSE_HEADER, resolveCorrelationId } from './correlation.middleware';
 import { buildSanitizer } from './log-sanitizer';
-import { uuidv7 } from '../uuidv7/uuidv7';
+import { uuidv7 } from '../uuid/uuid';
 
 export interface PinoOptionsInput {
   service: string;

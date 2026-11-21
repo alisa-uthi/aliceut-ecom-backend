@@ -2,7 +2,7 @@ import { Injectable, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 
 import { correlationStorage } from './correlation-context';
-import { uuidv7 } from '../uuidv7/uuidv7';
+import { uuidv7 } from '../uuid/uuid';
 
 
 export const CORRELATION_HEADER = 'x-correlation-id';

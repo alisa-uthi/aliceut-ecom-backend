@@ -1,4 +1,4 @@
-import { uuidv7 } from './uuidv7';
+import { uuidv7 } from './uuid';
 
 describe('uuidv7', () => {
   it('should return a version 7 UUID', () => {
