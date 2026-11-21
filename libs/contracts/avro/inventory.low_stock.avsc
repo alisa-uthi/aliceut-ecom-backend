@@ -1,0 +1,90 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "InventoryLowStock",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "inventory.low_stock"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "InventoryLowStockPayload",
+        "fields": [
+          {
+            "name": "offer_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the LOW_STOCK in-app notification's recipient_user_id"
+          },
+          {
+            "name": "product_title",
+            "type": "string"
+          },
+          {
+            "name": "available_qty",
+            "type": "int"
+          },
+          {
+            "name": "low_stock_threshold",
+            "type": "int",
+            "default": 5
+          },
+          {
+            "name": "sku_label",
+            "type": "string",
+            "doc": "The offer's variant SKU (catalog.product_variant.sku), never an empty string: every offer references a variant, so the producer INNER JOINs it (ADR-0013). A default variant is the literal 'DEFAULT'."
+          },
+          {
+            "name": "sku_id",
+            "type": "string",
+            "doc": "UUID of the offer's catalog.product_variant (ADR-0013), never an empty string."
+          },
+          {
+            "name": "on_hand_qty",
+            "type": "int"
+          },
+          {
+            "name": "reserved_qty",
+            "type": "int"
+          },
+          {
+            "name": "seller_email",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "AuthEmailVerificationRequested",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "auth.email_verification_requested"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "AuthEmailVerificationRequestedPayload",
+        "fields": [
+          {
+            "name": "user_id",
+            "type": "string"
+          },
+          {
+            "name": "email",
+            "type": "string"
+          },
+          {
+            "name": "full_name",
+            "type": "string",
+            "doc": "identity.user.full_name — ET-18 greets with it. Carried because the notification consumer may not read identity.user, which is the same reason the token below travels in the payload"
+          },
+          {
+            "name": "verification_token",
+            "type": "string",
+            "doc": "Raw single-use token. Carried deliberately: the notification consumer cannot build the verification link without it, and reading identity.email_verification_token from the notifications module would be a cross-schema read. Single-use with a short TTL, the topic retains 24h (§3), and the audit consumer masks this key before insert (§5)"
+          },
+          {
+            "name": "expires_at",
+            "type": "string",
+            "doc": "ISO 8601"
+          },
+          {
+            "name": "portal",
+            "type": "string",
+            "default": "BUYER",
+            "doc": "\"BUYER\" | \"SELLER\" (ADR-0015). Selects ET-18's link and variant — BUYER gets the buyer app's /verify-email, SELLER the seller app's /seller/verify-email — and is carried for the same reason as portal in §2.23: the notification consumer may not read identity.user. The default keeps the change BACKWARD compatible, so a message written before the field existed decodes as BUYER"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Registers libs/contracts/avro/<topic>.avsc as the `<topic>-value` subject (ADR-0012,
+ * conventions/kafka-events.md section 2). The only code that writes to a Schema Registry.
+ *
+ * Per subject: set compatibility BACKWARD, skip a schema that is already registered, test a
+ * changed schema against the latest version and refuse it when incompatible, then register.
+ * Idempotent. Plain Node (>= 18, global fetch), no dependencies: docker/schema-init runs it
+ * from a bind mount on node:alpine, where node_modules does not exist.
+ *
+ * Environment:
+ *   SCHEMA_REGISTRY_URL   default http://localhost:8081
+ *   AVRO_SCHEMA_DIR       default <repo>/libs/contracts/avro
+ *   AVRO_SUBJECT_PREFIX   optional, prepended to every subject (throwaway verification only)
+ *
+ * Exit code 0 when every subject is registered or already current; 1 otherwise.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const COMPATIBILITY = 'BACKWARD';
+const CONTENT_TYPE = 'application/vnd.schemaregistry.v1+json';
+const NOT_FOUND = new Set([404]);
+
+function trimSlash(url) {
+  return url.replace(/\/+$/, '');
+}
+
+async function call(baseUrl, method, route, body, okStatuses) {
+  const res = await fetch(`${trimSlash(baseUrl)}${route}`, {
+    method,
+    headers: { 'Content-Type': CONTENT_TYPE, Accept: CONTENT_TYPE },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  if (!res.ok && !(okStatuses && okStatuses.has(res.status))) {
+    const detail = json && json.message ? json.message : text;
+    throw new Error(`${method} ${route} -> HTTP ${res.status}: ${detail}`);
+  }
+  return { status: res.status, json };
+}
+
+/** Minified JSON string, which is what the registry expects in the `schema` field. */
+function loadSchemas(dir, prefix) {
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.avsc'))
+    .sort();
+  return files.map((file) => {
+    const topic = path.basename(file, '.avsc');
+    const schema = JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')));
+    return { topic, subject: `${prefix || ''}${topic}-value`, schema };
+  });
+}
+
+/** Returns one of: registered | unchanged | incompatible. Throws on transport errors. */
+async function registerOne(baseUrl, { subject, schema }) {
+  const enc = encodeURIComponent(subject);
+  await call(baseUrl, 'PUT', `/config/${enc}`, { compatibility: COMPATIBILITY });
+
+  const found = await call(baseUrl, 'POST', `/subjects/${enc}`, { schema }, NOT_FOUND);
+  if (found.status === 200) return { outcome: 'unchanged', id: found.json && found.json.id };
+
+  const latest = await call(baseUrl, 'GET', `/subjects/${enc}/versions/latest`, undefined, NOT_FOUND);
+  if (latest.status === 200) {
+    const check = await call(
+      baseUrl,
+      'POST',
+      `/compatibility/subjects/${enc}/versions/latest`,
+      { schema },
+    );
+    if (!check.json || check.json.is_compatible !== true) return { outcome: 'incompatible' };
+  }
+  const created = await call(baseUrl, 'POST', `/subjects/${enc}/versions`, { schema });
+  return { outcome: 'registered', id: created.json && created.json.id };
+}
+
+async function registerAll({ registryUrl, schemaDir, subjectPrefix, log }) {
+  const schemas = loadSchemas(schemaDir, subjectPrefix);
+  if (schemas.length === 0) throw new Error(`no .avsc files in ${schemaDir}`);
+  const results = [];
+  for (const entry of schemas) {
+    let result;
+    try {
+      result = await registerOne(registryUrl, entry);
+    } catch (err) {
+      result = { outcome: 'error', error: err instanceof Error ? err.message : String(err) };
+    }
+    results.push({ subject: entry.subject, ...result });
+    if (log) log(`${result.outcome.padEnd(12)} ${entry.subject}${result.error ? ` (${result.error})` : ''}`);
+  }
+  const failed = results.filter((r) => r.outcome === 'incompatible' || r.outcome === 'error');
+  return { results, ok: failed.length === 0 };
+}
+
+async function main() {
+  const registryUrl = process.env.SCHEMA_REGISTRY_URL || 'http://localhost:8081';
+  const schemaDir =
+    process.env.AVRO_SCHEMA_DIR || path.resolve(__dirname, '..', '..', 'libs', 'contracts', 'avro');
+  const subjectPrefix = process.env.AVRO_SUBJECT_PREFIX || '';
+  const log = (line) => process.stdout.write(`schema-register: ${line}\n`);
+  const { results, ok } = await registerAll({ registryUrl, schemaDir, subjectPrefix, log });
+  const count = (o) => results.filter((r) => r.outcome === o).length;
+  log(
+    `${results.length} subjects: ${count('registered')} registered, ${count('unchanged')} unchanged, ` +
+      `${count('incompatible')} incompatible, ${count('error')} errors`,
+  );
+  if (!ok) process.exitCode = 1;
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    process.stderr.write(`schema-register: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  });
+}
+
+module.exports = { loadSchemas, registerOne, registerAll, COMPATIBILITY };

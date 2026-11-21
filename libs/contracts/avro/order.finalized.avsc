@@ -1,0 +1,317 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "OrderFinalized",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "order.finalized"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "OrderFinalizedPayload",
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "string",
+            "doc": "Parent order UUID — one order per checkout"
+          },
+          {
+            "name": "display_id",
+            "type": "string",
+            "doc": "e.g. ORD-000001042 — order display ID"
+          },
+          {
+            "name": "idempotency_key_id",
+            "type": "string"
+          },
+          {
+            "name": "buyer_id",
+            "type": "string"
+          },
+          {
+            "name": "buyer_email",
+            "type": "string"
+          },
+          {
+            "name": "buyer_name",
+            "type": "string"
+          },
+          {
+            "name": "buyer_business_name",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "B2B accounts only — the alt text beside the logo in ET-01. Null on a B2C account, and the template omits the whole block when the logo is absent. Obtained through IdentityApplicationService inside the checkout transaction, like buyer_email and buyer_name"
+          },
+          {
+            "name": "buyer_business_logo_url",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "DEPRECATED (ADR-0023): always null. It carried a 1-hour presigned URL that died in the inbox; consumers ignore it. Kept so schema evolution stays BACKWARD-compatible"
+          },
+          {
+            "name": "buyer_business_logo_key",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "B2B accounts only — the object key of the business logo in the user-assets bucket (logos/{userId}/{uuid}.{ext}), i.e. identity.user.business_logo_storage_key, read inside the checkout transaction like buyer_email. Never a URL: the notification consumer presigns it at send time (ADR-0023). Null on a B2C account or when the buyer has no logo"
+          },
+          {
+            "name": "placed_at",
+            "type": "string",
+            "doc": "ISO 8601 — orders.order.placed_at, the figure ET-01 prints as 'Placed'. Equal to finalized_at in V1 because both are written in the checkout transaction, and carried separately because the template names the order's placement, not the event's"
+          },
+          {
+            "name": "buyer_display_currency",
+            "type": "string",
+            "doc": "ISO 4217 — the order's buyer display currency, snapshotted at checkout"
+          },
+          {
+            "name": "buyer_currency_grand_total",
+            "type": "string",
+            "doc": "NUMERIC(19,4) as string; snapshot of orders.order.buyer_currency_grand_total, in buyer_display_currency"
+          },
+          {
+            "name": "placement_outcome",
+            "type": {
+              "type": "enum",
+              "name": "PlacementOutcome",
+              "symbols": [
+                "FULLY_PLACED",
+                "PARTIALLY_PLACED"
+              ]
+            }
+          },
+          {
+            "name": "placed_fulfillments",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "PlacedFulfillmentRef",
+                "fields": [
+                  {
+                    "name": "fulfillment_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "display_id",
+                    "type": "string",
+                    "doc": "e.g. FUL-000003871 — fulfillment display ID"
+                  },
+                  {
+                    "name": "seller_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "seller_name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "currency_code",
+                    "type": "string",
+                    "doc": "ISO 4217 — this seller's native pricing currency"
+                  },
+                  {
+                    "name": "tracking_number",
+                    "type": "string",
+                    "doc": "Issued at PENDING from orders.tracking_display_seq, so it exists at finalization and ET-01 prints it per seller group"
+                  },
+                  {
+                    "name": "estimated_delivery_at",
+                    "type": "string",
+                    "doc": "ISO 8601 — snapshot of orders.fulfillment.estimated_delivery_at; the 'Estimated delivery' line of each ET-01 seller group"
+                  },
+                  {
+                    "name": "items",
+                    "type": {
+                      "type": "array",
+                      "items": {
+                        "type": "record",
+                        "name": "PlacedFulfillmentItem",
+                        "fields": [
+                          {
+                            "name": "offer_id",
+                            "type": "string"
+                          },
+                          {
+                            "name": "product_title",
+                            "type": "string"
+                          },
+                          {
+                            "name": "variant_label",
+                            "type": [
+                              "null",
+                              "string"
+                            ],
+                            "default": null
+                          },
+                          {
+                            "name": "quantity",
+                            "type": "int"
+                          },
+                          {
+                            "name": "unit_price",
+                            "type": "string",
+                            "doc": "NUMERIC(19,4) as string; seller's native currency amount snapshotted at checkout — ET-01's offer-currency reference line"
+                          },
+                          {
+                            "name": "buyer_currency_unit_price",
+                            "type": "string",
+                            "doc": "NUMERIC(19,4) as string; the same unit price in buyer_display_currency, snapshotted from fulfillment_item at capture. ET-01's primary per-item figure; the line total is quantity x this value, computed by the consumer with decimal.js and never re-derived from live FX"
+                          },
+                          {
+                            "name": "buyer_currency_tax",
+                            "type": "string",
+                            "doc": "NUMERIC(19,4) as string; snapshot of fulfillment_item.buyer_currency_tax"
+                          }
+                        ]
+                      }
+                    },
+                    "doc": "Every line placed in this seller group. ET-01 lists them, and the consumer reads no orders or catalog table to do it"
+                  },
+                  {
+                    "name": "total_amount",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; fulfillment total in currency_code"
+                  },
+                  {
+                    "name": "buyer_currency_subtotal",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; the group's item subtotal in buyer_display_currency — ET-01's 'Sub-total' line"
+                  },
+                  {
+                    "name": "buyer_currency_shipping_cost",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; snapshot of orders.fulfillment.shipping_cost converted at capture — ET-01's 'Shipping (mock)' line. 0.0000 in V1, which has no carrier; the zero is captured rather than omitted so the template renders one shape"
+                  },
+                  {
+                    "name": "buyer_currency_tax_total",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; snapshot of orders.fulfillment.tax_total converted at capture — ET-01's 'Tax' line. 0.0000 in V1, which has no tax engine"
+                  },
+                  {
+                    "name": "buyer_currency_total",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; the same total in buyer_display_currency, snapshotted at capture"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "failed_groups",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "FailedGroup",
+                "fields": [
+                  {
+                    "name": "seller_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "reason",
+                    "type": "string"
+                  },
+                  {
+                    "name": "items",
+                    "type": {
+                      "type": "array",
+                      "items": {
+                        "type": "record",
+                        "name": "FailedItem",
+                        "fields": [
+                          {
+                            "name": "offer_id",
+                            "type": "string"
+                          },
+                          {
+                            "name": "product_title",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "skipped_items",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "SkippedItem",
+                "fields": [
+                  {
+                    "name": "offer_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "product_title",
+                    "type": "string",
+                    "doc": "Snapshot of the title at checkout, the same field FailedItem carries — the checkout handler holds it either way, so a skipped line is nameable in ET-01 without the consumer reading catalog"
+                  },
+                  {
+                    "name": "reason",
+                    "type": {
+                      "type": "enum",
+                      "name": "SkippedItemReason",
+                      "symbols": [
+                        "OUT_OF_STOCK",
+                        "OFFER_INACTIVE",
+                        "LISTING_REMOVED",
+                        "OFFER_FLAGGED",
+                        "UNKNOWN"
+                      ],
+                      "default": "UNKNOWN",
+                      "doc": "Internal only. offer_status is ACTIVE | INACTIVE | REMOVED | FLAGGED and checkout excludes on != ACTIVE, so all three non-ACTIVE states are reachable here and each keeps its own symbol: an offer pulled under moderation and an offer the seller deactivated are different acts, and an audit reader who cannot tell them apart has lost the distinction this field exists to record. Nothing buyer-facing may carry that distinction — see the notification.order-summary row below"
+                    }
+                  }
+                ]
+              }
+            },
+            "default": [],
+            "doc": "Lines dropped at checkout while the rest of their seller group was placed. Empty on FULLY_PLACED. No price fields: nothing was captured for a line that did not place"
+          },
+          {
+            "name": "finalized_at",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}

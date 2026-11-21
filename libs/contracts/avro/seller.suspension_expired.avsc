@@ -1,0 +1,77 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "SellerSuspensionExpired",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "seller.suspension_expired"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "SellerSuspensionExpiredPayload",
+        "fields": [
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the SUSPENSION_EXPIRED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "seller_email",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "business_name",
+            "type": "string"
+          },
+          {
+            "name": "suspended_until",
+            "type": "string",
+            "doc": "ISO 8601; the expiry timestamp that triggered this event"
+          },
+          {
+            "name": "expired_at",
+            "type": "string",
+            "doc": "ISO 8601; when the expiry was processed"
+          },
+          {
+            "name": "offer_ids",
+            "type": {
+              "type": "array",
+              "items": "string"
+            },
+            "doc": "The offers the expiry reactivated — the same set, and the same purpose, as seller.suspended.offer_ids (§2.3) and seller.reinstated.offer_ids (§2.15). The search consumer sets seller_active = true on exactly these entries by _update_by_query; without them it has no set to match and the timed expiry would leave the seller's listings out of the index until some other event touched them"
+          }
+        ]
+      }
+    }
+  ]
+}

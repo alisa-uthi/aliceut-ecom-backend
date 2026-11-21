@@ -1,0 +1,94 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "KeywordBlocklistChanged",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "keyword_blocklist.changed"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "KeywordBlocklistChangedPayload",
+        "fields": [
+          {
+            "name": "blocklist_entry_id",
+            "type": "string",
+            "doc": "UUID of the admin.keyword_blocklist row; still carried on a removal, so the audit trail names the row that existed"
+          },
+          {
+            "name": "term",
+            "type": "string",
+            "doc": "The blocklist term itself. Not masked — admin-authored moderation vocabulary, not a secret, and an audit record that omits the term says nothing"
+          },
+          {
+            "name": "change_type",
+            "type": {
+              "type": "enum",
+              "name": "BlocklistChangeType",
+              "symbols": [
+                "ADDED",
+                "REMOVED",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            }
+          },
+          {
+            "name": "enforcement",
+            "type": {
+              "type": "enum",
+              "name": "BlocklistEnforcement",
+              "symbols": [
+                "BLOCK",
+                "FLAG",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            },
+            "default": "UNKNOWN",
+            "doc": "Mirrors admin.keyword_blocklist.enforcement, the admin.blocklist_enforcement enum — the tier the term carries after this change. Carried because it is the consequence of the change and not a detail of it: an audit record saying an admin added a term, without saying whether that term now refuses listings or merely queues them for review, does not record the decision that was made. On a REMOVED change it is the tier the row held"
+          },
+          {
+            "name": "actor_user_id",
+            "type": "string",
+            "doc": "UUID of the admin who made the change"
+          },
+          {
+            "name": "actor_role",
+            "type": {
+              "type": "enum",
+              "name": "BlocklistActorRole",
+              "symbols": [
+                "ADMIN",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            },
+            "doc": "Only admins can reach the blocklist endpoints; the symbol is carried so the audit document states the acting role rather than implying it"
+          }
+        ]
+      }
+    }
+  ]
+}

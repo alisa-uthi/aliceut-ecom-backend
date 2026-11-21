@@ -1,0 +1,174 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "FulfillmentCancelled",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "fulfillment.cancelled"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "FulfillmentCancelledPayload",
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "string"
+          },
+          {
+            "name": "fulfillment_id",
+            "type": "string"
+          },
+          {
+            "name": "display_id",
+            "type": "string",
+            "doc": "e.g. FUL-000003871"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "buyer_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the FULFILLMENT_CANCELLED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "buyer_email",
+            "type": "string",
+            "doc": "ET-16 is addressed to it"
+          },
+          {
+            "name": "buyer_name",
+            "type": "string",
+            "doc": "The buyer's full name — ET-16 greets with it"
+          },
+          {
+            "name": "buyer_display_currency",
+            "type": "string",
+            "doc": "ISO 4217 — snapshot of orders.fulfillment.buyer_display_currency; email display only, never used for refund arithmetic"
+          },
+          {
+            "name": "cancelled_at",
+            "type": "string",
+            "doc": "ISO 8601"
+          },
+          {
+            "name": "reason",
+            "type": "string"
+          },
+          {
+            "name": "currency_code",
+            "type": "string",
+            "doc": "ISO 4217 — seller's native pricing currency; pairs with total_amount and item.unit_price"
+          },
+          {
+            "name": "total_amount",
+            "type": "string",
+            "doc": "NUMERIC(19,4) as string; fulfillment total in seller's native currency (currency_code)"
+          },
+          {
+            "name": "buyer_currency_total",
+            "type": "string",
+            "doc": "NUMERIC(19,4) as string; snapshot of orders.fulfillment.buyer_currency_total — the same total in buyer_display_currency"
+          },
+          {
+            "name": "items",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "CancelledItem",
+                "fields": [
+                  {
+                    "name": "offer_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "product_id",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "catalog.offer.product_id, snapshotted on orders.fulfillment_item at checkout (ADR-0025). inventory.changed requires it and the inventory consumer may not read catalog.offer. Null only on events published before this field existed"
+                  },
+                  {
+                    "name": "product_title",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variant_label",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null
+                  },
+                  {
+                    "name": "quantity",
+                    "type": "int"
+                  },
+                  {
+                    "name": "unit_price",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; seller's native currency amount from fulfillment_item snapshot"
+                  },
+                  {
+                    "name": "currency_code",
+                    "type": "string",
+                    "doc": "ISO 4217 — seller's native pricing currency; mirrors fulfillment_item.currency_code at capture"
+                  },
+                  {
+                    "name": "tax",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string"
+                  },
+                  {
+                    "name": "buyer_currency_unit_price",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; snapshot of fulfillment_item.buyer_currency_unit_price, in buyer_display_currency"
+                  },
+                  {
+                    "name": "buyer_currency_tax",
+                    "type": "string",
+                    "doc": "NUMERIC(19,4) as string; snapshot of fulfillment_item.buyer_currency_tax, in buyer_display_currency"
+                  },
+                  {
+                    "name": "fx_rate_used_at_capture",
+                    "type": "string",
+                    "doc": "NUMERIC(19,8) as string; 1.00000000 when native and buyer display currency are the same — never null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

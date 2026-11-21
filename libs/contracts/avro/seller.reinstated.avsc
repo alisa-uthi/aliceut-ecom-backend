@@ -1,0 +1,87 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "SellerReinstated",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "seller.reinstated"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "SellerReinstatedPayload",
+        "fields": [
+          {
+            "name": "seller_id",
+            "type": "string",
+            "doc": "UUID of the reinstated seller"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the SELLER_REINSTATED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "seller_email",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "business_name",
+            "type": "string"
+          },
+          {
+            "name": "admin_id",
+            "type": "string",
+            "doc": "UUID of the admin who lifted the suspension"
+          },
+          {
+            "name": "reinstated_at",
+            "type": "string",
+            "doc": "ISO 8601 UTC"
+          },
+          {
+            "name": "reason",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "Optional admin note"
+          },
+          {
+            "name": "offer_ids",
+            "type": {
+              "type": "array",
+              "items": "string"
+            },
+            "doc": "IDs of offers reactivated by reinstatement"
+          }
+        ]
+      }
+    }
+  ]
+}

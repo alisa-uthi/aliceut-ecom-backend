@@ -1,0 +1,81 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "PiiAccessed",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "pii.accessed"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string",
+      "doc": "ISO 8601 — the moment the data was read"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "PiiAccessedPayload",
+        "fields": [
+          {
+            "name": "resource_type",
+            "type": {
+              "type": "enum",
+              "name": "PiiResourceType",
+              "symbols": [
+                "BUYER_ADDRESS",
+                "KYC_DOCUMENT",
+                "SELLER_TAX_ID",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            }
+          },
+          {
+            "name": "resource_id",
+            "type": "string",
+            "doc": "UUID of the fulfillment whose shipping snapshot was read, of the kyc_application, or of the seller_profile whose tax_id was returned"
+          },
+          {
+            "name": "subject_user_id",
+            "type": "string",
+            "doc": "UUID of the person the data is about"
+          },
+          {
+            "name": "accessor_user_id",
+            "type": "string",
+            "doc": "UUID of the person who read it"
+          },
+          {
+            "name": "accessor_role",
+            "type": {
+              "type": "enum",
+              "name": "PiiAccessorRole",
+              "symbols": [
+                "SELLER",
+                "ADMIN",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

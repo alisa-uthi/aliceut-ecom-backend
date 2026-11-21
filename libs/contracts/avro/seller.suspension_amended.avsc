@@ -1,0 +1,122 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "SellerSuspensionAmended",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "seller.suspension_amended"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "SellerSuspensionAmendedPayload",
+        "fields": [
+          {
+            "name": "seller_id",
+            "type": "string",
+            "doc": "UUID of seller.seller_profile — the partition key, so an amendment orders behind the seller.suspended it amends"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user. No consumer addresses a notification to it today (there is none), but the audit document names the subject as a user and the field costs one copy"
+          },
+          {
+            "name": "seller_email",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "Nullable and defaulted: no V1 consumer sends mail on this topic. Carried so an ET-22 amendment notice could be added as a consumer rather than as a schema change"
+          },
+          {
+            "name": "seller_name",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "Nullable for the same reason as seller_email — the person's full name, as ET-10 renders it"
+          },
+          {
+            "name": "business_name",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "Nullable for the same reason"
+          },
+          {
+            "name": "admin_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the admin who amended it, and the audit document's actor_id"
+          },
+          {
+            "name": "amended_at",
+            "type": "string",
+            "doc": "ISO 8601 — the amending transaction's own timestamp, equal to occurred_at"
+          },
+          {
+            "name": "previous_suspended_until",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "ISO 8601, or null when the suspension was permanent before the amendment. Null is therefore a value and not an absence — read it with is_permanent's prior counterpart in mind: a null here plus a non-null suspended_until is a permanent suspension given an end date"
+          },
+          {
+            "name": "suspended_until",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "ISO 8601, or null when the amendment made the suspension permanent. Equal to previous_suspended_until when only the reason was amended — the event reports the whole suspension's terms, not only the fields that moved, so one document answers what the suspension now is"
+          },
+          {
+            "name": "is_permanent",
+            "type": "boolean",
+            "doc": "suspended_until IS NULL, carried explicitly for the same reason as on seller.suspended (§2.3): a consumer must not have to infer a state from a null"
+          },
+          {
+            "name": "previous_reason",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "The suspension_reason before the amendment. Null only if the column was null, which a suspension created through POST .../suspend never leaves it"
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "doc": "The suspension_reason after the amendment, unchanged from previous_reason when only the date was amended"
+          }
+        ]
+      }
+    }
+  ]
+}

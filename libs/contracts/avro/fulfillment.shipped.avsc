@@ -1,0 +1,127 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "FulfillmentShipped",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "fulfillment.shipped"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "FulfillmentShippedPayload",
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "string"
+          },
+          {
+            "name": "fulfillment_id",
+            "type": "string"
+          },
+          {
+            "name": "display_id",
+            "type": "string"
+          },
+          {
+            "name": "buyer_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the SHIPMENT_UPDATE in-app notification's recipient_user_id"
+          },
+          {
+            "name": "buyer_email",
+            "type": "string",
+            "doc": "Snapshot from the checkout's buyer; ET-02 is addressed to it. Carried because the notification consumer may not read identity.user"
+          },
+          {
+            "name": "buyer_name",
+            "type": "string",
+            "doc": "The buyer's full name — ET-02 greets with it"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string",
+            "doc": "Snapshot from orders.fulfillment; ET-02 renders it without a cross-schema read"
+          },
+          {
+            "name": "tracking_number",
+            "type": "string"
+          },
+          {
+            "name": "estimated_delivery_at",
+            "type": "string"
+          },
+          {
+            "name": "shipped_at",
+            "type": "string"
+          },
+          {
+            "name": "items",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "ShippedItem",
+                "fields": [
+                  {
+                    "name": "offer_id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "product_id",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "catalog.offer.product_id, snapshotted on orders.fulfillment_item at checkout (ADR-0025). inventory.changed requires it and the inventory consumer may not read catalog.offer. Null only on events published before this field existed"
+                  },
+                  {
+                    "name": "product_title",
+                    "type": "string"
+                  },
+                  {
+                    "name": "variant_label",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null
+                  },
+                  {
+                    "name": "quantity",
+                    "type": "int"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

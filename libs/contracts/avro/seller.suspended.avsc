@@ -1,0 +1,98 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "SellerSuspended",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "default": "seller.suspended"
+    },
+    {
+      "name": "event_version",
+      "type": "int",
+      "default": 1
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "SellerSuspendedPayload",
+        "fields": [
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the SELLER_SUSPENDED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "reason",
+            "type": "string"
+          },
+          {
+            "name": "admin_user_id",
+            "type": "string"
+          },
+          {
+            "name": "suspended_at",
+            "type": "string",
+            "doc": "ISO 8601 — the suspending transaction's own timestamp, equal to occurred_at. Not read from a column: seller_profile has no suspension-start column and none is being added"
+          },
+          {
+            "name": "offer_ids",
+            "type": {
+              "type": "array",
+              "items": "string"
+            },
+            "doc": "All ACTIVE offers to deindex"
+          },
+          {
+            "name": "is_permanent",
+            "type": "boolean"
+          },
+          {
+            "name": "suspended_until",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "ISO 8601; null for permanent suspension"
+          },
+          {
+            "name": "duration_label",
+            "type": "string",
+            "doc": "e.g. '7 days' or 'permanent'"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "seller_email",
+            "type": "string"
+          },
+          {
+            "name": "business_name",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}
