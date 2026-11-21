@@ -1,17 +1,18 @@
 import { DataSource } from 'typeorm';
 
-import { OutboxRelayTypeOrmStore, OutboxService } from '@lib/platform';
+import { OutboxRelayTypeOrmStore, OutboxService, WorkerStateRegistry } from '@lib/platform';
 
 
 import { FakePublisher, FakeSerializer } from './fakes.testing';
 import { OutboxRelay } from './outbox-relay';
-import { OutboxRelayStatus } from './outbox-relay-status';
 import type { OutboxRelaySettings } from './outbox-relay.ports';
 import { startTestDatabase, type TestDatabase } from '../../../../tools/test-db';
 
 jest.setTimeout(240_000);
 
-const SETTINGS: OutboxRelaySettings = { pollIntervalMs: 20, batchSize: 50, maxAttempts: 3, retryBaseMs: 1, retryMaxMs: 5 };
+const BACKOFF = { baseMs: 500, maxMs: 60_000 };
+
+const SETTINGS: OutboxRelaySettings = { pollIntervalMs: 20, batchSize: 50, maxAttempts: 3, retryBaseMs: 1, retryMaxMs: 5, passDeadlineMs: 10_000 };
 const CORRELATION_ID = '019268ab-0000-7000-8000-0000000000aa';
 const aggregateId = (n: number): string => `019268ab-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
@@ -68,7 +69,7 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
       new FakeSerializer(),
       publisher,
       { ...SETTINGS, ...settings },
-      new OutboxRelayStatus(),
+      new WorkerStateRegistry(),
     );
   }
 
@@ -212,7 +213,7 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
       const ids = await seed(1);
       const store = new OutboxRelayTypeOrmStore(dataSource);
 
-      const outcome = await store.claimBatch(10, async (claim) => {
+      const outcome = await store.claimBatch(10, BACKOFF, async (claim) => {
         // Another actor publishes it behind the claim's back? Not possible under the row lock; so mark twice.
         const first = await claim.markPublished(ids[0] ?? '');
         const second = await claim.markPublished(ids[0] ?? '');
@@ -273,14 +274,14 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
     it('should still honour the backoff of a retry row, whose updated_at is the DB clock', async () => {
       const [id] = await seed(1);
       const publisher = new FakePublisher();
-      publisher.failFor.add(id ?? '');
+      publisher.failFor.set(id ?? '', new Error('broker refused the message'));
       const relay = newRelay(publisher, { retryBaseMs: 60_000, retryMaxMs: 60_000 });
       await relay.runOnce(); // attempt 1 fails; updated_at = DB now()
       publisher.failFor.clear();
 
       const early = await relay.runOnce();
 
-      expect(early).toMatchObject({ published: 0, deferred: 1 });
+      expect(early).toMatchObject({ claimed: 0, published: 0 }); // hidden by the claim query, no slot used
       expect(publisher.sent).toEqual([]);
     });
 
@@ -299,7 +300,7 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
     it('should record attempt_count on a failed publish, retry after backoff, then publish', async () => {
       const [id] = await seed(1);
       const publisher = new FakePublisher();
-      publisher.failFor.add(id ?? '');
+      publisher.failFor.set(id ?? '', new Error('broker refused the message'));
       const relay = newRelay(publisher);
 
       const failed = await relay.runOnce();
@@ -317,7 +318,7 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
     it('should move a row to FAILED when the attempt budget is spent, and then leave it alone', async () => {
       const [id] = await seed(1);
       const publisher = new FakePublisher();
-      publisher.failFor.add(id ?? '');
+      publisher.failFor.set(id ?? '', new Error('broker refused the message'));
       const relay = newRelay(publisher, { maxAttempts: 2 });
 
       await relay.runOnce();
@@ -347,6 +348,7 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
         pendingCount: 0,
         failedCount: 0,
         oldestPendingAgeMs: 0,
+        oldestFailedAgeMs: 0,
       });
     });
   });

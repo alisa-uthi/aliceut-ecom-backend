@@ -148,8 +148,34 @@ describe('phase-1 migrations (real Postgres)', () => {
 
     expect(pk.map((r) => r.attname)).toEqual(['consumer_group', 'event_id']);
     expect(idx.map((r) => r.indexname)).toEqual(
-      expect.arrayContaining(['ix_processed_event_processed_at', 'ix_outbox_event_pending']),
+      expect.arrayContaining([
+        'ix_processed_event_processed_at',
+        'ix_outbox_event_pending',
+        'ix_outbox_event_failed',
+        'ix_outbox_event_published_at',
+        'ix_outbox_event_open_key',
+      ]),
     );
+  });
+
+  it('should make the relay, failed and retention indexes partial, on the columns their queries use (0005)', async () => {
+    const defs = await db.migrations.query<Array<{ indexname: string; indexdef: string }>>(
+      "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'platform' AND tablename = 'outbox_event'",
+    );
+    const byName = Object.fromEntries(defs.map((d) => [d.indexname, d.indexdef]));
+
+    expect(byName['ix_outbox_event_pending']).toMatch(/\(created_at, id\) WHERE .*PENDING/);
+    expect(byName['ix_outbox_event_failed']).toMatch(/\(updated_at\) WHERE .*FAILED/);
+    expect(byName['ix_outbox_event_published_at']).toMatch(/\(published_at\) WHERE .*PUBLISHED/);
+    expect(byName['ix_outbox_event_open_key']).toMatch(/\(key, created_at, id\) WHERE .*PUBLISHED/);
+  });
+
+  it('should vacuum the outbox table at a 2% dead-row scale factor (0005)', async () => {
+    const rows = await db.migrations.query<Array<{ reloptions: string[] | null }>>(
+      "SELECT reloptions FROM pg_class WHERE oid = 'platform.outbox_event'::regclass",
+    );
+
+    expect(rows[0]?.reloptions).toEqual(['autovacuum_vacuum_scale_factor=0.02']);
   });
 
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
