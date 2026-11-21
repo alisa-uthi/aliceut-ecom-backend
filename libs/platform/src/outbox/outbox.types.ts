@@ -2,20 +2,25 @@
  * Types only (US-P-10). The `platform.outbox_event` table, the TypeORM entity and the relay
  * arrive with the migrations; nothing here touches a database.
  *
- * Column set mirrors backend-module-architecture (phase-1) "Producing side": all eleven columns
- * are NOT NULL, and `key` is the aggregate id rendered as text.
+ * `OutboxRecord` mirrors data-model-erd.md `platform.outbox_event`: eleven NOT NULL columns the
+ * insert must name (`aggregate_type`, `aggregate_id`, `topic`, `key`, `event_type`,
+ * `event_version`, `payload`, `correlation_id`, `occurred_at`, `created_at`, `updated_at`) plus
+ * `id`, which the database also defaults. `publication_status` and `attempt_count` carry database
+ * defaults (`'PENDING'`, `0`); the record states them explicitly so a fixture and the schema
+ * cannot disagree. `published_at` is nullable and set by the relay, so it is absent here.
  */
 export type PublicationStatus = 'PENDING' | 'PUBLISHED';
 
 /** What a producing module hands to OutboxService.append, inside its own transaction. */
 export interface DomainEvent<TPayload = unknown> {
   aggregateType: string;
+  /** UUID of the aggregate; it becomes the Kafka partition key. */
   aggregateId: string;
   topic: string;
   eventType: string;
   eventVersion: number;
   payload: TPayload;
-  /** Defaults to the current AsyncLocalStorage correlation id when omitted. */
+  /** A UUID. Defaults to the current AsyncLocalStorage correlation id when omitted. */
   correlationId?: string | undefined;
   /** Defaults to now (UTC) when omitted. */
   occurredAt?: Date | undefined;
@@ -34,6 +39,9 @@ export interface OutboxRecord<TPayload = unknown> {
   correlation_id: string;
   occurred_at: string;
   publication_status: PublicationStatus;
+  attempt_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 /**

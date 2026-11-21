@@ -1,3 +1,5 @@
+import { isUuid } from '@lib/shared';
+
 import type { IProcessedEventStore } from './processed-event.types';
 
 export type HandleOutcome = 'PROCESSED' | 'DUPLICATE';
@@ -7,9 +9,11 @@ export type HandleOutcome = 'PROCESSED' | 'DUPLICATE';
  * check -> side effect -> record. A failure rethrows and writes NO dedupe row, so a DLQ replay
  * of the same event_id is not skipped. Offset commit and DLQ routing belong to the caller.
  *
- * Note: with a store that is not transactional with the side effect, a crash between the side
- * effect and `markProcessed` re-runs the side effect (at-least-once), which is why consumers
- * must keep their own side effects idempotent where they can.
+ * This is deliberately check-then-act, not an atomic claim: a claim-before-effect API would have
+ * to release the claim on failure, which is the "failure writes a row" hazard the spec forbids.
+ * Two concurrent deliveries of one event (same group, rebalance overlap) can therefore both run
+ * the side effect once. The store's `markProcessed` is an idempotent upsert so the second record
+ * is harmless, and consumers keep their own side effects idempotent where they can.
  */
 export async function handleOnce(
   store: IProcessedEventStore,
@@ -17,6 +21,12 @@ export async function handleOnce(
   eventId: string,
   sideEffect: () => Promise<void>,
 ): Promise<HandleOutcome> {
+  if (consumerGroup.trim().length === 0) {
+    throw new TypeError('consumerGroup is required.');
+  }
+  if (!isUuid(eventId)) {
+    throw new TypeError('eventId must be a UUID: platform.processed_event.event_id is a UUID column.');
+  }
   const key = { consumerGroup, eventId };
   if (await store.has(key)) {
     return 'DUPLICATE';

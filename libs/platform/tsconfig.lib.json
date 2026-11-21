@@ -5,7 +5,9 @@
     "declaration": true,
     "types": [
       "node"
-    ]
+    ],
+    "incremental": true,
+    "tsBuildInfoFile": "../../dist/libs/platform/.tsbuildinfo"
   },
   "include": [
     "index.ts",
