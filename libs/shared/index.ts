@@ -23,3 +23,4 @@ export * from './src/validation/validation';
 export * from './src/http/configure-app';
 export * from './src/http/configure-observability';
 export * from './src/http/global-exception.filter';
+export * from './src/http/http-logging.module';

@@ -6,7 +6,14 @@ module.exports = {
   transform: {
     // tsconfig.json sets isolatedModules, so ts-jest transpiles per file; tsc --noEmit and the build own type safety.
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/../../tsconfig.json', diagnostics: true }],
+    // @nestjs/axios 12 ships ESM only; compile it to CommonJS for Jest. Node 22.12+ loads it
+    // natively with require() at runtime, so the build needs no change.
+    '[\\\\/]@nestjs[\\\\/]axios[\\\\/].+\\.js$': [
+      'ts-jest',
+      { tsconfig: { allowJs: true, module: 'commonjs', target: 'es2022', esModuleInterop: true }, diagnostics: false, isolatedModules: true },
+    ],
   },
+  transformIgnorePatterns: ['[\\\\/]node_modules[\\\\/](?!@nestjs[\\\\/]axios[\\\\/])'],
   moduleNameMapper: {
     '^@app/(.*)$': '<rootDir>/../../apps/api/src/$1',
     '^@workers/(.*)$': '<rootDir>/../../apps/workers/src/$1',
