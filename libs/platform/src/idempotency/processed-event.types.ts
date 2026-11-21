@@ -1,6 +1,6 @@
 /**
- * Consumer dedupe contract (kafka-events.md 4, US-P-13). Types and a pure wrapper only; the
- * `platform.processed_event` adapter arrives with the migrations.
+ * Consumer dedupe contract (kafka-events.md 4, US-P-13). The TypeORM adapter is
+ * ProcessedEventTypeOrmStore; this file holds the port only.
  */
 export interface ProcessedEventKey {
   consumerGroup: string;

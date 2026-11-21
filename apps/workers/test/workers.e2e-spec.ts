@@ -5,10 +5,12 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { DataSource } from 'typeorm';
 
 import {
   ConsumersProbe,
   HEALTH_PROBES,
+  OUTBOX_RELAY_STORE,
   OutboxRelayProbe,
   SchedulerProbe,
   WorkerStateRegistry,
@@ -57,7 +59,13 @@ describe('workers health (integration, fake probes)', () => {
     restoreEnv = applyTestEnv(buildWorkersTestEnv({ HEALTH_PROBE_TIMEOUT_MS: '150', HEALTH_TOTAL_TIMEOUT_MS: '400' }));
     // ConfigModule.forRoot validates when the module file is evaluated, so load it only after the env is set.
     const { WorkersModule } = await import('../src/workers.module');
+    // This suite proves HTTP wiring only: no Postgres, so the DataSource and the relay store are stubbed.
+    // The relay itself is covered against a real database in the outbox-relay integration spec.
     const moduleRef = await Test.createTestingModule({ imports: [WorkersModule] })
+      .overrideProvider(DataSource)
+      .useValue({ query: jest.fn(), destroy: jest.fn(), isInitialized: false })
+      .overrideProvider(OUTBOX_RELAY_STORE)
+      .useValue({ claimBatch: jest.fn().mockResolvedValue({ acquired: false }), backlog: jest.fn() })
       .overrideProvider(HEALTH_PROBES)
       .useFactory({ factory: build, inject: [WorkerStateRegistry] })
       .compile();

@@ -25,6 +25,8 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   OFFER_NOT_FOUND: 404,
   INSUFFICIENT_INVENTORY: 409,
   CURRENCY_SCALE_UNAVAILABLE: 500, // server fault, not a validation failure (coding standards 3.2)
+  OUTBOX_TRANSACTION_REQUIRED: 500, // calling module's fault: append outside a transaction (US-P-10)
+  EVENT_SERIALIZATION_FAILED: 500, // relay cannot Avro-encode a row; server side, never the caller's
 };
 
 /** True when the code has an explicit entry. Own-property check: `constructor` is not a code. */

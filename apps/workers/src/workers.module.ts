@@ -5,11 +5,13 @@ import { HealthModule } from '@lib/platform';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
 import { WORKERS_ENV_FILE_PATHS, WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';
+import { DatabaseModule } from './database/database.module';
 import { WorkersHealthController } from './health/workers-health.controller';
+import { OutboxRelayModule } from './outbox/outbox-relay.module';
 
 /**
- * Workers composition root. Sprint 0 wires no outbox relay, consumer or scheduler: each is added
- * here with the module that owns it. The process still serves HTTP, solely for /api/v1/health.
+ * Workers composition root. The outbox relay is wired; consumers and schedulers are added here with
+ * the module that owns them. The process still serves HTTP, solely for /api/v1/health.
  */
 @Module({
   imports: [
@@ -21,6 +23,8 @@ import { WorkersHealthController } from './health/workers-health.controller';
     }),
     AppLoggerModule.forRoot(),
     HealthModule.forWorkers(),
+    DatabaseModule,
+    OutboxRelayModule,
   ],
   controllers: [WorkersHealthController],
 })
