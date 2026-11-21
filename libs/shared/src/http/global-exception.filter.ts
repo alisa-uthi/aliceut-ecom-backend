@@ -1,5 +1,5 @@
 import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter, type LoggerService } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 
 import { AppError } from '../errors/app-error';
 import { isMappedAppErrorCode } from '../errors/app-error-status-map';
@@ -12,7 +12,6 @@ import {
   type FieldError,
 } from '../errors/error-envelope';
 import { buildSanitizer, DEFAULT_MAX_BODY_BYTES, DEFAULT_SENSITIVE_KEYS, type Sanitizer } from '../logger/log-sanitizer';
-import { maskUrl } from '../logger/mask-url';
 
 const SERVER_ERROR_FLOOR = 500;
 const STACK_LOG_WINDOW_MS = 60_000;
@@ -42,17 +41,15 @@ export interface GlobalExceptionFilterOptions {
  * Single place errors become responses (coding standards 5.2, api-conventions error shape,
  * ADR-0030). Never returns a stack trace, SQL text or an AppError's `context`.
  *
- * Two kinds of log line, never overlapping:
- * - "Server error" (level error, 5xx only): the operator's diagnosis, with the exception and, at
- *   most once per minute per signature, its stack, so a failing dependency cannot flood the log.
- * - "Response" (level info, every error status): what the client received, the sanitised body,
- *   in the same shape LoggingInterceptor logs for successes. It carries no stack or detail.
- * The client always gets the real HTTP status, and a generic message for 5xx.
+ * Logging (ADR-0032): the call itself is ONE pino-http line written when the response finishes;
+ * this filter only puts the sanitised error body on res.locals for it. Separately, a 5xx writes
+ * "Server error" (level error): the operator diagnosis with the exception and, at most once per
+ * minute per signature, its stack, so a failing dependency cannot flood the log. The client always
+ * gets the real HTTP status, and a generic message for 5xx.
  */
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly sanitize: Sanitizer;
-  private readonly sensitiveKeys: ReadonlySet<string>;
   private readonly now: () => number;
   private readonly lastStackAt = new Map<string, number>();
 
@@ -60,35 +57,26 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     private readonly logger: LoggerService,
     options: GlobalExceptionFilterOptions = {},
   ) {
-    this.sensitiveKeys = options.sensitiveKeys ?? new Set(DEFAULT_SENSITIVE_KEYS);
-    this.sanitize = buildSanitizer(this.sensitiveKeys, options.maxBodyLogBytes ?? DEFAULT_MAX_BODY_BYTES);
+    this.sanitize = buildSanitizer(options.sensitiveKeys ?? new Set(DEFAULT_SENSITIVE_KEYS), options.maxBodyLogBytes ?? DEFAULT_MAX_BODY_BYTES);
     this.now = options.now ?? Date.now;
   }
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const http = host.switchToHttp();
-    const response = http.getResponse<Response>();
+    const response = host.switchToHttp().getResponse<Response>();
     const { status, body } = this.toEnvelope(exception);
+    this.recordResponseBody(response, body);
     response.status(status).json(body);
-    this.logResponse(http.getRequest<Request | undefined>(), status, body);
   }
 
   /**
-   * Logs the error response the client received, through the same sanitiser as every other body,
-   * in the shape LoggingInterceptor uses for successes. It carries no stack and no operator
-   * detail: a 5xx's diagnosis is the separate error-level "Server error" line, so the two lines
-   * are never duplicates. Best effort: logging must never fail or alter the response.
+   * Leaves the sanitised error body on res.locals for pino-http, which writes the one
+   * "Incoming request failed" line when the response finishes (ADR-0032). It carries no stack and
+   * no operator detail: a 5xx diagnosis is the separate error-level "Server error" line. Best
+   * effort: logging must never fail or alter the response.
    */
-  private logResponse(request: Request | undefined, status: number, body: ErrorEnvelope): void {
+  private recordResponseBody(response: Response, body: ErrorEnvelope): void {
     try {
-      this.logger.log({
-        message: 'Response',
-        direction: 'outgoing',
-        method: request?.method,
-        url: maskUrl(request?.url, this.sensitiveKeys),
-        statusCode: status,
-        body: this.sanitize(body),
-      });
+      response.locals['responseBody'] = this.sanitize(body);
     } catch {
       // Observability is best effort.
     }

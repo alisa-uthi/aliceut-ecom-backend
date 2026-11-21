@@ -17,16 +17,36 @@ export type HttpLoggingOptions = Omit<AxiosRequestConfig, 'timeout'> & { timeout
 
 type TimedConfig = InternalAxiosRequestConfig & { metadata?: { startedAt: number } };
 
+type CallOutcome = {
+  config: TimedConfig | undefined;
+  status: number | undefined;
+  requestData: unknown;
+  responseData: unknown;
+  error: { message?: string | undefined; code?: string | undefined } | undefined;
+};
+
+/** Level follows the outcome (ADR-0032): info below 400, warn for 4xx, error for 5xx or no response. */
+function levelFor(status: number | undefined): 'log' | 'warn' | 'error' {
+  if (status === undefined || status >= 500) {
+    return 'error';
+  }
+  return status >= 400 ? 'warn' : 'log';
+}
+
 /**
  * Wires correlation-id forwarding and logging onto an Axios instance (observability.md 2,
- * "Outgoing HTTP"). Separate from the Nest module so it can be tested on a plain Axios instance.
+ * "Outgoing HTTP", ADR-0032). Separate from the Nest module so it can be tested on a plain instance.
  *
  * - Every outbound call carries `X-Correlation-ID` read from the AsyncLocalStorage context. With
  *   no context (a call outside a request, consumer message or job) nothing is injected: scheduled
  *   work generates its own id by running inside `runWithCorrelation`, so an uncontexted call is a
  *   defect worth seeing, not one to hide behind a freshly minted id.
- * - Request, response and failure are logged as one object with `direction: 'outgoing'`. The pino
- *   mixin adds `correlationId`, so it is not repeated. Failure detail sits under `context`.
+ * - ONE line per call, written when the call finishes: `Outgoing request`, or `Outgoing request
+ *   failed` at status 400 or above or with no response. It carries `direction`, `method`, the
+ *   query-masked `url`, `status` (absent without a response), `durationMs`, `requestBody` and
+ *   `responseBody`, plus `context { error, code }` on a failure. Level: info below 400, warn for
+ *   4xx, error for 5xx or no response. The pino mixin adds `correlationId`.
+ * - The request interceptor only records the start time and forwards the correlation id.
  * - Bodies go through the shared sanitiser. Headers are never logged, so Authorization and
  *   cookies cannot reach the log.
  * - Nothing here can throw, and the interceptors never change a call's result or error.
@@ -37,6 +57,28 @@ export function attachHttpLogging(
   sanitize: Sanitizer,
   sensitiveKeys: ReadonlySet<string>,
 ): void {
+  const writeLine = (outcome: CallOutcome): void => {
+    try {
+      const { config, status } = outcome;
+      const failed = status === undefined || status >= 400;
+      const level = levelFor(status);
+      const line = {
+        message: failed ? 'Outgoing request failed' : 'Outgoing request',
+        direction: 'outgoing',
+        method: config?.method?.toUpperCase(),
+        url: config ? describeUrl(config, sensitiveKeys) : undefined,
+        status,
+        durationMs: config ? durationOf(config) : undefined,
+        ...(failed ? { context: { error: outcome.error?.message, code: outcome.error?.code } } : {}),
+        requestBody: bodyForLog(sanitize, outcome.requestData),
+        responseBody: bodyForLog(sanitize, outcome.responseData),
+      };
+      logger[level]?.(line);
+    } catch {
+      // Best effort: a logging fault must never change the call.
+    }
+  };
+
   axios.interceptors.request.use((config: TimedConfig) => {
     try {
       const correlationId = getCorrelationId();
@@ -44,58 +86,39 @@ export function attachHttpLogging(
         config.headers.set(CORRELATION_RESPONSE_HEADER, correlationId);
       }
       config.metadata = { startedAt: Date.now() };
-      logger.log({
-        message: 'Outgoing request',
-        direction: 'outgoing',
-        method: config.method?.toUpperCase(),
-        url: describeUrl(config, sensitiveKeys),
-        body: bodyForLog(sanitize, config.data),
-      });
     } catch {
-      // The log and the header are best effort; the call itself proceeds untouched.
+      // The header and the timer are best effort; the call itself proceeds untouched.
     }
     return config;
   });
 
   axios.interceptors.response.use(
     (response: AxiosResponse) => {
-      try {
-        logger.log({
-          message: 'Outgoing response',
-          direction: 'outgoing',
-          method: response.config.method?.toUpperCase(),
-          url: describeUrl(response.config, sensitiveKeys),
-          status: response.status,
-          durationMs: durationOf(response.config),
-          body: bodyForLog(sanitize, response.data),
-        });
-      } catch {
-        // Best effort.
-      }
+      // A custom validateStatus can let a 4xx/5xx through here; it is still logged as a failure.
+      const failed = response.status >= 400;
+      writeLine({
+        config: response.config,
+        status: response.status,
+        requestData: response.config.data,
+        responseData: response.data,
+        error: failed ? { message: `Request failed with status code ${response.status}`, code: response.status >= 500 ? 'ERR_BAD_RESPONSE' : 'ERR_BAD_REQUEST' } : undefined,
+      });
       return response;
     },
     (error: unknown) => {
-      try {
-        const e = error as {
-          config?: TimedConfig;
-          response?: { status?: number; data?: unknown };
-          code?: string;
-          message?: string;
-        };
-        logger.error({
-          message: 'Outgoing request failed',
-          direction: 'outgoing',
-          method: e.config?.method?.toUpperCase(),
-          url: e.config ? describeUrl(e.config, sensitiveKeys) : undefined,
-          status: e.response?.status,
-          durationMs: e.config ? durationOf(e.config) : undefined,
-          context: { error: e.message, code: e.code },
-          requestBody: bodyForLog(sanitize, e.config?.data),
-          responseBody: bodyForLog(sanitize, e.response?.data),
-        });
-      } catch {
-        // Best effort.
-      }
+      const e = error as {
+        config?: TimedConfig;
+        response?: { status?: number; data?: unknown };
+        code?: string;
+        message?: string;
+      };
+      writeLine({
+        config: e.config,
+        status: e.response?.status,
+        requestData: e.config?.data,
+        responseData: e.response?.data,
+        error: { message: e.message, code: e.code },
+      });
       // The original error, untouched: callers keep their own handling. Throwing from a rejected
       // handler rejects the call with exactly this object, never a wrapper.
       throw error;
