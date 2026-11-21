@@ -28,6 +28,17 @@ const DOMAIN_MODULES_PATTERN = {
   group: ['@lib/catalog*', '@lib/orders*', '@lib/pricing*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*', '@lib/platform*'],
   message: 'shared and contracts must never import a domain module.',
 };
+// Cross-module access goes through a lib's index.ts only (module-architecture 7 and 9.2): no
+// `@lib/catalog/src/...` deep import, and no relative path that climbs out of a lib or app into a
+// sibling's `src`. Imports inside one lib stay relative and are not matched.
+const DEEP_IMPORT_PATTERN = {
+  group: ['@lib/*/src/**', '@lib/*/*/**'],
+  message: 'Import another lib through its index.ts barrel (@lib/<name>), never into its src/.',
+};
+const RELATIVE_ESCAPE_PATTERN = {
+  group: ['../../*/src/**', '../../../*/src/**', '../../../../*/src/**', '../../*/index', '../../../*/index'],
+  message: 'Do not reach into a sibling lib or app by relative path; use the @lib/<name> barrel.',
+};
 const FRAMEWORK_PATTERN = {
   group: ['@nestjs/*', 'typeorm', 'class-validator', 'class-transformer'],
   message: 'domain/ must have zero framework imports.',
@@ -94,14 +105,29 @@ export default tseslint.config(
   // blocks (the last match wins), so every block restates the patterns that apply to its files.
   {
     files: ['libs/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN] }] },
   },
   {
     files: ['libs/shared/**/*.ts', 'libs/contracts/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN, DOMAIN_MODULES_PATTERN] }] },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, DOMAIN_MODULES_PATTERN] },
+      ],
+    },
   },
   {
     files: ['libs/*/src/domain/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN, FRAMEWORK_PATTERN] }] },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, FRAMEWORK_PATTERN] },
+      ],
+    },
+  },
+  {
+    // Apps compose libs through their barrels too.
+    files: ['apps/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [DEEP_IMPORT_PATTERN] }] },
   },
 );

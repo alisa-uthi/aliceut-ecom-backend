@@ -1,0 +1,19 @@
+{
+  "name": "tools",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "tools",
+  "tags": ["type:tooling"],
+  "implicitDependencies": [
+    "api", "workers", "shared", "contracts", "platform",
+    "catalog", "orders", "pricing", "inventory", "cart",
+    "identity", "seller", "admin", "search", "notifications"
+  ],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": { "command": "jest -c tools/jest.config.js" },
+      "dependsOn": ["^lint", "^build"]
+    }
+  }
+}
