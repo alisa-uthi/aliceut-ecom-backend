@@ -1,7 +1,9 @@
 import { VersioningType, type INestApplication, type LoggerService } from '@nestjs/common';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
+import { ConfigService } from '@nestjs/config';
 
 import { GlobalExceptionFilter } from './global-exception.filter';
+import { LogConfig } from '../logger/log.config';
 import { createGlobalValidationPipe } from '../validation/validation';
 
 
@@ -44,7 +46,11 @@ export function configureApp(app: INestApplication, logger: LoggerService, optio
   app.setGlobalPrefix(GLOBAL_PREFIX);
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: DEFAULT_API_VERSION });
   app.useGlobalPipes(createGlobalValidationPipe());
-  app.useGlobalFilters(new GlobalExceptionFilter(logger));
+  // The error-response log line goes through the same sanitiser settings as every other body.
+  const log = app.get(ConfigService).getOrThrow<LogConfig>('log');
+  app.useGlobalFilters(
+    new GlobalExceptionFilter(logger, { sensitiveKeys: new Set(log.sensitiveKeys), maxBodyLogBytes: log.maxBodyLogBytes }),
+  );
   if (options.allowedOrigins !== undefined) {
     app.enableCors(buildCorsOptions(options.allowedOrigins));
   }

@@ -1,5 +1,5 @@
 import { Catch, HttpException, type ArgumentsHost, type ExceptionFilter, type LoggerService } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 
 import { AppError } from '../errors/app-error';
 import { isMappedAppErrorCode } from '../errors/app-error-status-map';
@@ -12,6 +12,7 @@ import {
   type FieldError,
 } from '../errors/error-envelope';
 import { buildSanitizer, DEFAULT_MAX_BODY_BYTES, DEFAULT_SENSITIVE_KEYS, type Sanitizer } from '../logger/log-sanitizer';
+import { maskUrl } from '../logger/mask-url';
 
 const SERVER_ERROR_FLOOR = 500;
 const STACK_LOG_WINDOW_MS = 60_000;
@@ -31,7 +32,9 @@ function clientStatusOf(exception: unknown): number | undefined {
 }
 
 export interface GlobalExceptionFilterOptions {
-  sanitize?: Sanitizer;
+  /** Defaults to the project's default sensitive keys and body size. */
+  sensitiveKeys?: ReadonlySet<string>;
+  maxBodyLogBytes?: number;
   now?: () => number;
 }
 
@@ -39,13 +42,17 @@ export interface GlobalExceptionFilterOptions {
  * Single place errors become responses (coding standards 5.2, api-conventions error shape,
  * ADR-0030). Never returns a stack trace, SQL text or an AppError's `context`.
  *
- * Every 5xx is logged for the operator, and the client always gets a generic message with the
- * real HTTP status. A repeating 5xx logs its stack once per minute per signature so a failing
- * dependency cannot flood the log with identical stacks.
+ * Two kinds of log line, never overlapping:
+ * - "Server error" (level error, 5xx only): the operator's diagnosis, with the exception and, at
+ *   most once per minute per signature, its stack, so a failing dependency cannot flood the log.
+ * - "Response" (level info, every error status): what the client received, the sanitised body,
+ *   in the same shape LoggingInterceptor logs for successes. It carries no stack or detail.
+ * The client always gets the real HTTP status, and a generic message for 5xx.
  */
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly sanitize: Sanitizer;
+  private readonly sensitiveKeys: ReadonlySet<string>;
   private readonly now: () => number;
   private readonly lastStackAt = new Map<string, number>();
 
@@ -53,14 +60,38 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     private readonly logger: LoggerService,
     options: GlobalExceptionFilterOptions = {},
   ) {
-    this.sanitize = options.sanitize ?? buildSanitizer(new Set(DEFAULT_SENSITIVE_KEYS), DEFAULT_MAX_BODY_BYTES);
+    this.sensitiveKeys = options.sensitiveKeys ?? new Set(DEFAULT_SENSITIVE_KEYS);
+    this.sanitize = buildSanitizer(this.sensitiveKeys, options.maxBodyLogBytes ?? DEFAULT_MAX_BODY_BYTES);
     this.now = options.now ?? Date.now;
   }
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const response = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const response = http.getResponse<Response>();
     const { status, body } = this.toEnvelope(exception);
     response.status(status).json(body);
+    this.logResponse(http.getRequest<Request | undefined>(), status, body);
+  }
+
+  /**
+   * Logs the error response the client received, through the same sanitiser as every other body,
+   * in the shape LoggingInterceptor uses for successes. It carries no stack and no operator
+   * detail: a 5xx's diagnosis is the separate error-level "Server error" line, so the two lines
+   * are never duplicates. Best effort: logging must never fail or alter the response.
+   */
+  private logResponse(request: Request | undefined, status: number, body: ErrorEnvelope): void {
+    try {
+      this.logger.log({
+        message: 'Response',
+        direction: 'outgoing',
+        method: request?.method,
+        url: maskUrl(request?.url, this.sensitiveKeys),
+        statusCode: status,
+        body: this.sanitize(body),
+      });
+    } catch {
+      // Observability is best effort.
+    }
   }
 
   private toEnvelope(exception: unknown): { status: number; body: ErrorEnvelope } {

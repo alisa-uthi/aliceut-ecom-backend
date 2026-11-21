@@ -50,7 +50,9 @@ function setup(now: () => number = Date.now): {
         return { json: (b: Record<string, unknown>) => (body = b) };
       },
     };
-    const host = { switchToHttp: () => ({ getResponse: () => response }) } as unknown as ArgumentsHost;
+    const host = {
+      switchToHttp: () => ({ getResponse: () => response, getRequest: () => ({ method: 'GET', url: '/x' }) }),
+    } as unknown as ArgumentsHost;
     filter.catch(e, host);
     return { status, body };
   };
@@ -60,6 +62,110 @@ function setup(now: () => number = Date.now): {
 function loggedLine(logger: Mocked): Record<string, unknown> {
   return logger.error.mock.calls[0]?.[0] as Record<string, unknown>;
 }
+
+function responseLines(logger: Mocked): Array<Record<string, unknown>> {
+  return logger.log.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((l) => l['message'] === 'Response');
+}
+
+describe('GlobalExceptionFilter error-response logging', () => {
+  function runWithRequest(exception: unknown, url = '/api/v1/x?code=abc&q=1'): { logger: Mocked; status: number } {
+    const logger: Mocked = { error: jest.fn(), log: jest.fn(), warn: jest.fn() };
+    const filter = new GlobalExceptionFilter(logger);
+    let status = 0;
+    const response = { status: (s: number) => ((status = s), { json: () => undefined }) };
+    const host = {
+      switchToHttp: () => ({ getResponse: () => response, getRequest: () => ({ method: 'POST', url }) }),
+    } as unknown as ArgumentsHost;
+    filter.catch(exception, host);
+    return { logger, status };
+  }
+
+  it('should log a 400 validation error body in the response shape, with its errors array', () => {
+    const { logger } = runWithRequest(
+      new BadRequestException({
+        statusCode: 400,
+        error: 'BAD_REQUEST',
+        message: 'Validation failed',
+        errors: [{ field: 'email', message: 'email must be an email' }],
+      }),
+    );
+
+    expect(responseLines(logger)[0]).toEqual({
+      message: 'Response',
+      direction: 'outgoing',
+      method: 'POST',
+      url: '/api/v1/x?code=[Redacted]&q=1',
+      statusCode: 400,
+      body: {
+        statusCode: 400,
+        error: 'BAD_REQUEST',
+        message: 'Validation failed',
+        errors: [{ field: 'email', message: 'email must be an email' }],
+      },
+    });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('should log a 404 response line and no error-level line', () => {
+    const { logger } = runWithRequest(new NotFoundException());
+
+    expect(responseLines(logger)[0]).toMatchObject({ statusCode: 404, body: { error: 'NOT_FOUND' } });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('should log a 500 as two distinct lines: the operator diagnosis and the client-facing response', () => {
+    const { logger } = runWithRequest(new Error('select * from secret_table'));
+
+    const [line] = responseLines(logger);
+    expect(line).toMatchObject({
+      statusCode: 500,
+      body: { statusCode: 500, error: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred.' },
+    });
+    // The response line is what the client saw: no stack, no internal message.
+    expect(JSON.stringify(line)).not.toMatch(/secret_table|stack/);
+    // The diagnosis, stack included, is the single error-level line.
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const diagnosis = (logger.error.mock.calls[0]?.[0] as Record<string, unknown>)['context'] as Record<string, unknown>;
+    expect(diagnosis['stack']).toBeDefined();
+    expect(JSON.stringify(diagnosis)).toContain('secret_table');
+  });
+
+  it('should mask a sensitive key inside the logged error body', () => {
+    const { logger } = runWithRequest(
+      new BadRequestException({ statusCode: 400, message: 'Validation failed', errors: [], token: 'abc-secret' }),
+    );
+
+    expect(JSON.stringify(responseLines(logger))).not.toContain('abc-secret');
+  });
+
+  it('should still answer when the request is unavailable or the logger throws', () => {
+    const logger: Mocked = { error: jest.fn(), log: jest.fn(), warn: jest.fn() };
+    logger.log.mockImplementation(() => {
+      throw new Error('sink closed');
+    });
+    let status = 0;
+    const host = {
+      switchToHttp: () => ({
+        getResponse: () => ({ status: (s: number) => ((status = s), { json: () => undefined }) }),
+        getRequest: () => undefined,
+      }),
+    } as unknown as ArgumentsHost;
+
+    expect(() => new GlobalExceptionFilter(logger).catch(new NotFoundException(), host)).not.toThrow();
+    expect(status).toBe(404);
+  });
+
+  it('should log a request-less error with no method or url', () => {
+    const logger: Mocked = { error: jest.fn(), log: jest.fn(), warn: jest.fn() };
+    const host = {
+      switchToHttp: () => ({ getResponse: () => ({ status: () => ({ json: () => undefined }) }), getRequest: () => undefined }),
+    } as unknown as ArgumentsHost;
+
+    new GlobalExceptionFilter(logger).catch(new NotFoundException(), host);
+
+    expect(responseLines(logger)[0]).toMatchObject({ statusCode: 404, method: undefined, url: undefined });
+  });
+});
 
 describe('GlobalExceptionFilter', () => {
   describe('error codes are upper-snake (ADR-0030)', () => {
