@@ -58,7 +58,7 @@ describe('runRedrive (real Postgres)', () => {
     await admin.query('TRUNCATE platform.outbox_event');
     await admin.query(
       `INSERT INTO platform.outbox_event (id, aggregate_type, aggregate_id, topic, key, event_type, event_version, payload, correlation_id, occurred_at, publication_status, attempt_count, created_at, updated_at)
-       VALUES ($1, 'catalog.product', $1, 'product.changed', $1, 'product.changed', 1, '{}', $1, now(), 'FAILED', 10, now(), now())`,
+       VALUES ($1::uuid, 'catalog.product', $1::uuid, 'product.changed', $1::text, 'product.changed', 1, '{}', $1::uuid, now(), 'FAILED', 10, now(), now())`,
       [ID],
     );
   });
