@@ -57,6 +57,7 @@ describe('api bootstrap (integration)', () => {
 
   beforeAll(async () => {
     process.env['NODE_ENV'] = 'test';
+    process.env['LOG_LEVEL'] = 'fatal';
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [ProbeController],

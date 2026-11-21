@@ -1,7 +1,7 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
-import { CorrelationMiddleware } from '@lib/shared';
+import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
 import { WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';
 import { WorkersHealthController } from './health/workers-health.controller';
@@ -18,6 +18,7 @@ import { WorkersHealthController } from './health/workers-health.controller';
       validationSchema: workersEnvSchema,
       validationOptions: WORKERS_ENV_VALIDATION_OPTIONS,
     }),
+    AppLoggerModule.forRoot(),
   ],
   controllers: [WorkersHealthController],
 })
