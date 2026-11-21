@@ -24,19 +24,35 @@ const elapsedMs = (alias: string): string => `(EXTRACT(EPOCH FROM (now() - ${ali
  */
 const inBackoff = (alias: string): string => `(${alias}.attempt_count > 0 AND ${elapsedMs(alias)} < ${backoffMs(alias)})`;
 
+/**
+ * The claim. Measured on 100k PENDING rows over 10k keys with 1,092 FAILED heads blocking 30k of
+ * them and 200k PUBLISHED rows (npm run outbox:explain-claim): 250 ms and 124,847 buffers when the
+ * FAILED test was a per-candidate probe (every blocked row at the head of ix_outbox_event_pending
+ * paid an index lookup), 11 ms and 1,459 buffers as written here.
+ *
+ * The FAILED keys are computed ONCE per pass from ix_outbox_event_failed (a hashed set, one row per
+ * key) and every PENDING row of such a key is skipped by a hash probe. That quarantines the whole
+ * key until it is re-driven, which is also what the ordering rule asks for: a FAILED row of an
+ * aggregate must not be overtaken. The per-candidate probe remains only for the other half of the
+ * rule, an EARLIER row of the same key still backing off, which touches only rows with attempt_count > 0.
+ */
 // $1 limit, $2 base ms, $3 max ms.
-const CLAIM_SQL = `
+export const OUTBOX_CLAIM_SQL = `
+  WITH failed_keys AS MATERIALIZED (
+    SELECT DISTINCT key FROM platform.outbox_event WHERE publication_status = 'FAILED')
   SELECT e.id, e.key, e.topic, e.event_type, e.event_version, e.payload, e.correlation_id,
          e.occurred_at, e.attempt_count
     FROM platform.outbox_event e
    WHERE e.publication_status = 'PENDING'
      AND NOT ${inBackoff('e')}
+     AND e.key NOT IN (SELECT key FROM failed_keys)
      AND NOT EXISTS (
            SELECT 1 FROM platform.outbox_event b
             WHERE b.key = e.key
-              AND b.publication_status <> 'PUBLISHED'
+              AND b.publication_status = 'PENDING'
+              AND b.attempt_count > 0
               AND (b.created_at, b.id) < (e.created_at, e.id)
-              AND (b.publication_status = 'FAILED' OR ${inBackoff('b')}))
+              AND ${elapsedMs('b')} < ${backoffMs('b')})
    ORDER BY e.created_at, e.id
    LIMIT $1
    FOR UPDATE OF e SKIP LOCKED`;
@@ -106,7 +122,7 @@ export class OutboxRelayTypeOrmStore implements IOutboxRelayStore {
           await runner.rollbackTransaction();
           return { acquired: false };
         }
-        const claimed = await rows<ClaimedOutboxRow>(runner, CLAIM_SQL, [limit, backoff.baseMs, backoff.maxMs]);
+        const claimed = await rows<ClaimedOutboxRow>(runner, OUTBOX_CLAIM_SQL, [limit, backoff.baseMs, backoff.maxMs]);
         const result = await fn(this.buildClaim(runner, claimed));
         await runner.commitTransaction();
         return { acquired: true, result };

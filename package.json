@@ -23,7 +23,8 @@
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d migrations/phase-1/datasource.ts",
     "migration:show": "typeorm-ts-node-commonjs migration:show -d migrations/phase-1/datasource.ts",
     "outbox:redrive": "ts-node -r tsconfig-paths/register -P tsconfig.json --transpile-only tools/outbox/redrive.ts",
-    "test:integration": "nx run-many -t test:integration --skip-nx-cache --parallel=1"
+    "test:integration": "nx run-many -t test:integration --skip-nx-cache --parallel=1",
+    "outbox:explain-claim": "ts-node -r tsconfig-paths/register -P tsconfig.json --transpile-only tools/outbox/explain-claim.ts"
   },
   "dependencies": {
     "@kafkajs/confluent-schema-registry": "^4.1.0",
