@@ -11,6 +11,8 @@
     "lint": "nx run-many -t lint",
     "test": "nx run-many -t test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "prepare": "husky || true",
+    "secret-scan:selftest": "bash scripts/secret-scan.selftest.sh",
     "dev:api": "nx run api:serve",
     "dev:workers": "nx run workers:serve"
   },
@@ -35,6 +37,8 @@
     "uuid": "^11.1.1"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
     "@eslint/js": "^9.39.5",
     "@nestjs/testing": "^11.2.11",
     "@types/express": "^5.0.6",
@@ -44,6 +48,7 @@
     "eslint": "^9.39.5",
     "eslint-import-resolver-typescript": "^4.4.5",
     "eslint-plugin-import": "^2.32.0",
+    "husky": "^9.1.7",
     "jest": "^30.5.2",
     "nx": "^24.0.6",
     "pino-pretty": "^13.2.0",
