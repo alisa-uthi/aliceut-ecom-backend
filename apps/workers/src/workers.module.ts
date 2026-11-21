@@ -3,7 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
-import { WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';
+import { WORKERS_ENV_FILE_PATHS, WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';
 import { WorkersHealthController } from './health/workers-health.controller';
 
 /**
@@ -14,7 +14,7 @@ import { WorkersHealthController } from './health/workers-health.controller';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: '.env',
+      envFilePath: WORKERS_ENV_FILE_PATHS,
       validationSchema: workersEnvSchema,
       validationOptions: WORKERS_ENV_VALIDATION_OPTIONS,
     }),

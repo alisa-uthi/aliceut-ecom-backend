@@ -1,5 +1,8 @@
 import * as Joi from 'joi';
 
+/** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
+export const WORKERS_ENV_FILE_PATHS = ['apps/workers/.env', '.env'];
+
 /** Workers environment schema (coding standards 6.2, `workers` column). */
 export const workersEnvSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),

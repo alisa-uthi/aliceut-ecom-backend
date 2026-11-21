@@ -3,7 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
-import { API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './config/env.validation';
+import { API_ENV_FILE_PATHS, API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './config/env.validation';
 
 /**
  * Composition root. Sprint 0 wires no feature module: each lands here in the commit that
@@ -13,7 +13,7 @@ import { API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './config/env.validatio
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: '.env',
+      envFilePath: API_ENV_FILE_PATHS,
       validationSchema: apiEnvSchema,
       validationOptions: API_ENV_VALIDATION_OPTIONS,
     }),

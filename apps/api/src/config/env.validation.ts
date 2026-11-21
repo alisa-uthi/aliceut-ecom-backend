@@ -1,5 +1,12 @@
 import * as Joi from 'joi';
 
+const jwtSecret = Joi.string()
+  .custom((value: string, helpers) => (Buffer.byteLength(value, 'utf8') >= 32 ? value : helpers.error('any.invalid')))
+  .messages({ 'any.invalid': '{{#label}} must be at least 32 bytes' });
+
+/** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
+export const API_ENV_FILE_PATHS = ['apps/api/.env', '.env'];
+
 /**
  * API environment schema (backend-coding-standards 6.1 / 6.2).
  *
@@ -27,7 +34,7 @@ export const apiEnvSchema = Joi.object({
   MINIO_SECRET_KEY: Joi.string().optional(),
   MINIO_PUBLIC_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
   AES_ENCRYPTION_KEY: Joi.string().hex().length(64).optional(),
-  JWT_SECRET: Joi.string().min(32).optional(),
+  JWT_SECRET: jwtSecret.optional(),
   JWT_ACCESS_TTL_SECONDS: Joi.number().integer().positive().default(900),
   JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(604800),
   KAFKA_BROKERS: Joi.string().optional(),
