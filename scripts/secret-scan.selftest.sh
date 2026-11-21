@@ -36,3 +36,14 @@ if "$GL" dir --no-banner --config "$CFG" "$TREE" >/dev/null 2>&1; then
   exit 1
 fi
 echo "ok: a different secret planted in tools/test-env.ts is detected"
+
+# The allowlist is anchored to the exact known literals, so a value that merely LOOKS like one of them
+# must still be detected: same prefix, different tail. A prefix wildcard would let it through.
+LOOKALIKE="$TMP/lookalike"
+mkdir -p "$LOOKALIKE/tools"
+printf "JWT_SECRET: '%s%s',\n" 'test-jwt-secret-' 'REALLOOKING123xyz9Q8w7E6r5T4y3U2i1O0pAsDfGhJk' > "$LOOKALIKE/tools/test-env.ts"
+if "$GL" dir --no-banner --config "$CFG" "$LOOKALIKE" >/dev/null 2>&1; then
+  echo "FAIL: a look-alike of an allowlisted fake value was not detected (the allowlist is too wide)" >&2
+  exit 1
+fi
+echo "ok: a look-alike of an allowlisted value is detected"
