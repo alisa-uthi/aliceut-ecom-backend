@@ -57,3 +57,17 @@ export function setupSwagger(app: INestApplication): OpenAPIObject {
   SwaggerModule.setup(SWAGGER_PATH, app, document);
   return document;
 }
+
+/** Swagger UI is a development aid: it is never served by a production process (C6). */
+export function shouldServeSwaggerUi(nodeEnv: string | undefined): boolean {
+  return nodeEnv !== 'production';
+}
+
+/**
+ * Serves Swagger UI unless `nodeEnv` is production. Returns the document when it was served and
+ * undefined when it was not. The OpenAPI JSON generator (`createOpenApiDocument`, used by
+ * `npm run openapi:generate`) is independent of this and keeps working in every environment.
+ */
+export function setupSwaggerUnlessProduction(app: INestApplication, nodeEnv: string | undefined): OpenAPIObject | undefined {
+  return shouldServeSwaggerUi(nodeEnv) ? setupSwagger(app) : undefined;
+}
