@@ -1,16 +1,25 @@
-import { FakePublisher, FakeRelayStore, FakeSerializer, fakeRow } from './fakes.testing';
+import { EventInfrastructureError, WorkerStateRegistry } from '@lib/platform';
+import { getCorrelationId } from '@lib/shared';
+
+import { FakePublisher, FakeRelayStore, FakeSerializer, badPayload, brokerDown, fakeRow } from './fakes.testing';
 import { OutboxRelay } from './outbox-relay';
-import { OutboxRelayStatus } from './outbox-relay-status';
 import type { OutboxRelaySettings } from './outbox-relay.ports';
 
-const SETTINGS: OutboxRelaySettings = { pollIntervalMs: 5, batchSize: 10, maxAttempts: 3, retryBaseMs: 500, retryMaxMs: 60_000 };
+const SETTINGS: OutboxRelaySettings = {
+  pollIntervalMs: 5,
+  batchSize: 10,
+  maxAttempts: 3,
+  retryBaseMs: 500,
+  retryMaxMs: 60_000,
+  passDeadlineMs: 10_000,
+};
 
 function build(store: FakeRelayStore, settings: Partial<OutboxRelaySettings> = {}) {
   const serializer = new FakeSerializer();
   const publisher = new FakePublisher();
-  const status = new OutboxRelayStatus();
-  const relay = new OutboxRelay(store, serializer, publisher, { ...SETTINGS, ...settings }, status);
-  return { relay, serializer, publisher, status };
+  const registry = new WorkerStateRegistry();
+  const relay = new OutboxRelay(store, serializer, publisher, { ...SETTINGS, ...settings }, registry);
+  return { relay, serializer, publisher, registry };
 }
 
 describe('OutboxRelay', () => {
@@ -68,76 +77,179 @@ describe('OutboxRelay', () => {
       expect(store.rows[0]?.status).toBe('PENDING');
     });
 
-    it('should record a failed publish, keep the row PENDING and carry on with other aggregates', async () => {
-      const store = new FakeRelayStore([fakeRow(1), fakeRow(2)]);
+    it('should publish a brand-new row even when its idle time is negative (clock skew)', async () => {
+      const store = new FakeRelayStore([fakeRow(1, { attempt_count: 0, idle_ms: -10_000 })]);
       const { relay, publisher } = build(store);
-      publisher.failFor.add(store.rows[0]?.id ?? '');
 
       const pass = await relay.runOnce();
 
-      expect(pass).toMatchObject({ published: 1, failed: 1, exhausted: 0 });
-      expect(store.rows[0]).toMatchObject({ status: 'PENDING', attempt_count: 1 });
-      expect(store.rows[1]?.status).toBe('PUBLISHED');
-    });
-
-    it('should count a serializer failure (missing schema) as a failed attempt too', async () => {
-      const store = new FakeRelayStore([fakeRow(1)]);
-      const { relay, serializer, publisher } = build(store);
-      serializer.failFor.add(store.rows[0]?.id ?? '');
-
-      const pass = await relay.runOnce();
-
-      expect(pass.failed).toBe(1);
-      expect(publisher.sent).toEqual([]);
-      expect(store.rows[0]).toMatchObject({ status: 'PENDING', attempt_count: 1 });
-    });
-
-    it('should move a row to FAILED once its attempt budget is spent', async () => {
-      const store = new FakeRelayStore([fakeRow(1, { attempt_count: 2 })]);
-      const { relay, publisher } = build(store, { maxAttempts: 3 });
-      publisher.failFor.add(store.rows[0]?.id ?? '');
-
-      const pass = await relay.runOnce();
-
-      expect(pass).toMatchObject({ failed: 1, exhausted: 1 });
-      expect(store.rows[0]).toMatchObject({ status: 'FAILED', attempt_count: 3 });
-    });
-
-    it('should leave a FAILED row alone afterwards', async () => {
-      const store = new FakeRelayStore([fakeRow(1, { status: 'FAILED', attempt_count: 3 })]);
-      const { relay, publisher } = build(store);
-
-      await relay.runOnce();
-
-      expect(publisher.sent).toEqual([]);
-    });
-
-    it('should hold a row back while its backoff has not elapsed, and publish it after', async () => {
-      const store = new FakeRelayStore([fakeRow(1, { attempt_count: 2, idle_ms: 100 })]); // needs 1000 ms
-      const { relay, publisher } = build(store);
-
-      const early = await relay.runOnce();
-      expect(early).toMatchObject({ published: 0, deferred: 1 });
-
-      store.rows[0]!.idle_ms = 1000;
-      const later = await relay.runOnce();
-      expect(later.published).toBe(1);
+      expect(pass.published).toBe(1);
       expect(publisher.sent).toHaveLength(1);
     });
 
-    it('should not let a later row of the same aggregate overtake a failed or deferred one', async () => {
-      const first = fakeRow(1);
-      const second = fakeRow(2, { key: first.key });
-      const other = fakeRow(3);
-      const store = new FakeRelayStore([first, second, other]);
-      const { relay, publisher } = build(store);
-      publisher.failFor.add(first.id);
+    describe('row-class failures spend attempts (A1)', () => {
+      it('should record a failed publish, keep the row PENDING and carry on with other aggregates', async () => {
+        const store = new FakeRelayStore([fakeRow(1), fakeRow(2)]);
+        const { relay, publisher } = build(store);
+        publisher.failFor.set(store.rows[0]?.id ?? '', badPayload());
 
-      const pass = await relay.runOnce();
+        const pass = await relay.runOnce();
 
-      expect(pass).toMatchObject({ published: 1, failed: 1, deferred: 1 });
-      expect(publisher.eventIds()).toEqual([other.id]);
-      expect(store.rows.map((r) => r.status)).toEqual(['PENDING', 'PENDING', 'PUBLISHED']);
+        expect(pass).toMatchObject({ published: 1, failed: 1, exhausted: 0, infrastructureFailure: false });
+        expect(store.rows[0]).toMatchObject({ status: 'PENDING', attempt_count: 1 });
+        expect(store.rows[1]?.status).toBe('PUBLISHED');
+      });
+
+      it('should count a serialisation failure as a failed attempt too', async () => {
+        const store = new FakeRelayStore([fakeRow(1)]);
+        const { relay, serializer, publisher } = build(store);
+        serializer.failFor.set(store.rows[0]?.id ?? '', badPayload());
+
+        const pass = await relay.runOnce();
+
+        expect(pass.failed).toBe(1);
+        expect(publisher.sent).toEqual([]);
+        expect(store.rows[0]).toMatchObject({ status: 'PENDING', attempt_count: 1 });
+      });
+
+      it('should move a row to FAILED once its attempt budget is spent', async () => {
+        const store = new FakeRelayStore([fakeRow(1, { attempt_count: 2 })]);
+        const { relay, publisher } = build(store, { maxAttempts: 3 });
+        publisher.failFor.set(store.rows[0]?.id ?? '', badPayload());
+
+        const pass = await relay.runOnce();
+
+        expect(pass).toMatchObject({ failed: 1, exhausted: 1 });
+        expect(store.rows[0]).toMatchObject({ status: 'FAILED', attempt_count: 3 });
+      });
+    });
+
+    describe('infrastructure failures spend no attempt (A1)', () => {
+      it('should stop the pass, keep every attempt_count at zero and flag the pass', async () => {
+        const store = new FakeRelayStore([fakeRow(1), fakeRow(2), fakeRow(3)]);
+        const { relay, publisher } = build(store);
+        publisher.failFor.set(store.rows[1]?.id ?? '', brokerDown());
+
+        const pass = await relay.runOnce();
+
+        expect(pass).toMatchObject({ published: 1, failed: 0, infrastructureFailure: true });
+        expect(store.rows.map((r) => [r.status, r.attempt_count])).toEqual([
+          ['PUBLISHED', 1],
+          ['PENDING', 0],
+          ['PENDING', 0],
+        ]);
+      });
+
+      it('should never turn a row FAILED however many passes meet a dead broker', async () => {
+        const store = new FakeRelayStore([fakeRow(1)]);
+        const { relay, publisher } = build(store, { maxAttempts: 2 });
+        publisher.failFor.set(store.rows[0]?.id ?? '', brokerDown());
+
+        for (let i = 0; i < 10; i += 1) {
+          await relay.runOnce();
+        }
+
+        expect(store.rows[0]).toMatchObject({ status: 'PENDING', attempt_count: 0 });
+      });
+
+      it('should treat a missing schema subject (infrastructure from the serializer) as pass-level, not row-burning', async () => {
+        const store = new FakeRelayStore([fakeRow(1)]);
+        const { relay, serializer } = build(store);
+        serializer.failFor.set(store.rows[0]?.id ?? '', new EventInfrastructureError('no subject'));
+
+        const pass = await relay.runOnce();
+
+        expect(pass).toMatchObject({ infrastructureFailure: true, failed: 0 });
+        expect(store.rows[0]).toMatchObject({ status: 'PENDING', attempt_count: 0 });
+      });
+    });
+
+    describe('per-aggregate ordering (A2)', () => {
+      it('should not let a later row of the same aggregate overtake a failed one in the same pass', async () => {
+        const first = fakeRow(1);
+        const second = fakeRow(2, { key: first.key });
+        const other = fakeRow(3);
+        const store = new FakeRelayStore([first, second, other]);
+        const { relay, publisher } = build(store);
+        publisher.failFor.set(first.id, badPayload());
+
+        const pass = await relay.runOnce();
+
+        expect(pass).toMatchObject({ published: 1, failed: 1, deferred: 1 });
+        expect(publisher.eventIds()).toEqual([other.id]);
+        expect(store.rows.map((r) => r.status)).toEqual(['PENDING', 'PENDING', 'PUBLISHED']);
+      });
+
+      it('should never publish a later row of the same key while an earlier one is FAILED', async () => {
+        const failed = fakeRow(1, { status: 'FAILED', attempt_count: 3 });
+        const behind = fakeRow(2, { key: failed.key });
+        const other = fakeRow(3);
+        const store = new FakeRelayStore([failed, behind, other]);
+        const { relay, publisher } = build(store);
+
+        await relay.runOnce();
+        await relay.runOnce();
+
+        expect(publisher.eventIds()).toEqual([other.id]);
+        expect(behind.status).toBe('PENDING');
+      });
+
+      it('should release the key once the FAILED row is re-driven, oldest first', async () => {
+        const failed = fakeRow(1, { status: 'FAILED', attempt_count: 3 });
+        const behind = fakeRow(2, { key: failed.key });
+        const store = new FakeRelayStore([failed, behind]);
+        const { relay, publisher } = build(store);
+        await relay.runOnce();
+        expect(publisher.sent).toEqual([]);
+
+        failed.status = 'PENDING';
+        failed.attempt_count = 0; // what outbox:redrive does
+        await relay.runOnce();
+
+        expect(publisher.eventIds()).toEqual([failed.id, behind.id]);
+      });
+    });
+
+    describe('retry backoff (C3)', () => {
+      it('should hold a row back while its backoff has not elapsed, and publish it after', async () => {
+        const store = new FakeRelayStore([fakeRow(1, { attempt_count: 2, idle_ms: 100 })]); // needs 1000 ms
+        const { relay, publisher } = build(store);
+
+        const early = await relay.runOnce();
+        expect(early).toMatchObject({ claimed: 0, published: 0 });
+
+        store.rows[0]!.idle_ms = 1000;
+        const later = await relay.runOnce();
+        expect(later.published).toBe(1);
+        expect(publisher.sent).toHaveLength(1);
+      });
+
+      it('should not let rows inside their backoff occupy claim slots ahead of ready rows', async () => {
+        const waiting = Array.from({ length: 5 }, (_, i) => fakeRow(i + 1, { attempt_count: 1, idle_ms: 0 }));
+        const ready = fakeRow(10);
+        const store = new FakeRelayStore([...waiting, ready]);
+        const { relay, publisher } = build(store, { batchSize: 2 });
+
+        const pass = await relay.runOnce();
+
+        expect(pass).toMatchObject({ claimed: 1, published: 1 });
+        expect(publisher.eventIds()).toEqual([ready.id]);
+      });
+    });
+
+    describe('pass deadline (C2)', () => {
+      it('should stop taking new rows after the deadline and commit what it published', async () => {
+        const store = new FakeRelayStore([fakeRow(1), fakeRow(2), fakeRow(3)]);
+        const { relay, publisher } = build(store, { passDeadlineMs: 100 });
+        publisher.beforeSend = async (): Promise<void> => {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        };
+
+        const pass = await relay.runOnce();
+
+        expect(pass).toMatchObject({ published: 1, deadlineReached: true });
+        expect(store.rows.map((r) => r.status)).toEqual(['PUBLISHED', 'PENDING', 'PENDING']);
+      });
     });
 
     it('should roll the whole claim back when the pass throws mid-batch', async () => {
@@ -167,7 +279,6 @@ describe('OutboxRelay', () => {
     });
 
     it('should run each publish inside the row correlation context', async () => {
-      const { getCorrelationId } = await import('@lib/shared');
       const store = new FakeRelayStore([fakeRow(1, { correlation_id: '019268ab-0000-7000-8000-0000000000bb' })]);
       const { relay, publisher } = build(store);
       const seen: Array<string | undefined> = [];
@@ -182,31 +293,66 @@ describe('OutboxRelay', () => {
   });
 
   describe('lifecycle', () => {
-    it('should poll until stopped, report state, and close the publisher', async () => {
+    it('should poll until stopped and close the publisher', async () => {
       const store = new FakeRelayStore([fakeRow(1)]);
-      const { relay, publisher, status } = build(store, { pollIntervalMs: 2 });
+      const { relay, publisher } = build(store, { pollIntervalMs: 2 });
 
       relay.start();
       await waitFor(() => store.rows[0]?.status === 'PUBLISHED');
-      expect(status.snapshot()).toMatchObject({ running: true, lockHeld: true });
+      expect(relay.lockHeld()).toBe(true);
       await relay.stop();
 
-      expect(status.snapshot().running).toBe(false);
+      expect(relay.lockHeld()).toBe(false);
       expect(publisher.closed).toBe(true);
       expect(store.claimCalls).toBeGreaterThan(0);
     });
 
-    it('should survive a pass that throws and record it as a failed pass', async () => {
+    it('should register itself with the worker state registry on start (B)', async () => {
+      const store = new FakeRelayStore([fakeRow(1), fakeRow(2, { status: 'FAILED', attempt_count: 3 })]);
+      const { relay, registry } = build(store, { pollIntervalMs: 2 });
+
+      expect(registry.relay).toBeUndefined();
+      relay.start();
+      await waitFor(() => store.rows[0]?.status === 'PUBLISHED');
+
+      expect(registry.relay?.lockHeld()).toBe(true);
+      await expect(registry.relay?.backlog()).resolves.toMatchObject({ failedCount: 1 });
+      await relay.stop();
+    });
+
+    it('should survive a pass that throws and carry on', async () => {
       const store = new FakeRelayStore([]);
       const claim = jest.spyOn(store, 'claimBatch').mockRejectedValueOnce(new Error('db down'));
-      const { relay, status } = build(store, { pollIntervalMs: 2 });
+      const { relay } = build(store, { pollIntervalMs: 2, retryBaseMs: 1, retryMaxMs: 5 });
 
       relay.start();
       await waitFor(() => claim.mock.calls.length >= 2);
       await relay.stop();
 
-      expect(status.snapshot().lastError).toBeNull(); // cleared by the later successful pass
       expect(claim.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('should back the whole loop off exponentially after infrastructure failures and reset on success (A1)', async () => {
+      const store = new FakeRelayStore([fakeRow(1)]);
+      const { relay, publisher } = build(store, { pollIntervalMs: 1, retryBaseMs: 40, retryMaxMs: 160 });
+      publisher.failFor.set(store.rows[0]?.id ?? '', brokerDown());
+      const stamps: number[] = [];
+      const realClaim = store.claimBatch.bind(store);
+      jest.spyOn(store, 'claimBatch').mockImplementation((...args) => {
+        stamps.push(Date.now());
+        return realClaim(...args);
+      });
+
+      relay.start();
+      await waitFor(() => stamps.length >= 4, 3000);
+      const gaps = stamps.slice(1).map((t, i) => t - (stamps[i] ?? 0));
+      publisher.failFor.clear();
+      await waitFor(() => store.rows[0]?.status === 'PUBLISHED', 3000);
+      await relay.stop();
+
+      expect(gaps[1] ?? 0).toBeGreaterThanOrEqual((gaps[0] ?? 0) + 20); // growing
+      expect(gaps.every((g) => g < 600)).toBe(true); // capped near retryMaxMs
+      expect(store.rows[0]).toMatchObject({ status: 'PUBLISHED', attempt_count: 1 });
     });
 
     it('should start only once', async () => {
@@ -218,6 +364,30 @@ describe('OutboxRelay', () => {
       await relay.stop();
 
       expect(store.claimCalls).toBeLessThanOrEqual(2);
+    });
+
+    it('should not throw from stop() when the producer fails to close', async () => {
+      const { relay, publisher } = build(new FakeRelayStore([]), { pollIntervalMs: 2 });
+      publisher.closeError = new Error('broker gone');
+
+      relay.start();
+
+      await expect(relay.stop()).resolves.toBeUndefined();
+    });
+
+    it('should not hang stop() on a producer close that never settles', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+      try {
+        const { relay, publisher } = build(new FakeRelayStore([]), { pollIntervalMs: 2 });
+        publisher.closeNeverResolves = true;
+
+        const stopping = relay.stop();
+        await jest.advanceTimersByTimeAsync(6000);
+
+        await expect(stopping).resolves.toBeUndefined();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

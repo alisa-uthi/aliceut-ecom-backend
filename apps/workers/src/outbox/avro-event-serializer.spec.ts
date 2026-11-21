@@ -1,9 +1,14 @@
 import type { SchemaRegistry } from '@kafkajs/confluent-schema-registry';
 
 import type { EventEnvelope } from '@lib/contracts';
-import { EventSerializationError } from '@lib/platform';
+import { EventInfrastructureError, EventSerializationError } from '@lib/platform';
 
-import { AvroEventSerializer, subjectForTopic } from './avro-event-serializer';
+import {
+  AvroEventSerializer,
+  SCHEMA_ID_TTL_MS,
+  SCHEMA_NEGATIVE_TTL_MS,
+  subjectForTopic,
+} from './avro-event-serializer';
 
 const envelope: EventEnvelope = {
   event_id: '019268ab-0000-7000-8000-000000000001',
@@ -50,23 +55,53 @@ describe('AvroEventSerializer', () => {
     expect(getLatestSchemaId).toHaveBeenCalledTimes(1);
   });
 
-  it('should fail clearly, naming the subject, when no schema is registered', async () => {
+  it('should fail as infrastructure, naming the subject, when no schema is registered (schema-init not run yet)', async () => {
     const serializer = new AvroEventSerializer(
       fakeRegistry({ getLatestSchemaId: jest.fn().mockRejectedValue(new Error('404 Subject not found')) }),
     );
 
     const attempt = serializer.serialize('offer.changed', envelope);
 
-    await expect(attempt).rejects.toBeInstanceOf(EventSerializationError);
+    await expect(attempt).rejects.toBeInstanceOf(EventInfrastructureError);
     await expect(attempt).rejects.toThrow('offer.changed-value');
   });
 
-  it('should not cache a failed lookup, so a schema registered later is picked up', async () => {
+  it('should remember a failed lookup for 30 s, then ask the registry again, and pick up a schema registered meanwhile', async () => {
+    let now = 1_000_000;
     const getLatestSchemaId = jest.fn().mockRejectedValueOnce(new Error('404')).mockResolvedValue(9);
-    const serializer = new AvroEventSerializer(fakeRegistry({ getLatestSchemaId }));
+    const serializer = new AvroEventSerializer(fakeRegistry({ getLatestSchemaId }), () => now);
 
-    await expect(serializer.serialize('offer.changed', envelope)).rejects.toThrow();
+    await expect(serializer.serialize('offer.changed', envelope)).rejects.toBeInstanceOf(EventInfrastructureError);
+    await expect(serializer.serialize('offer.changed', envelope)).rejects.toBeInstanceOf(EventInfrastructureError);
+    expect(getLatestSchemaId).toHaveBeenCalledTimes(1); // negative cache: no second round trip
+
+    now += SCHEMA_NEGATIVE_TTL_MS + 1;
     await expect(serializer.serialize('offer.changed', envelope)).resolves.toBeInstanceOf(Buffer);
+    expect(getLatestSchemaId).toHaveBeenCalledTimes(2);
+  });
+
+  it('should re-resolve a schema id after the 10 minute TTL', async () => {
+    let now = 1_000_000;
+    const getLatestSchemaId = jest.fn().mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+    const encode = jest.fn().mockResolvedValue(Buffer.from('avro'));
+    const serializer = new AvroEventSerializer(fakeRegistry({ getLatestSchemaId, encode }), () => now);
+
+    await serializer.serialize('product.changed', envelope);
+    now += SCHEMA_ID_TTL_MS - 1;
+    await serializer.serialize('product.changed', envelope);
+    expect(getLatestSchemaId).toHaveBeenCalledTimes(1);
+
+    now += 2;
+    await serializer.serialize('product.changed', envelope);
+    expect(getLatestSchemaId).toHaveBeenCalledTimes(2);
+    expect(encode).toHaveBeenLastCalledWith(8, envelope);
+  });
+
+  it('should classify an encode failure caused by an unreachable registry as infrastructure', async () => {
+    const down = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    const serializer = new AvroEventSerializer(fakeRegistry({ encode: jest.fn().mockRejectedValue(down) }));
+
+    await expect(serializer.serialize('product.changed', envelope)).rejects.toBeInstanceOf(EventInfrastructureError);
   });
 
   it('should wrap an encode failure with the subject and event id, keeping the cause out of the message', async () => {

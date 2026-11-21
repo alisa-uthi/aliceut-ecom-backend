@@ -18,8 +18,11 @@ export const workersEnvSchema = Joi.object({
   LOG_SENSITIVE_KEYS: Joi.string().allow('').optional(),
   LOG_MAX_BODY_BYTES: Joi.number().integer().min(256).default(4096),
   METRICS_PATH: Joi.string().pattern(/^\//).default('/metrics'),
+  // The probe budget must fit inside the total budget: a per-probe timeout above it could never fire.
   HEALTH_PROBE_TIMEOUT_MS: Joi.number().integer().min(100).default(2000),
-  HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000),
+  HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000).min(Joi.ref('HEALTH_PROBE_TIMEOUT_MS')),
+  // Report cache and single-flight window for GET /health; 0 disables the cache.
+  HEALTH_CACHE_MS: Joi.number().integer().min(0).default(2000),
   // Scheduler check is down when the shortest-interval job has not ticked within this window.
   WORKERS_SCHEDULER_STALE_MS: Joi.number().integer().positive().default(180000),
 
@@ -42,6 +45,16 @@ export const workersEnvSchema = Joi.object({
   OUTBOX_MAX_ATTEMPTS: Joi.number().integer().min(1).default(10),
   OUTBOX_RETRY_BASE_MS: Joi.number().integer().min(1).default(500),
   OUTBOX_RETRY_MAX_MS: Joi.number().integer().min(1).default(60000),
+  // A pass takes no new row after this long, bounding how long it holds the lock and its transaction.
+  OUTBOX_PASS_DEADLINE_MS: Joi.number().integer().min(100).default(3000),
+  KAFKA_PRODUCER_RETRIES: Joi.number().integer().min(0).max(10).default(2),
+  KAFKA_REQUEST_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
+  KAFKA_CONNECTION_TIMEOUT_MS: Joi.number().integer().min(500).default(3000),
+  // Workers DataSource: pool and server-side time limits (hung statements must not hold locks).
+  DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(10),
+  DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
+  DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
+  DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),

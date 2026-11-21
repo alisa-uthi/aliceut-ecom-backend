@@ -120,7 +120,7 @@ describe('workers health (integration, fake probes)', () => {
     const tick = new Date();
     registry.registerScheduler({ registeredJobs: () => 14, lastTickAt: () => tick });
     registry.registerConsumerGroup({ group: 'platform.audit', assignedPartitions: () => 1, lastEventAt: () => undefined });
-    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0 }) });
+    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
     const res = await request(http).get('/api/v1/health').expect(200);
 
@@ -131,7 +131,7 @@ describe('workers health (integration, fake probes)', () => {
       fatal: true,
       groups: [{ group: 'platform.audit', assignedPartitions: 1, lastEventAt: null }],
     });
-    expect(res.body.data.checks.outboxRelay).toEqual({ state: 'up', fatal: false, lockHeld: true, pendingCount: 0, oldestPendingAgeMs: 0 });
+    expect(res.body.data.checks.outboxRelay).toEqual({ state: 'up', fatal: false, lockHeld: true, pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 });
   });
 
   it('should be 200 degraded when the relay lock is not held, then 503 when the scheduler goes stale', async () => {
@@ -140,7 +140,7 @@ describe('workers health (integration, fake probes)', () => {
     const tick = new Date(now);
     registry.registerScheduler({ registeredJobs: () => 2, lastTickAt: () => tick });
     registry.registerConsumerGroup({ group: 'g', assignedPartitions: () => 1, lastEventAt: () => undefined });
-    registry.registerRelay({ lockHeld: () => false, backlog: () => Promise.resolve({ pendingCount: 1842, oldestPendingAgeMs: 92000 }) });
+    registry.registerRelay({ lockHeld: () => false, backlog: () => Promise.resolve({ pendingCount: 1842, oldestPendingAgeMs: 92000, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
     const degraded = await request(http).get('/api/v1/health').expect(200);
     now += 5000;
@@ -160,7 +160,7 @@ describe('workers health (integration, fake probes)', () => {
     const http = await boot(withState());
     registry.registerScheduler({ registeredJobs: () => 1, lastTickAt: () => new Date() });
     registry.registerConsumerGroup({ group: 'stopped.group', assignedPartitions: () => 0, lastEventAt: () => undefined });
-    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0 }) });
+    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
     const res = await request(http).get('/api/v1/health').expect(503);
 
@@ -182,7 +182,7 @@ describe('workers health (integration, fake probes)', () => {
         const probes = withState({ minio: hang('minio', false) })(r);
         r.registerScheduler({ registeredJobs: () => 1, lastTickAt: () => new Date() });
         r.registerConsumerGroup({ group: 'g', assignedPartitions: () => 1, lastEventAt: () => undefined });
-        r.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0 }) });
+        r.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
         return probes;
       },
     );

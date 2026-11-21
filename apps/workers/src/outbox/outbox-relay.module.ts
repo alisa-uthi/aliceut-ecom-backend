@@ -6,17 +6,12 @@ import { PlatformModule } from '@lib/platform';
 import { AvroEventSerializer } from './avro-event-serializer';
 import { KafkajsEventPublisher } from './kafkajs-event-publisher';
 import { OutboxRelay } from './outbox-relay';
-import { OutboxRelayStatus } from './outbox-relay-status';
-import {
-  EVENT_PUBLISHER,
-  EVENT_SERIALIZER,
-  OUTBOX_RELAY_SETTINGS,
-  type OutboxRelaySettings,
-} from './outbox-relay.ports';
+import { EVENT_PUBLISHER, EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRelaySettings } from './outbox-relay.ports';
 
 /**
  * Wires the relay with its real adapters. Needs a TypeORM DataSource from the composition root
- * (WorkersModule). Config is read through ConfigService, never process.env.
+ * (WorkersModule) and the WorkerStateRegistry from HealthModule.forWorkers(), which the relay
+ * registers itself with on start. Config is read through ConfigService, never process.env.
  */
 @Module({
   imports: [PlatformModule],
@@ -30,6 +25,7 @@ import {
         maxAttempts: config.getOrThrow<number>('OUTBOX_MAX_ATTEMPTS'),
         retryBaseMs: config.getOrThrow<number>('OUTBOX_RETRY_BASE_MS'),
         retryMaxMs: config.getOrThrow<number>('OUTBOX_RETRY_MAX_MS'),
+        passDeadlineMs: config.getOrThrow<number>('OUTBOX_PASS_DEADLINE_MS'),
       }),
     },
     {
@@ -42,14 +38,14 @@ import {
       provide: EVENT_PUBLISHER,
       inject: [ConfigService],
       useFactory: (config: ConfigService): KafkajsEventPublisher =>
-        KafkajsEventPublisher.fromBrokerList(
-          config.getOrThrow<string>('KAFKA_BROKERS'),
-          config.getOrThrow<string>('SERVICE_NAME'),
-        ),
+        KafkajsEventPublisher.fromBrokerList(config.getOrThrow<string>('KAFKA_BROKERS'), config.getOrThrow<string>('SERVICE_NAME'), {
+          retries: config.getOrThrow<number>('KAFKA_PRODUCER_RETRIES'),
+          requestTimeoutMs: config.getOrThrow<number>('KAFKA_REQUEST_TIMEOUT_MS'),
+          connectionTimeoutMs: config.getOrThrow<number>('KAFKA_CONNECTION_TIMEOUT_MS'),
+        }),
     },
-    OutboxRelayStatus,
     OutboxRelay,
   ],
-  exports: [OutboxRelay, OutboxRelayStatus],
+  exports: [OutboxRelay],
 })
 export class OutboxRelayModule {}
