@@ -19,6 +19,8 @@ export interface ErrorEnvelope {
   message: string;
   /** Present only on 400 validation failures. */
   errors?: FieldError[];
+  /** Present only on a 503 that carries a public report (the health probe). */
+  data?: unknown;
 }
 
 export const INTERNAL_ERROR_MESSAGE = 'An unexpected error occurred.';

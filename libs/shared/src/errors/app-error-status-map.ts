@@ -19,6 +19,7 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   EMAIL_NOT_VERIFIED: 403,
   SELLER_NOT_APPROVED: 403,
   SELLER_SUSPENDED: 403,
+  SERVICE_UNAVAILABLE: 503,
   // module codes named by the spec
   PRODUCT_NOT_FOUND: 404,
   OFFER_NOT_FOUND: 404,

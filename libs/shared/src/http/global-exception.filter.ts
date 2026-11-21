@@ -11,6 +11,7 @@ import {
   type ErrorEnvelope,
   type FieldError,
 } from '../errors/error-envelope';
+import { ServiceUnavailableError } from '../errors/shared-errors';
 import { buildSanitizer, DEFAULT_MAX_BODY_BYTES, DEFAULT_SENSITIVE_KEYS, type Sanitizer } from '../logger/log-sanitizer';
 
 const SERVER_ERROR_FLOOR = 500;
@@ -115,10 +116,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (body.statusCode >= SERVER_ERROR_FLOOR) {
       // The operator needs the diagnosis; the client never sees `context` or the real message.
       this.logServerError('AppError', exception, { code: exception.code, detail: exception.context });
-      return {
-        status: body.statusCode,
-        body: { statusCode: body.statusCode, error: exception.code, message: body.message },
-      };
+      const clientBody: ErrorEnvelope = { statusCode: body.statusCode, error: exception.code, message: body.message };
+      if (exception instanceof ServiceUnavailableError && exception.data !== undefined) {
+        clientBody.data = exception.data;
+      }
+      return { status: body.statusCode, body: clientBody };
     }
     return { status: body.statusCode, body };
   }

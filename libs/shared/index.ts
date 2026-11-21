@@ -24,3 +24,5 @@ export * from './src/http/configure-app';
 export * from './src/http/configure-observability';
 export * from './src/http/global-exception.filter';
 export * from './src/http/http-logging.module';
+export * from './src/openapi/openapi-dtos';
+export * from './src/openapi/api-module-tag';
