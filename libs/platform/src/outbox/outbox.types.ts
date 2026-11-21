@@ -1,6 +1,6 @@
 /**
- * Types only (US-P-10). The `platform.outbox_event` table, the TypeORM entity and the relay
- * arrive with the migrations; nothing here touches a database.
+ * Outbox types (US-P-10). OutboxService persists these inside the caller's transaction; the relay
+ * runs in apps/workers behind IOutboxRelayStore. This file touches no database.
  *
  * `OutboxRecord` mirrors data-model-erd.md `platform.outbox_event`: eleven NOT NULL columns the
  * insert must name (`aggregate_type`, `aggregate_id`, `topic`, `key`, `event_type`,
@@ -9,7 +9,7 @@
  * defaults (`'PENDING'`, `0`); the record states them explicitly so a fixture and the schema
  * cannot disagree. `published_at` is nullable and set by the relay, so it is absent here.
  */
-export type PublicationStatus = 'PENDING' | 'PUBLISHED';
+export type PublicationStatus = 'PENDING' | 'PUBLISHED' | 'FAILED';
 
 /** What a producing module hands to OutboxService.append, inside its own transaction. */
 export interface DomainEvent<TPayload = unknown> {
