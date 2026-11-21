@@ -1,7 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
 
-import { getCorrelationId } from './correlation-context';
+import { correlationStorage, getCorrelationId } from './correlation-context';
 import { CorrelationMiddleware, correlationMiddlewareFn, resolveCorrelationId } from './correlation.middleware';
+
+const V7 = '019268ab-0000-7000-8000-000000000001';
+const V4 = '550e8400-e29b-41d4-a716-446655440000';
+const MINTED = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/;
 
 function run(header: string | undefined): { seenInside: string | undefined; echoed: unknown; reqHeader: unknown } {
   const headers: Record<string, string> = {};
@@ -20,27 +24,53 @@ function run(header: string | undefined): { seenInside: string | undefined; echo
 }
 
 describe('CorrelationMiddleware', () => {
-  it('should reuse a client-supplied id, echo it and expose it through AsyncLocalStorage', () => {
-    const out = run('client-id-1');
+  it.each([V7, V4])('should reuse a client-supplied UUID (%s), echo it and expose it through AsyncLocalStorage', (id) => {
+    const out = run(id);
 
-    expect(out.seenInside).toBe('client-id-1');
-    expect(out.echoed).toEqual(['X-Correlation-ID', 'client-id-1']);
-    expect(out.reqHeader).toBe('client-id-1');
+    expect(out.seenInside).toBe(id);
+    expect(out.echoed).toEqual(['X-Correlation-ID', id]);
+    expect(out.reqHeader).toBe(id);
   });
 
   it('should generate a UUIDv7 when the header is absent or empty', () => {
     for (const header of [undefined, '', '   ']) {
       const out = run(header);
 
-      expect(out.seenInside).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/);
+      expect(out.seenInside).toMatch(MINTED);
       expect(out.echoed).toEqual(['X-Correlation-ID', out.seenInside]);
     }
   });
 
-  it('should replace an unsafe or oversize id rather than echo it (header injection)', () => {
-    expect(resolveCorrelationId('a b\r\nSet-Cookie: x')).toMatch(/^[0-9a-f]{8}-/);
-    expect(resolveCorrelationId('x'.repeat(200))).toMatch(/^[0-9a-f]{8}-/);
-    expect(resolveCorrelationId(['first', 'second'])).toBe('first');
+  it.each(['abc-123', 'client-id-1', 'a b\r\nSet-Cookie: x', 'x'.repeat(200), '00000000-0000-0000-0000-000000000000'])(
+    'should replace the non-UUID id %p with a minted UUIDv7',
+    (given) => {
+      const out = run(given);
+
+      expect(out.seenInside).toMatch(MINTED);
+      expect(out.seenInside).not.toBe(given);
+    },
+  );
+
+  it('should take the first value of a repeated header', () => {
+    expect(resolveCorrelationId([V7, V4])).toBe(V7);
+  });
+
+  it('should reuse an already-open context instead of nesting a second one', () => {
+    const middleware = new CorrelationMiddleware();
+    const req = { headers: { 'x-correlation-id': V4 } } as unknown as Request;
+    const res = { setHeader: jest.fn() } as unknown as Response;
+    const seen: Array<string | undefined> = [];
+
+    correlationStorage.run({ correlationId: V7 }, () => {
+      const outer = correlationStorage.getStore();
+      middleware.use(req, res, () => {
+        seen.push(getCorrelationId());
+        expect(correlationStorage.getStore()).toBe(outer);
+      });
+    });
+
+    expect(seen).toEqual([V7]);
+    expect(res.setHeader).toHaveBeenCalledWith('X-Correlation-ID', V7);
   });
 
   it('should work as a plain function for app.use()', () => {

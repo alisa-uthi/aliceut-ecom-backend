@@ -20,3 +20,6 @@ export * from './src/guards/jwt-claims';
 export * from './src/guards/claim-guards';
 export * from './src/persistence/numeric-string.transformer';
 export * from './src/validation/validation';
+export * from './src/http/configure-app';
+export * from './src/http/configure-observability';
+export * from './src/http/global-exception.filter';

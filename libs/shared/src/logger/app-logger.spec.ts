@@ -1,12 +1,14 @@
 import { Writable } from 'node:stream';
 
-import { Controller, Get, Post, Body, type INestApplication } from '@nestjs/common';
+import { Body, Controller, Get, Post, Res, type INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import type { Response } from 'express';
 import { Logger } from 'nestjs-pino';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+
 
 import { AppLoggerModule } from './app-logger.module';
 import { runWithCorrelation, setCurrentUserId } from './correlation-context';
@@ -14,6 +16,10 @@ import { CorrelationMiddleware } from './correlation.middleware';
 import { buildLogConfig } from './log.config';
 import { LoggingInterceptor } from './logging.interceptor';
 import { buildPinoHttpOptions } from './pino-options';
+import { Money } from '../money/money.vo';
+
+const UUID = '019268ab-0000-7000-8000-00000000002a';
+const JOB_ID = '019268ab-0000-7000-8000-000000000007';
 
 @Controller('t')
 class TController {
@@ -25,6 +31,23 @@ class TController {
   @Get('big')
   big(): { data: string } {
     return { data: 'x'.repeat(500) };
+  }
+
+  @Get('session')
+  session(@Res({ passthrough: true }) res: Response): { data: string } {
+    res.setHeader('Set-Cookie', 'refresh=top-secret-cookie; HttpOnly');
+    return { data: 'ok' };
+  }
+
+  @Get('search')
+  search(): { data: string } {
+    return { data: 'ok' };
+  }
+
+  @Get('money')
+  money(): { data: Money } {
+    // A Money reaching a response is a defect (its toJSON throws); logging must not make it worse.
+    return { data: Money.of('1', 'USD') };
   }
 }
 
@@ -75,7 +98,7 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
 
     await request(app.getHttpServer() as App)
       .post('/t/login')
-      .set('X-Correlation-ID', 'corr-42')
+      .set('X-Correlation-ID', UUID)
       .set('Authorization', 'Bearer secret-token')
       .send({ email: 'a@b.co', password: 'hunter2' })
       .expect(201);
@@ -86,12 +109,11 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
     expect(completed).toMatchObject({
       level: 'info',
       service: 'aliceut-api',
-      correlationId: 'corr-42',
-      requestId: 'corr-42',
+      correlationId: UUID,
+      requestId: UUID,
     });
     expect(typeof completed?.['timestamp']).toBe('string');
-    const raw = JSON.stringify(completed);
-    expect(raw.match(/"correlationId"/g)).toHaveLength(1);
+    expect(JSON.stringify(completed).match(/"correlationId"/g)).toHaveLength(1);
     const all = JSON.stringify(lines);
     expect(all).not.toContain('hunter2');
     expect(all).not.toContain('secret-token');
@@ -121,7 +143,7 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
     await settle();
     await app.close();
 
-    const response = lines.find((l) => l['body'] !== undefined);
+    const response = lines.find((l) => l['message'] === 'Response');
     expect(response?.['body']).toMatchObject({ _truncated: true });
   });
 
@@ -136,33 +158,97 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
     expect(JSON.stringify(lines)).toContain('"echoed":"[Redacted]"');
   });
 
-  it('should attach the ALS correlation context to application log lines', async () => {
-    const { app, lines, logger } = await boot(baseEnv);
+  describe('response and URL hygiene', () => {
+    it('should keep a Set-Cookie response header out of the output', async () => {
+      const { app, lines } = await boot(baseEnv);
 
-    runWithCorrelation('job-7', () => {
-      setCurrentUserId('user-9');
-      logger.log('Order placed', 'OrdersService');
+      await request(app.getHttpServer() as App).get('/t/session').expect(200);
+      await settle();
+      await app.close();
+
+      const all = JSON.stringify(lines);
+      expect(all).not.toContain('top-secret-cookie');
+      expect(all.toLowerCase()).not.toContain('set-cookie');
+      const completed = lines.find((l) => l['res'] !== undefined);
+      expect(completed?.['res']).toEqual({ statusCode: 200 });
     });
-    await settle();
-    await app.close();
 
-    expect(lines.find((l) => l['message'] === 'Order placed')).toMatchObject({
-      correlationId: 'job-7',
-      requestId: 'job-7',
-      userId: 'user-9',
-      module: 'OrdersService',
-      service: 'aliceut-api',
+    it('should mask a sensitive query value in both the request line and the response line', async () => {
+      const { app, lines } = await boot(baseEnv);
+
+      await request(app.getHttpServer() as App).get('/t/search?code=abc&q=shoes&token=t0k3n').expect(200);
+      await settle();
+      await app.close();
+
+      const all = JSON.stringify(lines);
+      expect(all).not.toContain('abc');
+      expect(all).not.toContain('t0k3n');
+      expect(all).toContain('q=shoes');
+      expect(all).toContain('code=[Redacted]');
+      const response = lines.find((l) => l['message'] === 'Response');
+      expect(response?.['url']).toBe('/t/search?code=[Redacted]&q=shoes&token=[Redacted]');
+    });
+
+    it('should never fail a response because the body cannot be logged', async () => {
+      const { app } = await boot(baseEnv);
+
+      // The Money in the body makes the response itself fail (its toJSON throws, by design);
+      // what matters is that the interceptor's sanitiser did not throw first and mask the cause.
+      const res = await request(app.getHttpServer() as App).get('/t/money');
+      await settle();
+      await app.close();
+
+      expect(res.status).toBe(500);
     });
   });
 
-  it('should emit null correlation outside any context', async () => {
-    const { app, lines, logger } = await boot(baseEnv);
+  describe('log line shape (observability.md 3)', () => {
+    it('should nest domain data under context so a field named like an envelope key cannot collide', async () => {
+      const { app, lines, logger } = await boot(baseEnv);
 
-    logger.log('boot');
-    await settle();
-    await app.close();
+      runWithCorrelation(JOB_ID, () => {
+        logger.log({ message: 'Order placed', context: { service: 'evil', level: 'trace', correlationId: 'x', orderId: 'o-1' } });
+      });
+      await settle();
+      await app.close();
 
-    expect(lines.find((l) => l['message'] === 'boot')).toMatchObject({ correlationId: null, userId: null });
+      const line = lines.find((l) => l['message'] === 'Order placed');
+      expect(line).toMatchObject({
+        service: 'aliceut-api',
+        level: 'info',
+        correlationId: JOB_ID,
+        context: { service: 'evil', level: 'trace', correlationId: 'x', orderId: 'o-1' },
+      });
+    });
+
+    it('should attach the ALS correlation context to application log lines', async () => {
+      const { app, lines, logger } = await boot(baseEnv);
+
+      runWithCorrelation(JOB_ID, () => {
+        setCurrentUserId('user-9');
+        logger.log('Order placed', 'OrdersService');
+      });
+      await settle();
+      await app.close();
+
+      expect(lines.find((l) => l['message'] === 'Order placed')).toMatchObject({
+        correlationId: JOB_ID,
+        requestId: JOB_ID,
+        userId: 'user-9',
+        module: 'OrdersService',
+        service: 'aliceut-api',
+      });
+    });
+
+    it('should emit null correlation outside any context', async () => {
+      const { app, lines, logger } = await boot(baseEnv);
+
+      logger.log('boot');
+      await settle();
+      await app.close();
+
+      expect(lines.find((l) => l['message'] === 'boot')).toMatchObject({ correlationId: null, userId: null });
+    });
   });
 });
 
@@ -179,6 +265,10 @@ describe('buildLogConfig', () => {
     expect(buildLogConfig({ LOG_MAX_BODY_BYTES: '-1' }).maxBodyLogBytes).toBe(4096);
     expect(buildLogConfig({ LOG_MAX_BODY_BYTES: 'abc' }).maxBodyLogBytes).toBe(4096);
   });
+
+  it('should clamp an oversized LOG_MAX_BODY_BYTES to 64 KB', () => {
+    expect(buildLogConfig({ LOG_MAX_BODY_BYTES: '99999999' }).maxBodyLogBytes).toBe(65536);
+  });
 });
 
 describe('buildPinoHttpOptions', () => {
@@ -189,11 +279,16 @@ describe('buildPinoHttpOptions', () => {
     expect(buildPinoHttpOptions({ ...input, pretty: true })).toHaveProperty('transport.target', 'pino-pretty');
   });
 
-  it('should redact the three header paths', () => {
+  it('should redact request credentials and the Set-Cookie response header', () => {
     const opts = buildPinoHttpOptions({ ...input, pretty: false });
 
     expect(opts.redact).toEqual({
-      paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]'],
+      paths: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'req.headers["x-api-key"]',
+        'res.headers["set-cookie"]',
+      ],
       censor: '[Redacted]',
     });
   });
@@ -207,5 +302,11 @@ describe('buildPinoHttpOptions', () => {
       url: '/x',
       body: { password: '[Redacted]', a: 1 },
     });
+  });
+
+  it('should keep only the status code of a response', () => {
+    const serializer = buildPinoHttpOptions({ ...input, pretty: false }).serializers?.['res'] as (r: unknown) => unknown;
+
+    expect(serializer({ statusCode: 204, headers: { 'set-cookie': 'x' } })).toEqual({ statusCode: 204 });
   });
 });
