@@ -3,7 +3,12 @@ import type { PingPort } from '../health.types';
 export type FetchFn = (
   url: string,
   init: { signal: AbortSignal },
-) => Promise<{ status: number; ok: boolean; json?: () => Promise<unknown> }>;
+) => Promise<{
+  status: number;
+  ok: boolean;
+  json?: () => Promise<unknown>;
+  body?: { cancel: () => Promise<void> } | null;
+}>;
 
 const defaultFetch: FetchFn = (url, init) => fetch(url, init);
 
@@ -37,6 +42,7 @@ export class HttpPing implements PingPort {
   async ping(signal: AbortSignal): Promise<void> {
     const response = await this.fetchFn(joinUrl(this.baseUrl, this.path), { signal });
     if (!response.ok) {
+      await discard(response);
       throw new Error(`unexpected HTTP status ${response.status}`);
     }
     if (this.accept && response.json) {
@@ -44,7 +50,21 @@ export class HttpPing implements PingPort {
       if (!this.accept(body)) {
         throw new Error('unhealthy response');
       }
+      return;
     }
+    await discard(response);
+  }
+}
+
+/**
+ * An unread response body keeps its socket busy until it is garbage collected. Cancelling it hands
+ * the connection back at once, which matters when the probe runs every few seconds.
+ */
+async function discard(response: { body?: { cancel: () => Promise<void> } | null }): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // Best effort: the response is already decided.
   }
 }
 

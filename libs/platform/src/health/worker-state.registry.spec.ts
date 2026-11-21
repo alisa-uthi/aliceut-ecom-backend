@@ -135,7 +135,50 @@ describe('worker state probes', () => {
       expect(outcome).toEqual({
         state: 'down',
         reason: 'advisory lock not held',
-        detail: { lockHeld: false, pendingCount: 1842, oldestPendingAgeMs: 92_000 },
+        detail: { lockHeld: false, pendingCount: 1842, oldestPendingAgeMs: 92_000, failedCount: 0, oldestFailedAgeMs: 0 },
+      });
+    });
+
+    describe('FAILED rows (A4)', () => {
+      const registerWith = (failedCount: number, lockHeld = true): OutboxRelayProbe => {
+        const registry = new WorkerStateRegistry();
+        registry.registerRelay({
+          lockHeld: () => lockHeld,
+          backlog: () => Promise.resolve({ pendingCount: 2, oldestPendingAgeMs: 1500, failedCount, oldestFailedAgeMs: 86_400_000 }),
+        });
+        return new OutboxRelayProbe(registry);
+      };
+
+      it('should be down (degraded, non-fatal) with the failed count and age in the detail when any row is FAILED', async () => {
+        const probe = registerWith(3);
+
+        const outcome = await probe.check();
+
+        expect(probe.fatal).toBe(false);
+        expect(outcome).toMatchObject({
+          state: 'down',
+          reason: expect.stringContaining('3 outbox rows FAILED') as string,
+          detail: { lockHeld: true, failedCount: 3, oldestFailedAgeMs: 86_400_000, pendingCount: 2 },
+        });
+      });
+
+      it('should make the whole report degraded, not down, so the container keeps serving', async () => {
+        const report = await new HealthService([registerWith(1)], { probeTimeoutMs: 100, totalTimeoutMs: 200, cacheMs: 0 }).checkAll();
+
+        expect(report.status).toBe('degraded');
+        expect(report.checks['outboxRelay']).toMatchObject({ state: 'down', fatal: false, failedCount: 1, oldestFailedAgeMs: 86_400_000 });
+      });
+
+      it('should report the lock problem first when both the lock is not held and rows are FAILED', async () => {
+        const outcome = await registerWith(4, false).check();
+
+        expect(outcome).toMatchObject({ state: 'down', reason: 'advisory lock not held', detail: { failedCount: 4 } });
+      });
+
+      it('should stay up with failedCount 0 in the detail when nothing is FAILED', async () => {
+        const outcome = await registerWith(0).check();
+
+        expect(outcome).toMatchObject({ state: 'up', detail: { failedCount: 0, oldestFailedAgeMs: 86_400_000 } });
       });
     });
   });

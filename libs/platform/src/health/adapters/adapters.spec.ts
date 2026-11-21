@@ -102,6 +102,38 @@ describe('TcpPing', () => {
   });
 });
 
+describe('HttpPing response body (C5d)', () => {
+  it('should cancel an unread body on success and on a non-2xx status', async () => {
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    const ok: FetchFn = () => Promise.resolve({ status: 200, ok: true, body: { cancel } });
+    const bad: FetchFn = () => Promise.resolve({ status: 503, ok: false, body: { cancel } });
+
+    await schemaRegistryPing('http://r:8081', ok).ping(signal());
+    await expect(schemaRegistryPing('http://r:8081', bad).ping(signal())).rejects.toThrow('503');
+
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it('should not cancel a body it already read as JSON', async () => {
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    const fn: FetchFn = () =>
+      Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ status: 'green' }), body: { cancel } });
+
+    await elasticsearchPing('http://es:9200', fn).ping(signal());
+
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('should survive a body whose cancel() rejects, and a response with no body', async () => {
+    const throwing: FetchFn = () =>
+      Promise.resolve({ status: 200, ok: true, body: { cancel: () => Promise.reject(new Error('already locked')) } });
+    const none: FetchFn = () => Promise.resolve({ status: 200, ok: true, body: null });
+
+    await expect(schemaRegistryPing('http://r:8081', throwing).ping(signal())).resolves.toBeUndefined();
+    await expect(schemaRegistryPing('http://r:8081', none).ping(signal())).resolves.toBeUndefined();
+  });
+});
+
 describe('PingProbe', () => {
   it('should be up when the port resolves, throw when it rejects, and close the port', async () => {
     const close = jest.fn().mockResolvedValue(undefined);

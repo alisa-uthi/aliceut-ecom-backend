@@ -16,20 +16,59 @@ import {
 
 const TIMED_OUT = Symbol('timed-out');
 
+/** Default report cache window. A healthcheck every few seconds must not become a probe storm. */
+export const DEFAULT_HEALTH_CACHE_MS = 2000;
+
+interface CachedReport {
+  report: HealthReport;
+  expiresAt: number;
+}
+
 /**
  * Runs every probe in parallel, each under HEALTH_PROBE_TIMEOUT_MS and all under
  * HEALTH_TOTAL_TIMEOUT_MS, and folds the results into `ok` / `degraded` / `down`
  * (api-design/health.md). It never throws and never leaves a request hanging: a probe past its
  * budget is `down` with reason `timeout`.
+ *
+ * Concurrent callers share ONE in-flight run (single-flight), and a finished report is reused for
+ * HEALTH_CACHE_MS, so N callers within the window cost one round of probes, not N. The cache is a
+ * short, bounded staleness (2 s by default) traded for protecting the dependencies; 0 disables it.
  */
 @Injectable()
 export class HealthService implements OnApplicationShutdown {
+  private inFlight: Promise<HealthReport> | undefined;
+  private cached: CachedReport | undefined;
+
   constructor(
     @Inject(HEALTH_PROBES) private readonly probes: readonly DependencyProbe[],
     @Inject(HEALTH_OPTIONS) private readonly options: HealthOptions,
   ) {}
 
-  async checkAll(): Promise<HealthReport> {
+  /** Clock used by the report cache; replaced in tests. */
+  now: () => number = Date.now;
+
+  checkAll(): Promise<HealthReport> {
+    const cacheMs = this.options.cacheMs ?? DEFAULT_HEALTH_CACHE_MS;
+    if (cacheMs > 0 && this.cached !== undefined && this.cached.expiresAt > this.now()) {
+      return Promise.resolve(this.cached.report);
+    }
+    this.inFlight ??= this.runAll().then(
+      (report) => {
+        this.inFlight = undefined;
+        if (cacheMs > 0) {
+          this.cached = { report, expiresAt: this.now() + cacheMs };
+        }
+        return report;
+      },
+      (error: unknown) => {
+        this.inFlight = undefined;
+        throw error;
+      },
+    );
+    return this.inFlight;
+  }
+
+  private async runAll(): Promise<HealthReport> {
     const total = new AbortController();
     const totalTimer = setTimeout(() => total.abort(), this.options.totalTimeoutMs);
     try {

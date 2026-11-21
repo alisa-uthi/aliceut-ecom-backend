@@ -260,7 +260,17 @@ describe('GlobalExceptionFilter', () => {
       const out = run(new ServiceUnavailableError('Try later.'));
 
       expect(out.body).toEqual({ statusCode: 503, error: 'SERVICE_UNAVAILABLE', message: 'Try later.' });
-      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalledWith(expect.objectContaining({ message: 'AppError code missing from APP_ERROR_STATUS_MAP' }));
+    });
+
+    it('should log it at warn, never error: a down dependency probed every few seconds must not flood error logs (C5f)', () => {
+      const { run, logger } = setup();
+
+      const out = run(new ServiceUnavailableError(undefined, { status: 'down' }, { internal: 'x' }));
+
+      expect(out.status).toBe(503);
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Service unavailable' }));
     });
   });
 

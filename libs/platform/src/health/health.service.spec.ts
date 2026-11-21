@@ -1,7 +1,7 @@
 import { HealthService } from './health.service';
 import type { DependencyProbe, ProbeOutcome } from './health.types';
 
-const OPTIONS = { probeTimeoutMs: 50, totalTimeoutMs: 200 };
+const OPTIONS = { probeTimeoutMs: 50, totalTimeoutMs: 200, cacheMs: 0 };
 
 function fake(
   name: string,

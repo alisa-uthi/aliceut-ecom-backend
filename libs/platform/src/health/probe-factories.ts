@@ -40,7 +40,7 @@ export function buildApiProbes(config: ApiHealthConfig): DependencyProbe[] {
   const timeout = config.probeTimeoutMs;
   return [
     probe('postgres', true, new PostgresPing(config.databaseUrl, timeout)),
-    probe('redis', true, new RedisPing({ url: config.redisUrl, host: config.redisHost, port: config.redisPort })),
+    probe('redis', true, new RedisPing({ url: config.redisUrl, host: config.redisHost, port: config.redisPort, commandTimeoutMs: timeout })),
     probe('mongodb', false, new MongoPing(config.mongodbUri, timeout)),
     probe('elasticsearch', false, elasticsearchPing(config.elasticsearchNode)),
     probe('kafka', false, new KafkaPing(config.kafkaBrokers, timeout, 'aliceut-api-health')),

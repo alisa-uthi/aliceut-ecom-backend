@@ -46,6 +46,8 @@ export interface PingPort {
 export interface HealthOptions {
   probeTimeoutMs: number;
   totalTimeoutMs: number;
+  /** HEALTH_CACHE_MS: a finished report is reused for this long; 0 disables the cache. Default 2000. */
+  cacheMs?: number | undefined;
 }
 
 export const HEALTH_PROBES = Symbol('HEALTH_PROBES');

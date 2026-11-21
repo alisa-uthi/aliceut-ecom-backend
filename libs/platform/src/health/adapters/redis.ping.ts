@@ -3,6 +3,8 @@ import Redis, { type RedisOptions } from 'ioredis';
 import type { PingPort } from '../health.types';
 
 export interface RedisTarget {
+  /** Per-command client timeout: the health probe timeout, so a hung server cannot outlive the probe. */
+  commandTimeoutMs?: number | undefined;
   url?: string | undefined;
   host?: string | undefined;
   port?: number | undefined;
@@ -35,6 +37,7 @@ export class RedisPing implements PingPort {
     if (!this.client) {
       const options: RedisOptions = {
         maxRetriesPerRequest: 1,
+        ...(this.target.commandTimeoutMs === undefined ? {} : { commandTimeout: this.target.commandTimeoutMs }),
         retryStrategy: (times: number): number => Math.min(times * RETRY_STEP_MS, RETRY_CAP_MS),
       };
       const client = this.target.url

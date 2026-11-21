@@ -9,12 +9,14 @@ import { WorkerStateRegistry } from './worker-state.registry';
 
 const DEFAULT_PROBE_TIMEOUT_MS = 2000;
 const DEFAULT_TOTAL_TIMEOUT_MS = 5000;
+const DEFAULT_CACHE_MS = 2000;
 const DEFAULT_REDIS_PORT = 6379;
 
 function healthOptions(config: ConfigService): HealthOptions {
   return {
     probeTimeoutMs: config.get<number>('HEALTH_PROBE_TIMEOUT_MS') ?? DEFAULT_PROBE_TIMEOUT_MS,
     totalTimeoutMs: config.get<number>('HEALTH_TOTAL_TIMEOUT_MS') ?? DEFAULT_TOTAL_TIMEOUT_MS,
+    cacheMs: config.get<number>('HEALTH_CACHE_MS') ?? DEFAULT_CACHE_MS,
   };
 }
 
