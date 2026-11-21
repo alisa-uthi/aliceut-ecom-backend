@@ -37,6 +37,7 @@ export const apiEnvSchema = Joi.object({
   GOOGLE_CLIENT_SECRET: Joi.string().optional(),
   FACEBOOK_APP_ID: Joi.string().optional(),
   FACEBOOK_APP_SECRET: Joi.string().optional(),
+  ALLOWED_ORIGINS: Joi.string().default('http://localhost:4200,http://localhost:4201,http://localhost:4202'),
   BUYER_APP_URL: Joi.string().uri().default('http://localhost:4200'),
   SELLER_APP_URL: Joi.string().uri().default('http://localhost:4201'),
   ADMIN_APP_URL: Joi.string().uri().default('http://localhost:4202'),
