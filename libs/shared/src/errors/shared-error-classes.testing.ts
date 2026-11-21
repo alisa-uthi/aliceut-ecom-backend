@@ -7,6 +7,7 @@ import {
   NotFoundError,
   SellerNotApprovedError,
   SellerSuspendedError,
+  ServiceUnavailableError,
   UnauthorizedError,
   UnprocessableError,
 } from './shared-errors';
@@ -23,4 +24,5 @@ export const SHARED_APP_ERROR_CLASSES = [
   EmailNotVerifiedError,
   SellerNotApprovedError,
   SellerSuspendedError,
+  ServiceUnavailableError,
 ] as const;
