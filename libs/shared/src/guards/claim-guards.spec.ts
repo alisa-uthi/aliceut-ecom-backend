@@ -25,46 +25,75 @@ const claims = (over: Partial<JwtClaims> = {}): JwtClaims => ({
   ...over,
 });
 
-const ctx = (user?: JwtClaims): ExecutionContext =>
-  ({
+/** Execution context over a real class and handler, so Reflector reads real decorator metadata. */
+function ctxFor(controller: new () => object, handlerName: string, user?: JwtClaims): ExecutionContext {
+  const handler = (controller.prototype as Record<string, () => void>)[handlerName] as () => void;
+  return {
     switchToHttp: () => ({ getRequest: () => ({ user }) }),
-    getHandler: () => claims,
-    getClass: () => RolesGuard,
-  }) as unknown as ExecutionContext;
+    getHandler: () => handler,
+    getClass: () => controller,
+  } as unknown as ExecutionContext;
+}
 
-describe('RolesGuard', () => {
-  const make = (required: string[] | undefined): RolesGuard => {
-    const reflector = new Reflector();
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(required);
-    return new RolesGuard(reflector);
-  };
+const ctx = (user?: JwtClaims): ExecutionContext =>
+  ({ switchToHttp: () => ({ getRequest: () => ({ user }) }) }) as unknown as ExecutionContext;
+
+@Roles('ADMIN')
+class AdminController {
+  inherited(): void {
+    return undefined;
+  }
+
+  @Roles('BUYER')
+  overridden(): void {
+    return undefined;
+  }
+}
+
+class OpenController {
+  open(): void {
+    return undefined;
+  }
+
+  @Roles('SELLER', 'ADMIN')
+  either(): void {
+    return undefined;
+  }
+}
+
+describe('RolesGuard (real Reflector, decorated handlers)', () => {
+  const guard = new RolesGuard(new Reflector());
+  const buyer = claims({ roles: ['BUYER'] });
+  const admin = claims({ roles: ['ADMIN'] });
 
   it('should allow a route with no role requirement', () => {
-    expect(make(undefined).canActivate(ctx(claims()))).toBe(true);
-    expect(make([]).canActivate(ctx())).toBe(true);
+    expect(guard.canActivate(ctxFor(OpenController, 'open', buyer))).toBe(true);
+    expect(guard.canActivate(ctxFor(OpenController, 'open'))).toBe(true);
   });
 
-  it('should allow when any required role is held', () => {
-    expect(make(['SELLER', 'BUYER']).canActivate(ctx(claims()))).toBe(true);
+  it('should allow when any required role is held, and forbid otherwise', () => {
+    expect(guard.canActivate(ctxFor(OpenController, 'either', admin))).toBe(true);
+    expect(() => guard.canActivate(ctxFor(OpenController, 'either', buyer))).toThrow(ForbiddenError);
   });
 
-  it('should forbid when no required role is held', () => {
-    expect(() => make(['ADMIN']).canActivate(ctx(claims()))).toThrow(ForbiddenError);
+  it('should apply the class decorator to a handler that has none', () => {
+    expect(guard.canActivate(ctxFor(AdminController, 'inherited', admin))).toBe(true);
+    expect(() => guard.canActivate(ctxFor(AdminController, 'inherited', buyer))).toThrow(ForbiddenError);
   });
 
-  it('should be unauthorised when claims are missing', () => {
-    expect(() => make(['ADMIN']).canActivate(ctx())).toThrow(UnauthorizedError);
+  it('should let the handler decorator override the class decorator, not merge with it', () => {
+    // Class says ADMIN, handler says BUYER: the handler wins, so a buyer passes and an admin does not.
+    expect(guard.canActivate(ctxFor(AdminController, 'overridden', buyer))).toBe(true);
+    expect(() => guard.canActivate(ctxFor(AdminController, 'overridden', admin))).toThrow(ForbiddenError);
+  });
+
+  it('should be unauthorised when claims are missing on a protected route', () => {
+    expect(() => guard.canActivate(ctxFor(AdminController, 'inherited'))).toThrow(UnauthorizedError);
   });
 
   it('should store roles under the shared metadata key', () => {
-    class C {
-      @Roles('ADMIN')
-      m(): void {
-        return undefined;
-      }
-    }
-
-    expect(Reflect.getMetadata(ROLES_KEY, C.prototype.m)).toEqual(['ADMIN']);
+    expect(Reflect.getMetadata(ROLES_KEY, AdminController)).toEqual(['ADMIN']);
+    expect(Reflect.getMetadata(ROLES_KEY, AdminController.prototype.overridden)).toEqual(['BUYER']);
   });
 });
 
