@@ -12,7 +12,9 @@
     "test": "nx run-many -t test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dev:api": "nx run api:serve",
-    "dev:workers": "nx run workers:serve"
+    "dev:workers": "nx run workers:serve",
+    "schemas:register": "node tools/avro/register-schemas.js",
+    "mongo:bootstrap": "node tools/mongo/bootstrap.js"
   },
   "dependencies": {
     "@nestjs/axios": "^12.0.2",
