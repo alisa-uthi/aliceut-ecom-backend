@@ -59,9 +59,16 @@ export class HealthModule {
     };
   }
 
+  /**
+   * Global, and imported exactly once by the workers composition root: every `forWorkers()` call
+   * builds a distinct dynamic module with its OWN WorkerStateRegistry, so the relay, the consumers
+   * and the metrics must all reach the one the health probe reads through the global scope, never
+   * by importing this module a second time.
+   */
   static forWorkers(): DynamicModule {
     return {
       module: HealthModule,
+      global: true,
       providers: [
         optionsProvider,
         WorkerStateRegistry,

@@ -48,7 +48,7 @@ describe('GET /api/v1/health (integration, fake probes)', () => {
   const apps: INestApplication[] = [];
 
   async function boot(list: DependencyProbe[], env: Record<string, string> = {}): Promise<App> {
-    restoreEnv = applyTestEnv(buildApiTestEnv({ HEALTH_PROBE_TIMEOUT_MS: '150', HEALTH_TOTAL_TIMEOUT_MS: '400', ...env }));
+    restoreEnv = applyTestEnv(buildApiTestEnv({ HEALTH_PROBE_TIMEOUT_MS: '150', HEALTH_TOTAL_TIMEOUT_MS: '400', HEALTH_CACHE_MS: '0', ...env }));
     // ConfigModule validates when the module file is evaluated, so load it only after the env is set.
     const { AppModule } = await import('../src/app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })

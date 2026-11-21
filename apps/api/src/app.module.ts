@@ -1,7 +1,7 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
-import { HealthModule } from '@lib/platform';
+import { HealthModule, MetricsModule } from '@lib/platform';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
 import { API_ENV_FILE_PATHS, API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './config/env.validation';
@@ -20,6 +20,7 @@ import { API_ENV_FILE_PATHS, API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './
     }),
     AppLoggerModule.forRoot(),
     HealthModule.forApi(),
+    MetricsModule,
   ],
 })
 export class AppModule implements NestModule {

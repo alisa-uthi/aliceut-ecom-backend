@@ -1,6 +1,6 @@
+import { WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './env.validation';
 import { buildWorkersTestEnv } from '../../../../tools/test-env';
 
-import { WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './env.validation';
 
 const validate = (overrides: Record<string, string>) =>
   workersEnvSchema.validate(buildWorkersTestEnv(overrides), WORKERS_ENV_VALIDATION_OPTIONS);

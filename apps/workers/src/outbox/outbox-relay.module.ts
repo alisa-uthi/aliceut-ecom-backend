@@ -10,7 +10,7 @@ import { EVENT_PUBLISHER, EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRe
 
 /**
  * Wires the relay with its real adapters. Needs a TypeORM DataSource from the composition root
- * (WorkersModule) and the WorkerStateRegistry from HealthModule.forWorkers(), which the relay
+ * (WorkersModule) and the global WorkerStateRegistry of HealthModule.forWorkers(), which the relay
  * registers itself with on start. Config is read through ConfigService, never process.env.
  */
 @Module({
@@ -26,6 +26,7 @@ import { EVENT_PUBLISHER, EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRe
         retryBaseMs: config.getOrThrow<number>('OUTBOX_RETRY_BASE_MS'),
         retryMaxMs: config.getOrThrow<number>('OUTBOX_RETRY_MAX_MS'),
         passDeadlineMs: config.getOrThrow<number>('OUTBOX_PASS_DEADLINE_MS'),
+        backlogCacheMs: config.getOrThrow<number>('HEALTH_CACHE_MS'),
       }),
     },
     {

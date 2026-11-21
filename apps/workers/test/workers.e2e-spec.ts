@@ -56,7 +56,7 @@ describe('workers health (integration, fake probes)', () => {
 
   /** Boots the real WorkersModule with the dependency probes faked; state probes read the real registry. */
   async function boot(build: (registry: WorkerStateRegistry) => DependencyProbe[]): Promise<App> {
-    restoreEnv = applyTestEnv(buildWorkersTestEnv({ HEALTH_PROBE_TIMEOUT_MS: '150', HEALTH_TOTAL_TIMEOUT_MS: '400' }));
+    restoreEnv = applyTestEnv(buildWorkersTestEnv({ HEALTH_PROBE_TIMEOUT_MS: '150', HEALTH_TOTAL_TIMEOUT_MS: '400', HEALTH_CACHE_MS: '0' }));
     // ConfigModule.forRoot validates when the module file is evaluated, so load it only after the env is set.
     const { WorkersModule } = await import('../src/workers.module');
     // This suite proves HTTP wiring only: no Postgres, so the DataSource and the relay store are stubbed.
@@ -65,7 +65,10 @@ describe('workers health (integration, fake probes)', () => {
       .overrideProvider(DataSource)
       .useValue({ query: jest.fn(), destroy: jest.fn(), isInitialized: false })
       .overrideProvider(OUTBOX_RELAY_STORE)
-      .useValue({ claimBatch: jest.fn().mockResolvedValue({ acquired: false }), backlog: jest.fn() })
+      .useValue({
+        claimBatch: jest.fn().mockResolvedValue({ acquired: false }),
+        backlog: jest.fn().mockResolvedValue({ pendingCount: 0, failedCount: 0, oldestPendingAgeMs: 0, oldestFailedAgeMs: 0 }),
+      })
       .overrideProvider(HEALTH_PROBES)
       .useFactory({ factory: build, inject: [WorkerStateRegistry] })
       .compile();
@@ -99,7 +102,8 @@ describe('workers health (integration, fake probes)', () => {
     expect(res.body).toMatchObject({ statusCode: 503, error: 'SERVICE_UNAVAILABLE', data: { status: 'down' } });
     expect(res.body.data.checks.scheduler).toMatchObject({ state: 'down', fatal: true, reason: 'not started' });
     expect(res.body.data.checks.consumers).toMatchObject({ state: 'down', fatal: true, reason: 'not started' });
-    expect(res.body.data.checks.outboxRelay).toMatchObject({ state: 'down', fatal: false, lockHeld: false, reason: 'not started' });
+    // The relay registers itself on boot (B) and has not completed a pass yet, so the lock is not held.
+    expect(res.body.data.checks.outboxRelay).toMatchObject({ state: 'down', fatal: false, reason: 'advisory lock not held' });
     expect(Object.keys(res.body.data.checks as Record<string, unknown>)).toEqual([
       'postgres',
       'kafka',

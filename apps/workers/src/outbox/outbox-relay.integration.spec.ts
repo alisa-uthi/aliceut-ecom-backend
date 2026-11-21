@@ -12,7 +12,7 @@ jest.setTimeout(240_000);
 
 const BACKOFF = { baseMs: 500, maxMs: 60_000 };
 
-const SETTINGS: OutboxRelaySettings = { pollIntervalMs: 20, batchSize: 50, maxAttempts: 3, retryBaseMs: 1, retryMaxMs: 5, passDeadlineMs: 10_000 };
+const SETTINGS: OutboxRelaySettings = { pollIntervalMs: 20, batchSize: 50, maxAttempts: 3, retryBaseMs: 1, retryMaxMs: 5, passDeadlineMs: 10_000, backlogCacheMs: 0 };
 const CORRELATION_ID = '019268ab-0000-7000-8000-0000000000aa';
 const aggregateId = (n: number): string => `019268ab-0000-7000-8000-${String(n).padStart(12, '0')}`;
 

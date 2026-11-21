@@ -40,5 +40,7 @@ export interface OutboxRelaySettings {
   retryMaxMs: number;
   /** OUTBOX_PASS_DEADLINE_MS: wall clock after which a pass takes no new row, bounding the lock and transaction hold. */
   passDeadlineMs: number;
+  /** HEALTH_CACHE_MS: how long one backlog read is shared by the health probe and the gauges. */
+  backlogCacheMs: number;
 }
 export const OUTBOX_RELAY_SETTINGS = Symbol('OutboxRelaySettings');

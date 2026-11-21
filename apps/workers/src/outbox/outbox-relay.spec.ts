@@ -12,6 +12,7 @@ const SETTINGS: OutboxRelaySettings = {
   retryBaseMs: 500,
   retryMaxMs: 60_000,
   passDeadlineMs: 10_000,
+  backlogCacheMs: 0,
 };
 
 function build(store: FakeRelayStore, settings: Partial<OutboxRelaySettings> = {}) {

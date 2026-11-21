@@ -7,6 +7,7 @@ import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 import { WORKERS_ENV_FILE_PATHS, WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { WorkersHealthController } from './health/workers-health.controller';
+import { WorkersMetricsModule } from './metrics/workers-metrics.module';
 import { OutboxRelayModule } from './outbox/outbox-relay.module';
 
 /**
@@ -25,6 +26,7 @@ import { OutboxRelayModule } from './outbox/outbox-relay.module';
     HealthModule.forWorkers(),
     DatabaseModule,
     OutboxRelayModule,
+    WorkersMetricsModule,
   ],
   controllers: [WorkersHealthController],
 })

@@ -4,6 +4,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplica
 
 import type { EventEnvelope } from '@lib/contracts';
 import {
+  memoizeAsync,
   OUTBOX_RELAY_STORE,
   WorkerStateRegistry,
   type ClaimedOutboxRow,
@@ -118,7 +119,10 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     if (this.loop !== undefined) {
       return;
     }
-    this.registry.registerRelay({ lockHeld: () => this.lockHeld(), backlog: () => this.store.backlog() });
+    // One memoised backlog read serves the health probe AND the Prometheus gauges, so neither a
+    // health check nor a scrape adds a query of its own beyond one per HEALTH_CACHE_MS window.
+    const backlog = memoizeAsync(() => this.store.backlog(), this.settings.backlogCacheMs);
+    this.registry.registerRelay({ lockHeld: () => this.lockHeld(), backlog });
     this.loop = this.runLoop();
   }
 

@@ -1,6 +1,6 @@
+import { API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './env.validation';
 import { buildApiTestEnv } from '../../../../tools/test-env';
 
-import { API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './env.validation';
 
 const validate = (overrides: Record<string, string>) => apiEnvSchema.validate(buildApiTestEnv(overrides), API_ENV_VALIDATION_OPTIONS);
 
