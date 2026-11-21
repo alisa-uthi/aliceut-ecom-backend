@@ -1,0 +1,38 @@
+# Single-binary Loki for local development. Replaces the image's local-config.yaml because
+# that one writes under /tmp/loki, which would bypass the loki_data volume mounted at /loki.
+# No retention (docker-compose-topology 12, accepted V1 risk): `docker compose down -v` resets it.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # correlationId is carried as structured metadata (needs schema v13 + tsdb).
+  allow_structured_metadata: true
+  reject_old_samples: false
+
+analytics:
+  reporting_enabled: false

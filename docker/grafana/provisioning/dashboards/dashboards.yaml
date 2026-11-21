@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: aliceut
+    folder: AliceUT
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    options:
+      # The dashboard JSON sits beside this file inside the read-only provisioning mount.
+      path: /etc/grafana/provisioning/dashboards

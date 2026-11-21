@@ -1,0 +1,72 @@
+// Grafana Alloy: Docker container logs -> Loki (observability.md 5).
+// Logs only. Prometheus scrapes api/workers directly; nothing here handles metrics.
+
+// Only this compose project's containers. Without the filter Alloy would also ship every
+// unrelated container on the host (the Docker API lists them all).
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=aliceut-backend"]
+  }
+}
+
+// Default `service` = container name; the JSON stage below overrides it with the app's own
+// SERVICE_NAME (aliceut-api, aliceut-workers), so third-party containers (postgres, kafka...)
+// keep their container name. compose_service is the compose service key (api, workers, ...).
+discovery.relabel "labels" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.labels.output
+  forward_to = [loki.process.parse_json.receiver]
+}
+
+// Parse the pino JSON envelope. Non-JSON lines (databases, brokers) fail the json stage
+// harmlessly and are shipped unchanged with their container-name labels.
+loki.process "parse_json" {
+  forward_to = [loki.write.local.receiver]
+
+  stage.json {
+    expressions = {
+      level         = "level",
+      service       = "service",
+      correlationId = "correlationId",
+    }
+  }
+
+  // Low-cardinality values only become labels.
+  stage.labels {
+    values = {
+      level   = "",
+      service = "",
+    }
+  }
+
+  // correlationId is high-cardinality: structured metadata, never a label.
+  stage.structured_metadata {
+    values = {
+      correlationId = "",
+    }
+  }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

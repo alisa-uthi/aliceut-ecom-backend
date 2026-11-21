@@ -1,0 +1,17 @@
+# Targets and path are literals: Prometheus does no env substitution in this file
+# (docker-compose-topology 10). Change PORT / PORT_WORKERS / METRICS_PATH => edit here.
+# These are container-network addresses; they are down while api/workers run on the host
+# (nx serve) rather than as containers, which is expected.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['api:3000']
+
+  - job_name: workers
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['workers:3001']

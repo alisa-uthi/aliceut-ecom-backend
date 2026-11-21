@@ -1,0 +1,582 @@
+# AliceUT backend local stack (docker-compose-topology.md 6, ADR-0028).
+# Run from the root of aliceut-ecom-backend. The portal nginx containers are NOT here: they
+# belong to aliceut-ecom-frontend/docker-compose.yml.
+#
+#   docker compose up -d                  # everything, api + workers as containers
+#   docker compose up -d --no-deps <svc>  # or name only the infra you want, then run
+#                                         # `npm run dev:api` / `dev:workers` on the host
+#   docker compose stop api workers       # equivalent: stop the app containers
+#
+# Every variable has a dev-placeholder default, so the stack boots with no .env. Override any
+# of them by copying docker/.env.compose.example to .env (git-ignored). Never put real
+# secrets in this file.
+#
+# Host mode (api/workers via nx serve): use the published ports - KAFKA_BROKERS=localhost:29092,
+# DATABASE_URL on localhost:5432, MINIO_ENDPOINT=localhost:9000. Host-mode logs go to your
+# terminal, not Loki (Alloy tails containers only), and Prometheus' api:3000 / workers:3001
+# targets read DOWN until the containers run.
+name: aliceut-backend
+
+x-app-env: &app-env
+  # NODE_ENV is production in the containers on purpose: with `development` the logger loads
+  # pino-pretty (a devDependency, absent from the image) and emits coloured text instead of
+  # the JSON line Alloy parses.
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  LOG_MAX_BODY_BYTES: ${LOG_MAX_BODY_BYTES:-4096}
+  METRICS_PATH: ${METRICS_PATH:-/metrics}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-aliceut_app}:${POSTGRES_PASSWORD:-change_me_postgres}@postgres:5432/${POSTGRES_DB:-aliceut}
+  MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-root}:${MONGO_INITDB_ROOT_PASSWORD:-change_me_mongodb}@mongodb:27017/aliceut_audit?authSource=admin
+  ELASTICSEARCH_NODE: http://elasticsearch:9200
+  KAFKA_BROKERS: kafka:9092
+  SCHEMA_REGISTRY_URL: http://schema-registry:8081
+  MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
+  JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-604800}
+  IDEMPOTENCY_KEY_TTL_HOURS: ${IDEMPOTENCY_KEY_TTL_HOURS:-24}
+
+networks:
+  aliceut_backend:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mongodb_data:
+  elasticsearch_data:
+  kafka_data:
+  minio_data:
+  loki_data:
+  prometheus_data:
+  grafana_data:
+
+services:
+
+  # ── NestJS API ───────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    image: aliceut-backend-api:local
+    container_name: aliceut_api
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      <<: *app-env
+      SERVICE_NAME: aliceut-api
+      PORT: 3000
+      REDIS_URL: redis://redis:6379
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-aliceut_app}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change_me_minio_app}
+      MINIO_PRODUCT_IMAGES_BUCKET: ${MINIO_PRODUCT_IMAGES_BUCKET:-product-images}
+      MINIO_KYC_DOCS_BUCKET: ${MINIO_KYC_DOCS_BUCKET:-kyc-documents}
+      MINIO_USER_ASSETS_BUCKET: ${MINIO_USER_ASSETS_BUCKET:-user-assets}
+      # 64 hex chars. Dev placeholder only.
+      AES_ENCRYPTION_KEY: ${AES_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      JWT_SECRET: ${JWT_SECRET:-change_me_dev_only_jwt_secret_at_least_32_bytes}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-change-me}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-change-me}
+      GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-http://localhost:3000/api/v1/auth/google/callback}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-change-me}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-change-me}
+      FACEBOOK_CALLBACK_URL: ${FACEBOOK_CALLBACK_URL:-http://localhost:3000/api/v1/auth/facebook/callback}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:4201,http://localhost:4202}
+      BUYER_APP_URL: ${BUYER_APP_URL:-http://localhost:4200}
+      SELLER_APP_URL: ${SELLER_APP_URL:-http://localhost:4201}
+      ADMIN_APP_URL: ${ADMIN_APP_URL:-http://localhost:4202}
+      KYC_UPLOAD_MAX_BYTES: ${KYC_UPLOAD_MAX_BYTES:-10485760}
+      KYC_UPLOAD_MAX_FILES: ${KYC_UPLOAD_MAX_FILES:-5}
+      FX_STALE_AFTER_HOURS: ${FX_STALE_AFTER_HOURS:-24}
+    networks:
+      - aliceut_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ── NestJS Workers ───────────────────────────────────────
+  workers:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: workers
+    image: aliceut-backend-workers:local
+    container_name: aliceut_workers
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      SERVICE_NAME: aliceut-workers
+      PORT_WORKERS: ${PORT_WORKERS:-3001}
+      OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-500}
+      LOGO_URL_TTL_SECONDS: ${LOGO_URL_TTL_SECONDS:-604800}
+      # The orphaned-product-image sweep lists and deletes objects in product-images (ADR-0004).
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-aliceut_app}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change_me_minio_app}
+      MINIO_PRODUCT_IMAGES_BUCKET: ${MINIO_PRODUCT_IMAGES_BUCKET:-product-images}
+      MINIO_USER_ASSETS_BUCKET: ${MINIO_USER_ASSETS_BUCKET:-user-assets}
+      # Every ET-* email leaves from here; api carries no SMTP config.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_FROM: ${SMTP_FROM:-noreply@aliceut.dev}
+      MAILPIT_WEB_URL: ${MAILPIT_WEB_URL:-http://localhost:8025}
+      BUYER_APP_URL: ${BUYER_APP_URL:-http://localhost:4200}
+      SELLER_APP_URL: ${SELLER_APP_URL:-http://localhost:4201}
+      ADMIN_APP_URL: ${ADMIN_APP_URL:-http://localhost:4202}
+      # Scheduled jobs: every cron is quoted (spaces and asterisks).
+      DELIVERY_MOCK_INTERVAL_MS: ${DELIVERY_MOCK_INTERVAL_MS:-60000}
+      AUTO_REFUND_INTERVAL_MS: ${AUTO_REFUND_INTERVAL_MS:-3600000}
+      RESERVATION_EXPIRY_INTERVAL_MS: ${RESERVATION_EXPIRY_INTERVAL_MS:-300000}
+      SUSPENSION_EXPIRY_CRON: "${SUSPENSION_EXPIRY_CRON:-0 * * * *}"
+      NOTIFICATION_DIGEST_CRON: "${NOTIFICATION_DIGEST_CRON:-0 23 * * *}"
+      FX_RATE_REFRESH_CRON: "${FX_RATE_REFRESH_CRON:-0 * * * *}"
+      FX_PROVIDER_URL: ${FX_PROVIDER_URL:-https://api.exchangerate.host/latest}
+      CLEANUP_REFRESH_SESSIONS_CRON: "${CLEANUP_REFRESH_SESSIONS_CRON:-0 3 * * *}"
+      CLEANUP_EMAIL_VERIFICATION_TOKENS_CRON: "${CLEANUP_EMAIL_VERIFICATION_TOKENS_CRON:-5 3 * * *}"
+      CLEANUP_PASSWORD_RESET_TOKENS_CRON: "${CLEANUP_PASSWORD_RESET_TOKENS_CRON:-10 3 * * *}"
+      CLEANUP_STOCK_RESERVATIONS_CRON: "${CLEANUP_STOCK_RESERVATIONS_CRON:-15 3 * * *}"
+      CLEANUP_IDEMPOTENCY_KEYS_CRON: "${CLEANUP_IDEMPOTENCY_KEYS_CRON:-20 3 * * *}"
+      CLEANUP_OUTBOX_EVENTS_CRON: "${CLEANUP_OUTBOX_EVENTS_CRON:-25 3 * * *}"
+      CLEANUP_PROCESSED_EVENTS_CRON: "${CLEANUP_PROCESSED_EVENTS_CRON:-30 3 * * *}"
+      CLEANUP_IN_APP_NOTIFICATIONS_CRON: "${CLEANUP_IN_APP_NOTIFICATIONS_CRON:-35 3 * * *}"
+      CLEANUP_PRODUCT_IMAGES_CRON: "${CLEANUP_PRODUCT_IMAGES_CRON:-40 3 * * *}"
+      PRODUCT_IMAGE_ORPHAN_GRACE_HOURS: ${PRODUCT_IMAGE_ORPHAN_GRACE_HOURS:-24}
+      CLEANUP_BATCH_SIZE: ${CLEANUP_BATCH_SIZE:-1000}
+      CLEANUP_BATCH_PAUSE_MS: ${CLEANUP_BATCH_PAUSE_MS:-50}
+      CLEANUP_MAX_BATCHES_PER_RUN: ${CLEANUP_MAX_BATCHES_PER_RUN:-1000}
+      REFRESH_SESSION_CLEANUP_BUFFER_DAYS: ${REFRESH_SESSION_CLEANUP_BUFFER_DAYS:-7}
+      STOCK_RESERVATION_RETENTION_DAYS: ${STOCK_RESERVATION_RETENTION_DAYS:-30}
+      OUTBOX_PUBLISHED_RETENTION_DAYS: ${OUTBOX_PUBLISHED_RETENTION_DAYS:-7}
+      OUTBOX_FAILED_RETENTION_DAYS: ${OUTBOX_FAILED_RETENTION_DAYS:-30}
+      # 14, strictly greater than the broker's 168 h (7 d) log retention.
+      PROCESSED_EVENT_RETENTION_DAYS: ${PROCESSED_EVENT_RETENTION_DAYS:-14}
+      IN_APP_NOTIFICATION_READ_RETENTION_DAYS: ${IN_APP_NOTIFICATION_READ_RETENTION_DAYS:-90}
+      WORKERS_SCHEDULER_STALE_MS: ${WORKERS_SCHEDULER_STALE_MS:-180000}
+    networks:
+      - aliceut_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # /api/v1/health, not /health: the endpoint sits under the global prefix, no alias.
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+(process.env.PORT_WORKERS||3001)+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ── PostgreSQL ───────────────────────────────────────────
+  postgres:
+    image: postgres:18-alpine
+    container_name: aliceut_postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aliceut}
+      POSTGRES_USER: ${POSTGRES_USER:-aliceut_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      # 18 keeps the cluster in 18/docker below this path (ADR-0027).
+      - postgres_data:/var/lib/postgresql
+      # First-boot only: roles and grants, never schema (topology 10). See docker/postgres/init.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - aliceut_backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aliceut_app} -d ${POSTGRES_DB:-aliceut}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ── MongoDB ──────────────────────────────────────────────
+  mongodb:
+    image: mongo:7
+    container_name: aliceut_mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: aliceut_audit
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-change_me_mongodb}
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - aliceut_backend
+    healthcheck:
+      # $$ defers expansion to the container shell.
+      test: ["CMD-SHELL", "mongosh --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.adminCommand('ping')\" --quiet"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # ── Elasticsearch ────────────────────────────────────────
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.0
+    container_name: aliceut_elasticsearch
+    restart: unless-stopped
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - cluster.name=aliceut-dev
+      - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - aliceut_backend
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q '\"status\":\"green\"\\|\"status\":\"yellow\"'"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # ── Kafka (KRaft mode) ───────────────────────────────────
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: aliceut_kafka
+    restart: unless-stopped
+    ports:
+      - "29092:29092"   # EXTERNAL listener - host tooling only
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,EXTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # Off: an auto-created topic would take the 7-day broker default, overriding the 24 h
+      # the auth.* topics are specified at. kafka-init creates every topic explicitly.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Literal on purpose (not ${...}): PROCESSED_EVENT_RETENTION_DAYS (14) must stay
+      # strictly greater than this 7 days.
+      KAFKA_LOG_RETENTION_HOURS: 168
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - aliceut_backend
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  kafka-init:
+    image: apache/kafka:3.8.0
+    container_name: aliceut_kafka_init
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - aliceut_backend
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_TOPIC_RETENTION_MS: ${KAFKA_TOPIC_RETENTION_MS:-604800000}
+      KAFKA_AUTH_TOPIC_RETENTION_MS: ${KAFKA_AUTH_TOPIC_RETENTION_MS:-86400000}
+    volumes:
+      - ./docker/kafka/create-topics.sh:/scripts/create-topics.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/create-topics.sh"]
+
+  # ── Confluent Schema Registry ────────────────────────────
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.7.0
+    container_name: aliceut_schema_registry
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC: _schemas
+      SCHEMA_REGISTRY_DEBUG: "false"
+    networks:
+      - aliceut_backend
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/subjects"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # One-shot (ADR-0012): runs the backend's own tools/avro/register-schemas.js against every
+  # libs/contracts/avro/*.avsc. docker/schema-init/run.sh skips cleanly while those do not
+  # exist yet. Parent directories are mounted (not the files) so a missing file never makes
+  # Docker create a directory in the repo.
+  schema-init:
+    image: node:22.12.0-alpine
+    container_name: aliceut_schema_init
+    restart: "no"
+    depends_on:
+      schema-registry:
+        condition: service_healthy
+    networks:
+      - aliceut_backend
+    environment:
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+    volumes:
+      - ./libs/contracts:/backend/libs/contracts:ro
+      - ./tools:/backend/tools:ro
+      - ./docker/schema-init/run.sh:/run.sh:ro
+    entrypoint: ["/bin/sh", "/run.sh"]
+
+  # ── MinIO (object storage) ──────────────────────────────
+  # Image deviation from topology 2: minio/minio:RELEASE.2024-11-07T00-52-20Z is no longer
+  # pullable (Docker Hub repo withdrawn, no quay.io tag). pgsty/minio is the community fork.
+  minio:
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z}
+    container_name: aliceut_minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # console
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_minio}
+    volumes:
+      - minio_data:/data
+    networks:
+      - aliceut_backend
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-pgsty/mc:RELEASE.2026-11-12T00-00-00Z}
+    container_name: aliceut_minio_init
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - aliceut_backend
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_minio}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-aliceut_app}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change_me_minio_app}
+    volumes:
+      - ./docker/minio/init.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
+
+  # ── Redis ─────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: aliceut_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    # noeviction: this instance also holds the 60 s single-use OAuth authorization code.
+    command: redis-server --appendonly no --maxmemory 256mb --maxmemory-policy noeviction
+    networks:
+      - aliceut_backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ── Kafka UI ─────────────────────────────────────────────
+  kafka-ui:
+    # Spec says provectus/kafka-ui:v0.7.2; that repo has no such tag. provectuslabs is the
+    # real Docker Hub namespace.
+    image: provectuslabs/kafka-ui:v0.7.2
+    container_name: aliceut_kafka_ui
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: aliceut-dev
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
+      DYNAMIC_CONFIG_ENABLED: "false"
+    networks:
+      - aliceut_backend
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ── Mailpit (SMTP sink + web inbox) ──────────────────────
+  mailpit:
+    # Spec's v1.41.1 does not exist (issue #144). v1.34.0 is the newest published tag
+    # confirmed with `docker manifest inspect`.
+    image: axllent/mailpit:v1.34.0
+    container_name: aliceut_mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    networks:
+      - aliceut_backend
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ── Observability: Alloy -> Loki / Prometheus -> Grafana ─
+  alloy:
+    image: grafana/alloy:v1.19.2
+    container_name: aliceut_alloy
+    restart: unless-stopped
+    ports:
+      - "12345:12345"   # Alloy UI - development only
+    volumes:
+      - ./docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Discovery and tailing both go through the Docker API (loki.source.docker), so the
+      # socket is the only mount needed.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: run --server.http.listen-addr=0.0.0.0:12345 /etc/alloy/config.alloy
+    networks:
+      - aliceut_backend
+    depends_on:
+      loki:
+        condition: service_started
+    # No healthcheck: the image ships neither wget nor curl (topology 13).
+
+  loki:
+    image: grafana/loki:3.7.7
+    container_name: aliceut_loki
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./docker/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/loki
+    command: -config.file=/etc/loki/loki-config.yaml
+    networks:
+      - aliceut_backend
+    # No healthcheck, deviating from topology 6: grafana/loki:3.7.7 ships no shell, wget or
+    # curl, so the spec's `wget .../ready` probe fails with "executable not found" forever and
+    # leaves alloy and grafana (which waited on it) permanently un-started. Dependants use
+    # service_started; Alloy retries its push and Grafana queries lazily, so neither needs
+    # Loki ready at their own start. Readiness: curl http://localhost:3100/ready from the host.
+
+  prometheus:
+    image: prom/prometheus:v3.14.0
+    container_name: aliceut_prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - aliceut_backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  grafana:
+    image: grafana/grafana:11.6.16
+    container_name: aliceut_grafana
+    restart: unless-stopped
+    ports:
+      # Host 3200: host 3000 belongs to api.
+      - "3200:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: ${GF_AUTH_ANONYMOUS_ENABLED:-true}
+      # Viewer, never Admin (topology 5, 13).
+      GF_AUTH_ANONYMOUS_ORG_ROLE: ${GF_AUTH_ANONYMOUS_ORG_ROLE:-Viewer}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-change_me_grafana}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - aliceut_backend
+    depends_on:
+      loki:
+        condition: service_started
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s

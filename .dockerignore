@@ -1,0 +1,27 @@
+# Keep the build context to what `nx build` needs.
+**/.git
+.git
+.gitignore
+.gitattributes
+**/node_modules
+dist
+coverage
+.nx
+tmp
+logs
+*.log
+# Secrets and local config never enter an image; compose injects environment.
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+# Compose + its config are not build inputs.
+docker
+docker-compose*.yml
+Dockerfile
+.dockerignore
+CLAUDE.md
+README.md
+.vscode
+.idea
