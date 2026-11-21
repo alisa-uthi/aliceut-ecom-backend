@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 
 
+import { JOB_LOCK_KEY_HASHES, OUTBOX_RELAY_LOCK_HASH } from './job-lock-keys.testing';
 import { OutboxRelayTypeOrmStore, OUTBOX_RELAY_LOCK_KEY } from './outbox-relay.typeorm-store';
 import { OutboxService } from './outbox.service';
 import { startTestDatabase, type TestDatabase } from '../../../../tools/test-db';
@@ -302,6 +303,15 @@ describe('OutboxRelayTypeOrmStore (real Postgres, real migrations)', () => {
       expect(await heldElsewhere()).toBe(0);
       await expect(store.claimBatch(10, BACKOFF, () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
       expect(await heldElsewhere()).toBe(0);
+    });
+
+    it('should keep the recorded hashtext of every lock key true, so the collision unit test is not testing fiction (C11)', async () => {
+      const keys = [OUTBOX_RELAY_LOCK_KEY, ...Object.keys(JOB_LOCK_KEY_HASHES)];
+
+      const rows = await other.query<Array<{ k: string; h: number }>>('SELECT k, hashtext(k) AS h FROM unnest($1::text[]) AS k', [keys]);
+
+      const actual = Object.fromEntries(rows.map((r) => [r.k, r.h]));
+      expect(actual).toEqual({ ...JOB_LOCK_KEY_HASHES, [OUTBOX_RELAY_LOCK_KEY]: OUTBOX_RELAY_LOCK_HASH });
     });
 
     it('should hold the lock while the callback runs, so a second relay is refused', async () => {
