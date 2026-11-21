@@ -26,15 +26,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           cache: npm
+      # The Nx task cache, keyed on the lockfile and the commit: a dependency change starts clean, a source
+      # change restores the previous run's cache and Nx re-runs whatever its own input hashes say changed.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            nx-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
       - name: Lint (includes the money-field rule)
         run: npx nx run-many -t lint
+      # Unit and no-container specs only (testing-guidelines 11.1). The *.integration.spec.ts specs need Docker
+      # and run in the `integration` job on merge to main.
       - name: Unit tests (coverage floors enforced by each project's jest config)
         run: npx nx run-many -t test
       - name: Build
@@ -69,6 +81,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Integration specs start a real Postgres through testcontainers (testing-guidelines 4.2 and 11.2), so they
+  # need Docker, which the ubuntu runner provides. They run on merge to main, never on a pull request, and
+  # are NOT a required check: a PR gets the fast unit suite, main gets the slow proof.
+  integration:
+    name: integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    if: github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Integration tests (real Postgres via testcontainers)
+        run: npm run test:integration
+
   commitlint:
     name: commitlint
     runs-on: ubuntu-24.04
@@ -77,12 +109,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           cache: npm
-      - run: npm ci --ignore-scripts
+      # Only the commit-lint packages, not the whole dependency tree. Versions come from package.json so
+      # they cannot drift from the local hook.
+      - name: Install commitlint only
+        run: |
+          CLI="$(node -p "require('./package.json').devDependencies['@commitlint/cli']")"
+          CFG="$(node -p "require('./package.json').devDependencies['@commitlint/config-conventional']")"
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "@commitlint/cli@${CLI}" "@commitlint/config-conventional@${CFG}"
       - name: Lint PR title (becomes the squash commit)
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -100,6 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Install gitleaks (pinned, checksum-verified)
         run: |
@@ -112,7 +152,10 @@ jobs:
         run: GITLEAKS="$(command -v gitleaks)" bash scripts/secret-scan.selftest.sh
       - name: Scan PR commits
         if: github.event_name == 'pull_request'
-        run: gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="${BASE_SHA}..${HEAD_SHA}" .
       - name: Scan full history
         if: github.event_name == 'push'
         run: gitleaks git --config .gitleaks.toml --redact --no-banner .
