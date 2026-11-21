@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,8 +11,13 @@ import type { App } from 'supertest/types';
 
 import { ApiMoney, AppError, configureApp, configureObservability, decodeCursor, PaginationQueryDto } from '@lib/shared';
 
-import { AppModule } from '../src/app.module';
-import { API_ENV_FILE_PATHS, apiEnvSchema } from '../src/config/env.validation';
+import { buildApiTestEnv, applyTestEnv } from '../../../tools/test-env';
+import {
+  API_ENV_FILE_PATHS,
+  API_ENV_VALIDATION_OPTIONS,
+  API_REQUIRED_VARS,
+  apiEnvSchema,
+} from '../src/config/env.validation';
 
 class WidgetDto {
   @IsEmail()
@@ -58,11 +63,13 @@ const UUID_V4 = '550e8400-e29b-41d4-a716-446655440000';
 
 describe('api bootstrap (integration)', () => {
   let app: INestApplication;
+  let restoreEnv: () => void;
   const http = (): App => app.getHttpServer() as App;
 
   beforeAll(async () => {
-    process.env['NODE_ENV'] = 'test';
-    process.env['LOG_LEVEL'] = 'fatal';
+    restoreEnv = applyTestEnv(buildApiTestEnv());
+    // ConfigModule.forRoot validates when the module file is evaluated, so load it only after the env is set.
+    const { AppModule } = await import('../src/app.module');
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [ProbeController],
@@ -76,6 +83,7 @@ describe('api bootstrap (integration)', () => {
 
   afterAll(async () => {
     await app.close();
+    restoreEnv();
   });
 
   it('should serve controllers under /api/v1 by default (URI versioning)', async () => {
@@ -200,59 +208,132 @@ describe('api bootstrap (integration)', () => {
   });
 });
 
+/** Minimal KEY=value parser for the example file: skips blanks and comments. */
+function dotenv(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    const eq = trimmed.indexOf('=');
+    if (trimmed.length > 0 && !trimmed.startsWith('#') && eq > 0) {
+      out[trimmed.slice(0, eq)] = trimmed.slice(eq + 1);
+    }
+  }
+  return out;
+}
+
 describe('api env', () => {
-  it('should reject a missing NODE_ENV and report every problem at once', () => {
-    const { error } = apiEnvSchema.validate({ PORT: 'abc', JWT_SECRET: 'short' }, { abortEarly: false });
+  const valid = (): Record<string, string> => buildApiTestEnv();
 
-    expect(error?.details.map((d) => d.path[0])).toEqual(expect.arrayContaining(['NODE_ENV', 'PORT', 'JWT_SECRET']));
-  });
-
-  it('should apply defaults for a minimal environment, including the three portal origins', () => {
-    const { value, error } = apiEnvSchema.validate({ NODE_ENV: 'test' });
+  it('should accept a complete environment and apply defaults, including the three portal origins', () => {
+    const { value, error } = apiEnvSchema.validate(valid());
 
     expect(error).toBeUndefined();
     expect(value).toMatchObject({
       PORT: 3000,
       SERVICE_NAME: 'aliceut-api',
-      LOG_LEVEL: 'info',
       JWT_ACCESS_TTL_SECONDS: 900,
+      REDIS_PORT: 6379,
       ALLOWED_ORIGINS: 'http://localhost:4200,http://localhost:4201,http://localhost:4202',
     });
   });
 
-  it('should measure JWT_SECRET in bytes, not characters', () => {
-    const base = { NODE_ENV: 'test' };
+  it.each(API_REQUIRED_VARS)('should fail validation when %s is missing', (name) => {
+    const env = valid();
+    delete env[name];
 
-    expect(apiEnvSchema.validate({ ...base, JWT_SECRET: 'x'.repeat(31) }).error).toBeDefined();
-    expect(apiEnvSchema.validate({ ...base, JWT_SECRET: 'x'.repeat(32) }).error).toBeUndefined();
-    // 16 two-byte characters: 16 characters but 32 bytes.
-    expect(apiEnvSchema.validate({ ...base, JWT_SECRET: 'é'.repeat(16) }).error).toBeUndefined();
+    const { error } = apiEnvSchema.validate(env, API_ENV_VALIDATION_OPTIONS);
+
+    expect(error?.details.map((d) => d.path[0])).toContain(name);
   });
 
-  // Deferred (reported, to become a GitHub issue): coding-standards 6.2 marks DATABASE_URL,
-  // JWT_SECRET, KAFKA_BROKERS and others required for `api`. They stay optional while nothing in
-  // the process reads them, and each flips to required in the commit that wires its dependency.
-  it('should keep infrastructure variables optional until their module is wired (documented deferral)', () => {
-    const { error } = apiEnvSchema.validate({ NODE_ENV: 'test' });
+  it('should require Redis through REDIS_URL or REDIS_HOST, and accept either', () => {
+    const none = valid();
+    delete none['REDIS_URL'];
+    const byHost = { ...none, REDIS_HOST: 'localhost' };
 
-    expect(error).toBeUndefined();
+    expect(apiEnvSchema.validate(none).error).toBeDefined();
+    expect(apiEnvSchema.validate(byHost).error).toBeUndefined();
+    expect(apiEnvSchema.validate(valid()).error).toBeUndefined();
+  });
+
+  it('should list every missing variable at once (abortEarly false)', () => {
+    const { error } = apiEnvSchema.validate({}, API_ENV_VALIDATION_OPTIONS);
+    const reported = error?.details.map((d) => d.path[0]) ?? [];
+
+    for (const name of API_REQUIRED_VARS) {
+      expect(reported).toContain(name);
+    }
+    expect(error?.message).toContain('REDIS_URL');
+  });
+
+  it('should reject malformed values, not only missing ones', () => {
+    const { error } = apiEnvSchema.validate(
+      { ...valid(), PORT: 'abc', AES_ENCRYPTION_KEY: 'short', KAFKA_BROKERS: 'no-port', DATABASE_URL: 'not a url' },
+      API_ENV_VALIDATION_OPTIONS,
+    );
+
+    expect(error?.details.map((d) => d.path[0])).toEqual(
+      expect.arrayContaining(['PORT', 'AES_ENCRYPTION_KEY', 'KAFKA_BROKERS', 'DATABASE_URL']),
+    );
+  });
+
+  it('should accept a comma-separated list of Kafka brokers', () => {
+    expect(apiEnvSchema.validate({ ...valid(), KAFKA_BROKERS: 'a:9092,b:9092' }).error).toBeUndefined();
+  });
+
+  it('should validate the checked-in .env.example as a complete, bootable environment', () => {
+    const parsed = dotenv(readFileSync(join(__dirname, '..', '.env.example'), 'utf8'));
+
+    expect(apiEnvSchema.validate(parsed, API_ENV_VALIDATION_OPTIONS).error).toBeUndefined();
+    for (const name of API_REQUIRED_VARS) {
+      expect(parsed).toHaveProperty(name);
+    }
+  });
+
+  it('should measure JWT_SECRET in bytes, not characters', () => {
+    expect(apiEnvSchema.validate({ ...valid(), JWT_SECRET: 'x'.repeat(31) }).error).toBeDefined();
+    expect(apiEnvSchema.validate({ ...valid(), JWT_SECRET: 'x'.repeat(32) }).error).toBeUndefined();
+    // 16 two-byte characters: 16 characters but 32 bytes.
+    expect(apiEnvSchema.validate({ ...valid(), JWT_SECRET: 'é'.repeat(16) }).error).toBeUndefined();
   });
 
   describe('env file locations (development-flow Step 2)', () => {
     let root: string;
+    let restore: () => void;
 
     beforeEach(() => {
       root = mkdtempSync(join(tmpdir(), 'aliceut-env-'));
       mkdirSync(join(root, 'apps', 'api'), { recursive: true });
+      restore = (): void => undefined;
     });
 
     afterEach(() => {
+      restore();
       rmSync(root, { recursive: true, force: true });
     });
 
+    /** A complete environment as `KEY=value` lines, so the file itself passes full validation. */
+    const fileBody = (extra: Record<string, string>): string =>
+      Object.entries({ ...buildApiTestEnv(), ...extra })
+        .map(([k, v]) => `${k}=${v}`)
+        .join('\n');
+
     const boot = async (): Promise<string | undefined> => {
-      delete process.env['SERVICE_NAME'];
-      delete process.env['PORT'];
+      // The Nest ConfigModule layers files over the live environment; start from a clean slate.
+      const names = [...Object.keys(buildApiTestEnv()), 'SERVICE_NAME', 'PORT'];
+      const saved = new Map(names.map((n) => [n, process.env[n]] as const));
+      for (const n of names) {
+        delete process.env[n];
+      }
+      restore = (): void => {
+        for (const [n, v] of saved) {
+          if (v === undefined) {
+            delete process.env[n];
+          } else {
+            process.env[n] = v;
+          }
+        }
+      };
       const moduleRef = await Test.createTestingModule({
         imports: [
           ConfigModule.forRoot({
@@ -262,7 +343,7 @@ describe('api env', () => {
           }),
         ],
       }).compile();
-      const value = moduleRef.get(ConfigModule) && process.env['SERVICE_NAME'];
+      const value = process.env['SERVICE_NAME'];
       await moduleRef.close();
       return value;
     };
@@ -272,23 +353,29 @@ describe('api env', () => {
     });
 
     it('should read apps/api/.env, and let it win over the root .env', async () => {
-      writeFileSync(join(root, 'apps', 'api', '.env'), 'NODE_ENV=test\nSERVICE_NAME=from-app-file\n');
-      writeFileSync(join(root, '.env'), 'NODE_ENV=test\nSERVICE_NAME=from-root-file\nPORT=4999\n');
+      writeFileSync(join(root, 'apps', 'api', '.env'), fileBody({ SERVICE_NAME: 'from-app-file' }));
+      writeFileSync(join(root, '.env'), fileBody({ SERVICE_NAME: 'from-root-file', PORT: '4999' }));
 
       expect(await boot()).toBe('from-app-file');
       expect(process.env['PORT']).toBe('4999');
     });
 
     it('should fall back to the root .env when there is no app file', async () => {
-      writeFileSync(join(root, '.env'), 'NODE_ENV=test\nSERVICE_NAME=from-root-file\n');
+      writeFileSync(join(root, '.env'), fileBody({ SERVICE_NAME: 'from-root-file' }));
 
       expect(await boot()).toBe('from-root-file');
     });
 
     it('should fail to boot when the file sets an invalid value', async () => {
-      writeFileSync(join(root, 'apps', 'api', '.env'), 'NODE_ENV=test\nPORT=not-a-port\n');
+      writeFileSync(join(root, 'apps', 'api', '.env'), fileBody({ PORT: 'not-a-port' }));
 
       await expect(boot()).rejects.toThrow(/PORT/);
+    });
+
+    it('should fail to boot when a required variable is missing from every file', async () => {
+      writeFileSync(join(root, '.env'), 'NODE_ENV=test\n');
+
+      await expect(boot()).rejects.toThrow(/DATABASE_URL/);
     });
   });
 });

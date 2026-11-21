@@ -1,0 +1,59 @@
+/**
+ * Shared test environment builders. A test asks for a complete, valid environment (optionally
+ * with overrides) instead of hand-writing process.env entries. Test support only: it is not
+ * exported from any production barrel.
+ */
+export type TestEnv = Record<string, string>;
+
+const COMMON: TestEnv = {
+  NODE_ENV: 'test',
+  LOG_LEVEL: 'fatal',
+  DATABASE_URL: 'postgres://aliceut:test@localhost:5432/aliceut_test',
+  MONGODB_URI: 'mongodb://localhost:27017/aliceut_test',
+  KAFKA_BROKERS: 'localhost:29092',
+  SCHEMA_REGISTRY_URL: 'http://localhost:8081',
+  ELASTICSEARCH_NODE: 'http://localhost:9200',
+};
+
+export function buildApiTestEnv(overrides: TestEnv = {}): TestEnv {
+  return {
+    ...COMMON,
+    REDIS_URL: 'redis://localhost:6379',
+    MINIO_ENDPOINT: 'localhost',
+    MINIO_ACCESS_KEY: 'test-access-key',
+    MINIO_SECRET_KEY: 'test-secret-key',
+    AES_ENCRYPTION_KEY: '0'.repeat(64),
+    JWT_SECRET: 'test-jwt-secret-test-jwt-secret-0123456789',
+    GOOGLE_CLIENT_ID: 'test-google-id',
+    GOOGLE_CLIENT_SECRET: 'test-google-secret',
+    FACEBOOK_APP_ID: 'test-facebook-id',
+    FACEBOOK_APP_SECRET: 'test-facebook-secret',
+    ...overrides,
+  };
+}
+
+export function buildWorkersTestEnv(overrides: TestEnv = {}): TestEnv {
+  return { ...COMMON, ...overrides };
+}
+
+/**
+ * Applies an environment to the process for the Nest ConfigModule, which reads process.env, and
+ * returns a function that restores the previous values. Tests call this instead of touching
+ * process.env themselves.
+ */
+export function applyTestEnv(env: TestEnv): () => void {
+  const previous = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(env)) {
+    previous.set(key, process.env[key]);
+    process.env[key] = value;
+  }
+  return () => {
+    for (const [key, value] of previous) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  };
+}

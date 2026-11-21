@@ -1,9 +1,15 @@
 import * as Joi from 'joi';
 
+/** Comma-separated host:port list, e.g. `localhost:29092,broker2:9092`. */
+const kafkaBrokers = Joi.string().pattern(/^[^\s:,]+:\d+(,[^\s:,]+:\d+)*$/);
+
 /** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
 export const WORKERS_ENV_FILE_PATHS = ['apps/workers/.env', '.env'];
 
-/** Workers environment schema (coding standards 6.2, `workers` column). */
+/**
+ * Workers environment schema: the `workers` column of backend-coding-standards 6.2. Everything
+ * marked required for `workers` is required here, even where the dependency is not wired yet.
+ */
 export const workersEnvSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
   SERVICE_NAME: Joi.string().default('aliceut-workers'),
@@ -13,19 +19,29 @@ export const workersEnvSchema = Joi.object({
   LOG_MAX_BODY_BYTES: Joi.number().integer().min(256).default(4096),
   METRICS_PATH: Joi.string().pattern(/^\//).default('/metrics'),
 
-  // Declared now, required when the dependency is wired.
-  DATABASE_URL: Joi.string().uri().optional(),
-  MONGODB_URI: Joi.string().uri().optional(),
-  KAFKA_BROKERS: Joi.string().optional(),
-  SCHEMA_REGISTRY_URL: Joi.string().uri().optional(),
-  ELASTICSEARCH_NODE: Joi.string().uri().optional(),
+  DATABASE_URL: Joi.string().uri().required(),
+  MONGODB_URI: Joi.string().uri().required(),
+  KAFKA_BROKERS: kafkaBrokers.required(),
+  SCHEMA_REGISTRY_URL: Joi.string().uri().required(),
+  ELASTICSEARCH_NODE: Joi.string().uri().required(),
   MINIO_PUBLIC_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
   LOGO_URL_TTL_SECONDS: Joi.number().integer().positive().max(604800).default(604800),
+  // Must equal the api value: a shorter figure deletes revoked sessions before reuse detection ends.
   JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(604800),
   OUTBOX_POLL_INTERVAL_MS: Joi.number().integer().positive().default(500),
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),
 });
+
+/** Every variable that has no default and is required for `workers`. */
+export const WORKERS_REQUIRED_VARS = [
+  'NODE_ENV',
+  'DATABASE_URL',
+  'MONGODB_URI',
+  'KAFKA_BROKERS',
+  'SCHEMA_REGISTRY_URL',
+  'ELASTICSEARCH_NODE',
+] as const;
 
 export const WORKERS_ENV_VALIDATION_OPTIONS = { abortEarly: false } as const;
