@@ -18,12 +18,20 @@ export const workersEnvSchema = Joi.object({
   LOG_SENSITIVE_KEYS: Joi.string().allow('').optional(),
   LOG_MAX_BODY_BYTES: Joi.number().integer().min(256).default(4096),
   METRICS_PATH: Joi.string().pattern(/^\//).default('/metrics'),
+  HEALTH_PROBE_TIMEOUT_MS: Joi.number().integer().min(100).default(2000),
+  HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000),
+  // Scheduler check is down when the shortest-interval job has not ticked within this window.
+  WORKERS_SCHEDULER_STALE_MS: Joi.number().integer().positive().default(180000),
 
   DATABASE_URL: Joi.string().uri().required(),
   MONGODB_URI: Joi.string().uri().required(),
   KAFKA_BROKERS: kafkaBrokers.required(),
   SCHEMA_REGISTRY_URL: Joi.string().uri().required(),
   ELASTICSEARCH_NODE: Joi.string().uri().required(),
+  // Health probe target only for now; the orphaned-image sweep (ADR-0004) will also use it.
+  MINIO_ENDPOINT: Joi.string().default('localhost'),
+  SMTP_HOST: Joi.string().default('localhost'),
+  SMTP_PORT: Joi.number().port().default(1025),
   MINIO_PUBLIC_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
   LOGO_URL_TTL_SECONDS: Joi.number().integer().positive().max(604800).default(604800),
   // Must equal the api value: a shorter figure deletes revoked sessions before reuse detection ends.

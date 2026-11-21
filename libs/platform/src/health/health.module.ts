@@ -1,0 +1,104 @@
+import { Module, type DynamicModule, type Provider } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+import { HealthController } from './health.controller';
+import { HealthService } from './health.service';
+import { HEALTH_OPTIONS, HEALTH_PROBES, type DependencyProbe, type HealthOptions } from './health.types';
+import { buildApiProbes, buildWorkersProbes } from './probe-factories';
+import { WorkerStateRegistry } from './worker-state.registry';
+
+const DEFAULT_PROBE_TIMEOUT_MS = 2000;
+const DEFAULT_TOTAL_TIMEOUT_MS = 5000;
+const DEFAULT_REDIS_PORT = 6379;
+
+function healthOptions(config: ConfigService): HealthOptions {
+  return {
+    probeTimeoutMs: config.get<number>('HEALTH_PROBE_TIMEOUT_MS') ?? DEFAULT_PROBE_TIMEOUT_MS,
+    totalTimeoutMs: config.get<number>('HEALTH_TOTAL_TIMEOUT_MS') ?? DEFAULT_TOTAL_TIMEOUT_MS,
+  };
+}
+
+const optionsProvider: Provider = { provide: HEALTH_OPTIONS, useFactory: healthOptions, inject: [ConfigService] };
+
+/**
+ * Wires the health probe (api-design/health.md). `forApi` serves the api `HealthController`;
+ * `forWorkers` only provides the service and the state registry: the workers app owns its own
+ * controller (a deliberately distinct class). `withProbes` is the test seam: it replaces the real
+ * adapters with fakes and touches no infrastructure.
+ */
+@Module({})
+export class HealthModule {
+  static forApi(): DynamicModule {
+    return {
+      module: HealthModule,
+      controllers: [HealthController],
+      providers: [
+        optionsProvider,
+        {
+          provide: HEALTH_PROBES,
+          useFactory: (config: ConfigService, options: HealthOptions): DependencyProbe[] =>
+            buildApiProbes({
+              ...options,
+              databaseUrl: config.getOrThrow<string>('DATABASE_URL'),
+              redisUrl: config.get<string>('REDIS_URL'),
+              redisHost: config.get<string>('REDIS_HOST'),
+              redisPort: config.get<number>('REDIS_PORT') ?? DEFAULT_REDIS_PORT,
+              mongodbUri: config.getOrThrow<string>('MONGODB_URI'),
+              elasticsearchNode: config.getOrThrow<string>('ELASTICSEARCH_NODE'),
+              kafkaBrokers: config.getOrThrow<string>('KAFKA_BROKERS'),
+              schemaRegistryUrl: config.getOrThrow<string>('SCHEMA_REGISTRY_URL'),
+              minioEndpoint: config.getOrThrow<string>('MINIO_ENDPOINT'),
+            }),
+          inject: [ConfigService, HEALTH_OPTIONS],
+        },
+        HealthService,
+      ],
+      exports: [HealthService],
+    };
+  }
+
+  static forWorkers(): DynamicModule {
+    return {
+      module: HealthModule,
+      providers: [
+        optionsProvider,
+        WorkerStateRegistry,
+        {
+          provide: HEALTH_PROBES,
+          useFactory: (config: ConfigService, options: HealthOptions, registry: WorkerStateRegistry): DependencyProbe[] =>
+            buildWorkersProbes(
+              {
+                ...options,
+                databaseUrl: config.getOrThrow<string>('DATABASE_URL'),
+                mongodbUri: config.getOrThrow<string>('MONGODB_URI'),
+                elasticsearchNode: config.getOrThrow<string>('ELASTICSEARCH_NODE'),
+                kafkaBrokers: config.getOrThrow<string>('KAFKA_BROKERS'),
+                schemaRegistryUrl: config.getOrThrow<string>('SCHEMA_REGISTRY_URL'),
+                minioEndpoint: config.getOrThrow<string>('MINIO_ENDPOINT'),
+                smtpHost: config.getOrThrow<string>('SMTP_HOST'),
+                smtpPort: config.getOrThrow<number>('SMTP_PORT'),
+                schedulerStaleMs: config.getOrThrow<number>('WORKERS_SCHEDULER_STALE_MS'),
+              },
+              registry,
+            ),
+          inject: [ConfigService, HEALTH_OPTIONS, WorkerStateRegistry],
+        },
+        HealthService,
+      ],
+      exports: [HealthService, WorkerStateRegistry],
+    };
+  }
+
+  static withProbes(probes: DependencyProbe[], options: HealthOptions, withController = true): DynamicModule {
+    return {
+      module: HealthModule,
+      controllers: withController ? [HealthController] : [],
+      providers: [
+        { provide: HEALTH_OPTIONS, useValue: options },
+        { provide: HEALTH_PROBES, useValue: probes },
+        HealthService,
+      ],
+      exports: [HealthService],
+    };
+  }
+}
