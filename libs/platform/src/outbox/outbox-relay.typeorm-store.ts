@@ -43,7 +43,8 @@ const RECORD_FAILURE_SQL = `
 const BACKLOG_SQL = `
   SELECT count(*) FILTER (WHERE publication_status = 'PENDING')::int AS pending_count,
          count(*) FILTER (WHERE publication_status = 'FAILED')::int AS failed_count,
-         COALESCE((EXTRACT(EPOCH FROM (now() - min(created_at) FILTER (WHERE publication_status = 'PENDING'))) * 1000)::float8, 0) AS oldest_pending_age_ms
+         -- created_at is written by the app clock: clamp so skew never yields a negative age.
+         GREATEST(COALESCE((EXTRACT(EPOCH FROM (now() - min(created_at) FILTER (WHERE publication_status = 'PENDING'))) * 1000)::float8, 0), 0) AS oldest_pending_age_ms
     FROM platform.outbox_event`;
 
 /**

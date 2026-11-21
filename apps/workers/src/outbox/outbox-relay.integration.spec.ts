@@ -255,6 +255,46 @@ describe('OutboxRelay against real Postgres (US-P-10 acceptance)', () => {
     });
   });
 
+  describe('clock skew between the app and the database', () => {
+    it('should publish brand-new rows whose Node-written timestamps are 10 s ahead of the DB clock', async () => {
+      const ids = await seed(6);
+      await admin.query(
+        "UPDATE platform.outbox_event SET created_at = now() + interval '10 seconds', updated_at = now() + interval '10 seconds'",
+      );
+      const publisher = new FakePublisher();
+
+      const pass = await newRelay(publisher).runOnce();
+
+      expect(pass).toMatchObject({ claimed: 6, published: 6, deferred: 0 });
+      expect(publisher.eventIds()).toEqual(ids);
+      expect((await statuses()).every((r) => r.publication_status === 'PUBLISHED')).toBe(true);
+    });
+
+    it('should still honour the backoff of a retry row, whose updated_at is the DB clock', async () => {
+      const [id] = await seed(1);
+      const publisher = new FakePublisher();
+      publisher.failFor.add(id ?? '');
+      const relay = newRelay(publisher, { retryBaseMs: 60_000, retryMaxMs: 60_000 });
+      await relay.runOnce(); // attempt 1 fails; updated_at = DB now()
+      publisher.failFor.clear();
+
+      const early = await relay.runOnce();
+
+      expect(early).toMatchObject({ published: 0, deferred: 1 });
+      expect(publisher.sent).toEqual([]);
+    });
+
+    it('should never report a negative oldest-pending age for future-dated rows', async () => {
+      await seed(2);
+      await admin.query("UPDATE platform.outbox_event SET created_at = now() + interval '10 seconds'");
+
+      const backlog = await new OutboxRelayTypeOrmStore(dataSource).backlog();
+
+      expect(backlog.pendingCount).toBe(2);
+      expect(backlog.oldestPendingAgeMs).toBe(0);
+    });
+  });
+
   describe('failures', () => {
     it('should record attempt_count on a failed publish, retry after backoff, then publish', async () => {
       const [id] = await seed(1);

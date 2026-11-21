@@ -15,7 +15,7 @@ import {
   type EventSerializer,
   type OutboxRelaySettings,
 } from './outbox-relay.ports';
-import { backoffDelayMs } from './retry-backoff';
+import { shouldDeferForBackoff } from './retry-backoff';
 
 export interface RelayPassResult {
   /** False when another relay held the advisory lock and nothing was attempted. */
@@ -97,7 +97,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
         if (signal?.aborted) {
           break;
         }
-        if (blockedKeys.has(row.key) || row.idle_ms < backoffDelayMs(row.attempt_count, this.settings.retryBaseMs, this.settings.retryMaxMs)) {
+        if (blockedKeys.has(row.key) || shouldDeferForBackoff(row, this.settings.retryBaseMs, this.settings.retryMaxMs)) {
           blockedKeys.add(row.key);
           result.deferred += 1;
           continue;
