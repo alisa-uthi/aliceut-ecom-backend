@@ -16,9 +16,19 @@
     "skipLibCheck": true,
     "baseUrl": ".",
     "paths": {
-      "@app/*": ["apps/api/src/*"],
-      "@workers/*": ["apps/workers/src/*"],
-      "@lib/*": ["libs/*"]
-    }
+      "@app/*": [
+        "apps/api/src/*"
+      ],
+      "@workers/*": [
+        "apps/workers/src/*"
+      ],
+      "@lib/*": [
+        "libs/*"
+      ]
+    },
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   }
 }

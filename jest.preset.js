@@ -2,9 +2,10 @@
 module.exports = {
   testEnvironment: 'node',
   moduleFileExtensions: ['ts', 'js', 'json'],
-  testRegex: '.*\.spec\.ts$',
+  testRegex: '.*\\.spec\\.ts$',
   transform: {
-    '^.+\.ts$': ['ts-jest', { tsconfig: '<rootDir>/../../tsconfig.json', diagnostics: true }],
+    // tsconfig.json sets isolatedModules, so ts-jest transpiles per file; tsc --noEmit and the build own type safety.
+    '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/../../tsconfig.json', diagnostics: true }],
   },
   moduleNameMapper: {
     '^@app/(.*)$': '<rootDir>/../../apps/api/src/$1',
