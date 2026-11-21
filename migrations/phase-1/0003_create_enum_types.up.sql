@@ -1,4 +1,7 @@
 -- Every application enum, before any table that uses one (data-model-erd.md 4).
+-- CREATE TYPE has no IF NOT EXISTS, and none is faked here on purpose: an enum that already exists
+-- (possibly with different labels) must fail this migration loudly, not be silently accepted. The
+-- down script is the idempotent half (DROP TYPE IF EXISTS), so up -> down -> up always works.
 -- promotion_*, discount_type and stacking_policy are FUTURE and deliberately absent (erd 4, 8).
 CREATE TYPE identity.account_type AS ENUM ('B2C', 'B2B');
 CREATE TYPE identity.user_status AS ENUM ('ACTIVE', 'SUSPENDED', 'BANNED');
