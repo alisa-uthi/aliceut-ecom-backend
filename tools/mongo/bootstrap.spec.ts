@@ -100,6 +100,59 @@ describe('mongo bootstrap', () => {
     expect(await db.collection('audit_logs').countDocuments()).toBe(1);
   });
 
+  describe('an index with the right name but the wrong definition (C10)', () => {
+    const driftName = `zz_in14_drift_${randomUUID().replace(/-/g, '')}`;
+    let drift: Db;
+
+    beforeAll(() => {
+      if (client) drift = client.db(driftName);
+    });
+
+    afterAll(async () => {
+      if (client) await drift.dropDatabase();
+    });
+
+    it('should FAIL, naming the index and what differs, when the key differs, and change nothing', async () => {
+      if (!client) return;
+      await drift.createCollection('audit_logs');
+      await drift.collection('audit_logs').createIndex({ entity_id: 1 }, { name: 'event_id_unique', unique: true });
+
+      await expect(bootstrap(drift)).rejects.toThrow(/audit_logs\.event_id_unique already exists with a different definition/);
+
+      const kept = (await drift.collection('audit_logs').indexes()).find((i) => i.name === 'event_id_unique');
+      expect(kept?.key).toEqual({ entity_id: 1 });
+    });
+
+    it('should FAIL when the index exists with the right key but is not unique', async () => {
+      if (!client) return;
+      await drift.collection('audit_logs').dropIndex('event_id_unique');
+      await drift.collection('audit_logs').createIndex({ event_id: 1 }, { name: 'event_id_unique' });
+
+      await expect(bootstrap(drift)).rejects.toThrow(/expected key \{"event_id":1\} unique, found key \{"event_id":1\}\./);
+    });
+
+    it('should FAIL when a compound index has the same fields in a different order', async () => {
+      if (!client) return;
+      await drift.collection('audit_logs').dropIndex('event_id_unique');
+      await drift.collection('audit_logs').createIndex({ event_id: 1 }, { name: 'event_id_unique', unique: true });
+      await drift.collection('audit_logs').createIndex({ occurred_at: -1, entity_id: 1 }, { name: 'entity_id_occurred_at' });
+
+      await expect(bootstrap(drift)).rejects.toThrow(/audit_logs\.entity_id_occurred_at already exists with a different definition/);
+    });
+
+    it('should still pass, and correct a TTL, when only expireAfterSeconds differs', async () => {
+      if (!client) return;
+      await drift.collection('audit_logs').dropIndex('entity_id_occurred_at');
+      await bootstrap(drift);
+      await drift.command({ collMod: 'audit_logs', index: { name: 'occurred_at_ttl', expireAfterSeconds: 60 } });
+
+      await expect(bootstrap(drift)).resolves.toBeDefined();
+
+      const ttl = (await drift.collection('audit_logs').indexes()).find((i) => i.name === 'occurred_at_ttl');
+      expect(ttl?.expireAfterSeconds).toBe(TWO_YEARS);
+    });
+  });
+
   describe('databaseNameFromUri', () => {
     it('should read the database from the URI path and default to aliceut_audit', () => {
       expect(databaseNameFromUri('mongodb://h:27017/aliceut_audit?authSource=admin')).toBe('aliceut_audit');

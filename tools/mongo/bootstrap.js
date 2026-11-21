@@ -49,6 +49,31 @@ const COLLECTIONS = {
   ],
 };
 
+/** Key order matters in a Mongo index, so the key is compared as an ordered list of [field, direction]. */
+function keyShape(key) {
+  return JSON.stringify(Object.entries(key));
+}
+
+/**
+ * An existing index with the SAME NAME but a different key or uniqueness is not "already there":
+ * skipping it would leave the collection silently without the index the spec asks for (a missing
+ * unique constraint means duplicate events get through). It is never dropped or rebuilt here,
+ * because that is a data decision, so the bootstrap stops and says exactly what differs.
+ * `expireAfterSeconds` is the one option corrected in place (collMod), so it is not compared.
+ */
+function assertSameShape(collection, name, key, options, have) {
+  const wantUnique = options.unique === true;
+  const haveUnique = have.unique === true;
+  if (keyShape(have.key) !== keyShape(key) || haveUnique !== wantUnique) {
+    throw new Error(
+      `index ${collection}.${name} already exists with a different definition ` +
+        `(expected key ${JSON.stringify(key)}${wantUnique ? ' unique' : ''}, ` +
+        `found key ${JSON.stringify(have.key)}${haveUnique ? ' unique' : ''}). ` +
+        'Refusing to skip it: drop or rename the old index deliberately, then re-run.',
+    );
+  }
+}
+
 /**
  * @param {import('mongodb').Db} db
  * @returns {Promise<Array<{collection: string, created: boolean, indexes: string[]}>>}
@@ -64,6 +89,7 @@ async function bootstrap(db) {
     const touched = [];
     for (const { name, key, ...options } of indexes) {
       const have = current.get(name);
+      if (have) assertSameShape(collection, name, key, options, have);
       if (!have) {
         await coll.createIndex(key, { name, ...options });
         touched.push(name);
