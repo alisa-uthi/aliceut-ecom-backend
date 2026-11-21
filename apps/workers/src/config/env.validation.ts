@@ -29,6 +29,11 @@ export const workersEnvSchema = Joi.object({
   // Must equal the api value: a shorter figure deletes revoked sessions before reuse detection ends.
   JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(604800),
   OUTBOX_POLL_INTERVAL_MS: Joi.number().integer().positive().default(500),
+  // Relay tuning beyond the spec'd poll interval (see the platform README note): claim size, attempt budget, backoff.
+  OUTBOX_BATCH_SIZE: Joi.number().integer().min(1).max(1000).default(100),
+  OUTBOX_MAX_ATTEMPTS: Joi.number().integer().min(1).default(10),
+  OUTBOX_RETRY_BASE_MS: Joi.number().integer().min(1).default(500),
+  OUTBOX_RETRY_MAX_MS: Joi.number().integer().min(1).default(60000),
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),

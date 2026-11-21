@@ -5,7 +5,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { DataSource } from 'typeorm';
 
+import { OUTBOX_RELAY_STORE } from '@lib/platform';
 import { configureApp, configureObservability } from '@lib/shared';
 
 import { applyTestEnv, buildWorkersTestEnv } from '../../../tools/test-env';
@@ -24,7 +26,14 @@ describe('workers health (integration)', () => {
     restoreEnv = applyTestEnv(buildWorkersTestEnv());
     // ConfigModule.forRoot validates when the module file is evaluated, so load it only after the env is set.
     const { WorkersModule } = await import('../src/workers.module');
-    const moduleRef = await Test.createTestingModule({ imports: [WorkersModule] }).compile();
+    // This suite proves HTTP wiring only: no Postgres, so the DataSource and the relay store are stubbed.
+    // The relay itself is covered against a real database in outbox-relay.integration spec.
+    const moduleRef = await Test.createTestingModule({ imports: [WorkersModule] })
+      .overrideProvider(DataSource)
+      .useValue({ query: jest.fn(), destroy: jest.fn(), isInitialized: false })
+      .overrideProvider(OUTBOX_RELAY_STORE)
+      .useValue({ claimBatch: jest.fn().mockResolvedValue({ acquired: false }), backlog: jest.fn() })
+      .compile();
     app = moduleRef.createNestApplication();
     // The same shared wiring main.ts runs: prefix, versioning, pipe, filter, correlation.
     configureApp(app, configureObservability(app));
