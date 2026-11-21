@@ -18,6 +18,12 @@ class FakeRegistry {
   readonly requests: string[] = [];
   /** Fault injection: the next N requests answer this status (or hang, for 0) before normal handling. */
   faults: Array<number> = [];
+  /**
+   * Confluent's real behaviour for a schema it has already seen under the subject: POST /versions
+   * answers 200 with the id of THAT earlier version and registers nothing, so the latest does not
+   * change. Off by default, which keeps the older tests on the simple append behaviour.
+   */
+  dedupeKnownSchemas = false;
   private server: Server | undefined;
   url = '';
 
@@ -90,6 +96,10 @@ class FakeRegistry {
     }
     if (method === 'POST' && (subject = match(/^\/subjects\/([^/]+)\/versions$/))) {
       const versions = this.subjects.get(subject) ?? [];
+      const seen = versions.indexOf(body.schema ?? '');
+      if (this.dedupeKnownSchemas && seen !== -1) {
+        return send(200, { id: seen + 1 });
+      }
       versions.push(body.schema ?? '');
       this.subjects.set(subject, versions);
       return send(200, { id: versions.length });
@@ -123,6 +133,7 @@ describe('register-schemas', () => {
     fake.compatibility.clear();
     fake.requests.length = 0;
     fake.faults = [];
+    fake.dedupeKnownSchemas = false;
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -244,6 +255,120 @@ describe('register-schemas', () => {
       await run();
 
       expect(fake.requests.filter((r) => /^POST \/subjects\/[^/]+$/.test(r))).toEqual([]);
+    });
+  });
+
+  describe('the registered schema is read back (item 6)', () => {
+    const V3_COMPATIBLE = { ...V2_COMPATIBLE, fields: [...V2_COMPATIBLE.fields, { name: 'c', type: ['null', 'string'], default: null }] };
+
+    it('should report an error, not "registered", when the registry answers with an earlier version and the latest is not the file', async () => {
+      // V1 -> V2 are registered. The file goes back to V1 (still BACKWARD compatible with V2 as a reader
+      // of V2's data? the fake resolver accepts it), and the registry, which has seen V1, returns its
+      // OLD id and registers nothing: the latest stays V2.
+      write('thing.created', V1);
+      await run();
+      write('thing.created', V2_COMPATIBLE);
+      await run();
+      write('thing.created', V1);
+      fake.dedupeKnownSchemas = true;
+
+      const { ok, results } = await run();
+
+      expect(ok).toBe(false);
+      expect(results[0]?.outcome).toBe('error');
+      expect(results[0]?.error).toContain('latest version is not the file');
+      expect(fake.subjects.get('thing.created-value')).toHaveLength(2); // nothing was appended
+    });
+
+    it('should still report registered when the registry really made the file the latest', async () => {
+      write('thing.created', V1);
+      await run();
+      write('thing.created', V2_COMPATIBLE);
+      fake.dedupeKnownSchemas = true;
+
+      const { ok, results } = await run();
+
+      expect(ok).toBe(true);
+      expect(results[0]?.outcome).toBe('registered');
+    });
+
+    it('should read the latest back exactly once per registration, and not at all for an unchanged subject', async () => {
+      write('thing.created', V1);
+      await run();
+      fake.requests.length = 0;
+
+      await run(); // unchanged: GET latest once (the comparison), no POST /versions
+
+      expect(fake.requests.filter((r) => r.startsWith('POST /subjects/') && r.endsWith('/versions'))).toEqual([]);
+      write('thing.created', V3_COMPATIBLE);
+      fake.requests.length = 0;
+      await run();
+      expect(fake.requests.filter((r) => r.endsWith('/versions/latest') && r.startsWith('GET'))).toHaveLength(2); // before and after
+    });
+  });
+
+  describe('a registry outage is global, and the run has a total deadline (item 6)', () => {
+    const quick = { timeoutMs: 100, retries: 1, retryBaseMs: 1 };
+
+    it('should stop at the first subject whose transient fault outlasts its retries, not repeat it for every subject', async () => {
+      write('a.one', V1);
+      write('b.two', V1);
+      write('c.three', V1);
+      fake.faults = Array(50).fill(503);
+
+      const { ok, results } = await registerAll({ registryUrl: fake.url, schemaDir: dir, http: quick });
+
+      expect(ok).toBe(false);
+      expect(results.map((r) => r.outcome)).toEqual(['error', 'error', 'error']);
+      expect(results[0]?.error).toContain('HTTP 503');
+      expect(results[1]?.error).toContain('not attempted: the registry is unavailable');
+      expect(results[2]?.error).toContain('not attempted: the registry is unavailable');
+      // 1 try + 1 retry for the first subject only
+      expect(fake.requests.filter((r) => r.startsWith('GET /config/'))).toHaveLength(2);
+    });
+
+    it('should NOT stop the run for a subject-specific failure such as an incompatible schema', async () => {
+      write('a.one', V1);
+      write('b.two', V1);
+      await run();
+      write('a.one', V2_INCOMPATIBLE);
+      write('b.two', V2_COMPATIBLE);
+
+      const { results } = await run();
+
+      expect(results.map((r) => r.outcome)).toEqual(['incompatible', 'registered']);
+    });
+
+    it('should stop when the total deadline passes, reporting the remaining subjects as not attempted', async () => {
+      write('a.one', V1);
+      write('b.two', V1);
+      fake.faults = [0, 0, 0, 0, 0, 0]; // every request hangs
+
+      const started = Date.now();
+      const { ok, results } = await registerAll({
+        registryUrl: fake.url,
+        schemaDir: dir,
+        http: { timeoutMs: 5000, retries: 3, retryBaseMs: 1 },
+        deadlineMs: 250,
+      });
+
+      expect(Date.now() - started).toBeLessThan(3000); // not 5 s per call x retries
+      expect(ok).toBe(false);
+      expect(results[1]?.error).toContain('not attempted');
+    });
+
+    it('should clamp a call to what is left of the deadline, so one slow call cannot outlive the run', async () => {
+      write('a.one', V1);
+      fake.faults = [0];
+
+      const started = Date.now();
+      await registerAll({ registryUrl: fake.url, schemaDir: dir, http: { timeoutMs: 10_000, retries: 0, retryBaseMs: 1 }, deadlineMs: 200 });
+
+      expect(Date.now() - started).toBeLessThan(2000);
+    });
+
+    it('should default the total deadline to 60 s', () => {
+      expect(jest.requireActual<{ DEFAULT_DEADLINE_MS: number }>('./register-schemas').DEFAULT_DEADLINE_MS).toBe(60_000);
     });
   });
 

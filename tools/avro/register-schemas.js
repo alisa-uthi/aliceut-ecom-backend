@@ -13,6 +13,7 @@
  *   SCHEMA_REGISTRY_URL   default http://localhost:8081
  *   AVRO_SCHEMA_DIR       default <repo>/libs/contracts/avro
  *   AVRO_SUBJECT_PREFIX   optional, prepended to every subject (throwaway verification only)
+ *   AVRO_REGISTER_DEADLINE_MS   total time for the whole run, default 60000
  *
  * Exit code 0 when every subject is registered or already current; 1 otherwise.
  */
@@ -28,12 +29,24 @@ function trimSlash(url) {
 }
 
 const DEFAULTS = { timeoutMs: 10_000, retries: 3, retryBaseMs: 500 };
+/** AVRO_REGISTER_DEADLINE_MS: the whole run, however many subjects and retries. */
+const DEFAULT_DEADLINE_MS = 60_000;
 const SERVER_ERROR_FLOOR = 500;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A failed call worth repeating: the registry was unreachable or timed out, or answered 5xx. */
 class TransientError extends Error {}
+
+/**
+ * A transient fault that outlasted its retries. The registry is shared by every subject, so this is a
+ * fault of the registry and not of one subject: the run stops instead of repeating the same retries
+ * for each of the remaining subjects.
+ */
+class RegistryUnavailableError extends Error {}
+
+/** The run's total deadline passed. */
+class DeadlineExceededError extends Error {}
 
 async function attempt(baseUrl, method, route, body, okStatuses, timeoutMs) {
   let res;
@@ -69,13 +82,16 @@ async function attempt(baseUrl, method, route, body, okStatuses, timeoutMs) {
  * errors and 5xx, backing off 500 ms, 1 s, 2 s. A 4xx is the caller's mistake and is never retried.
  */
 async function call(baseUrl, method, route, body, okStatuses, options) {
-  const { timeoutMs, retries, retryBaseMs } = { ...DEFAULTS, ...options };
+  const { timeoutMs, retries, retryBaseMs, deadlineAt } = { ...DEFAULTS, ...options };
   for (let tries = 0; ; tries += 1) {
+    const left = deadlineAt === undefined ? Infinity : deadlineAt - Date.now();
+    if (left <= 0) throw new DeadlineExceededError(`${method} ${route} -> the run's deadline passed`);
     try {
-      return await attempt(baseUrl, method, route, body, okStatuses, timeoutMs);
+      return await attempt(baseUrl, method, route, body, okStatuses, Math.min(timeoutMs, left));
     } catch (err) {
-      if (!(err instanceof TransientError) || tries >= retries) throw err;
-      await sleep(retryBaseMs * 2 ** tries);
+      if (!(err instanceof TransientError)) throw err;
+      if (tries >= retries) throw new RegistryUnavailableError(err.message);
+      await sleep(Math.min(retryBaseMs * 2 ** tries, Math.max(left, 0)));
     }
   }
 }
@@ -146,19 +162,40 @@ async function registerOne(baseUrl, { subject, schema }, options) {
     if (!check.json || check.json.is_compatible !== true) return { outcome: 'incompatible' };
   }
   const created = await call(baseUrl, 'POST', `/subjects/${enc}/versions`, { schema }, undefined, options);
+  // Confluent answers POST /versions for a schema it has seen before with that OLD version's id and
+  // registers nothing, so the call succeeding does not mean the file is now the latest. Read it back.
+  const after = await call(baseUrl, 'GET', `/subjects/${enc}/versions/latest`, undefined, undefined, options);
+  if (!after.json || typeof after.json.schema !== 'string' || !sameSchema(after.json.schema, schema)) {
+    throw new Error(
+      `registered ${subject} but its latest version is not the file's schema (the registry returned the id of an earlier version); ` +
+        'the committed schema is not live',
+    );
+  }
   return { outcome: 'registered', id: created.json && created.json.id };
 }
 
-async function registerAll({ registryUrl, schemaDir, subjectPrefix, log, http }) {
+async function registerAll({ registryUrl, schemaDir, subjectPrefix, log, http, deadlineMs = DEFAULT_DEADLINE_MS }) {
   const schemas = loadSchemas(schemaDir, subjectPrefix);
   if (schemas.length === 0) throw new Error(`no .avsc files in ${schemaDir}`);
+  const deadlineAt = Date.now() + deadlineMs;
+  const options = { ...http, deadlineAt };
   const results = [];
+  let aborted;
   for (const entry of schemas) {
+    if (aborted) {
+      // Not tried: the registry is down or the deadline passed, which no later subject can change.
+      results.push({ subject: entry.subject, outcome: 'error', error: `not attempted: ${aborted}` });
+      if (log) log(`${'error'.padEnd(12)} ${entry.subject} (not attempted: ${aborted})`);
+      continue;
+    }
     let result;
     try {
-      result = await registerOne(registryUrl, entry, http);
+      result = await registerOne(registryUrl, entry, options);
     } catch (err) {
       result = { outcome: 'error', error: err instanceof Error ? err.message : String(err) };
+      if (err instanceof RegistryUnavailableError || err instanceof DeadlineExceededError) {
+        aborted = err instanceof DeadlineExceededError ? 'the run deadline passed' : 'the registry is unavailable';
+      }
     }
     results.push({ subject: entry.subject, ...result });
     if (log) log(`${result.outcome.padEnd(12)} ${entry.subject}${result.error ? ` (${result.error})` : ''}`);
@@ -173,7 +210,8 @@ async function main() {
     process.env.AVRO_SCHEMA_DIR || path.resolve(__dirname, '..', '..', 'libs', 'contracts', 'avro');
   const subjectPrefix = process.env.AVRO_SUBJECT_PREFIX || '';
   const log = (line) => process.stdout.write(`schema-register: ${line}\n`);
-  const { results, ok } = await registerAll({ registryUrl, schemaDir, subjectPrefix, log });
+  const deadlineMs = Number(process.env.AVRO_REGISTER_DEADLINE_MS || DEFAULT_DEADLINE_MS);
+  const { results, ok } = await registerAll({ registryUrl, schemaDir, subjectPrefix, log, deadlineMs });
   const count = (o) => results.filter((r) => r.outcome === o).length;
   log(
     `${results.length} subjects: ${count('registered')} registered, ${count('unchanged')} unchanged, ` +
@@ -189,4 +227,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { loadSchemas, registerOne, registerAll, COMPATIBILITY, DEFAULTS };
+module.exports = { loadSchemas, registerOne, registerAll, COMPATIBILITY, DEFAULTS, DEFAULT_DEADLINE_MS };
