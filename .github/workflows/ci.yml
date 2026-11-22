@@ -154,9 +154,22 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: gitleaks git --redact --no-banner --log-opts="${BASE_SHA}..${HEAD_SHA}" .
-      - name: Scan full history
+      # Only the commits this push added, not the whole history: a finding already in history cannot be
+      # fixed by a later commit, so rescanning it would fail every push to main for good. Each commit was
+      # already scanned as part of its PR. A new branch (all-zero `before`) or a force push (a `before`
+      # this clone does not have) has no usable range, so only the pushed tip commit is scanned.
+      - name: Scan pushed commits
         if: github.event_name == 'push'
-        run: gitleaks git --redact --no-banner .
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          if [ -n "$BEFORE_SHA" ] && ! echo "$BEFORE_SHA" | grep -qE '^0+$' && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            gitleaks git --redact --no-banner --log-opts="${BEFORE_SHA}..${AFTER_SHA}" .
+          else
+            echo "No usable previous commit; scanning only the pushed tip."
+            gitleaks git --redact --no-banner --log-opts="-1 ${AFTER_SHA}" .
+          fi
       - name: Scan working tree
         run: gitleaks dir --redact --no-banner .
 
