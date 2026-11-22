@@ -1,0 +1,89 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "SellerKycSubmitted",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "SellerKycSubmittedPayload",
+        "fields": [
+          {
+            "name": "seller_id",
+            "type": "string",
+            "doc": "UUID of seller_profile — the partition key, so every application from one seller is ordered"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user. The in-app fan-out addresses in_app_notification.recipient_user_id, which is a user id: seller_id is a seller_profile_id and addresses no user row"
+          },
+          {
+            "name": "kyc_application_id",
+            "type": "string"
+          },
+          {
+            "name": "business_name",
+            "type": "string"
+          },
+          {
+            "name": "submitted_at",
+            "type": "string",
+            "doc": "ISO 8601"
+          },
+          {
+            "name": "seller_email",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string",
+            "doc": "The person's full name from identity.user, not the business name — ET-14 greets with it and ET-21 lists it beside the business name, so both are carried"
+          },
+          {
+            "name": "is_resubmission",
+            "type": "boolean"
+          },
+          {
+            "name": "prior_application_id",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null
+          },
+          {
+            "name": "prior_rejection_date",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "ISO 8601; null on first submission"
+          }
+        ]
+      }
+    }
+  ]
+}

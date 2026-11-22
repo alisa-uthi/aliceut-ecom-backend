@@ -1,8 +1,13 @@
-/** Shared Jest preset. Each project sets its own rootDir, displayName and coverage floors. */
+/**
+ * Shared Jest preset. Each project sets its own rootDir, displayName and coverage floors. Which spec
+ * files run (unit on every PR, integration on merge) is chosen by jest.selection.js.
+ */
+const { testSelection } = require('./jest.selection');
+
 module.exports = {
   testEnvironment: 'node',
   moduleFileExtensions: ['ts', 'js', 'json'],
-  testRegex: '.*\\.spec\\.ts$',
+  ...testSelection(),
   transform: {
     // tsconfig.json sets isolatedModules, so ts-jest transpiles per file; tsc --noEmit and the build own type safety.
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/../../tsconfig.json', diagnostics: true }],

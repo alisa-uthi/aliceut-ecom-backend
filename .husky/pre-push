@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Reminder only: never blocks the push (guidelines/claude-code-subagents.md section 6).
+echo ""
+echo "────────────────────────────────────────────────"
+echo " Reminder: did you run the Claude Code review?"
+echo " voltagent-qa-sec:code-reviewer"
+echo " voltagent-qa-sec:performance-engineer"
+echo "────────────────────────────────────────────────"
+echo ""
+exit 0

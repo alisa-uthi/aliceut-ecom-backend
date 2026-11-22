@@ -1,0 +1,68 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "FxRateUpdated",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "FxRateUpdatedPayload",
+        "fields": [
+          {
+            "name": "base_currency",
+            "type": "string",
+            "doc": "ISO 4217 — seller pricing currency (one of USD, THB, JPY, SGD); the currency being repriced"
+          },
+          {
+            "name": "rates",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "FxRateEntry",
+                "fields": [
+                  {
+                    "name": "currency_code",
+                    "type": "string",
+                    "doc": "ISO 4217 — display/quote currency (buyer's display target)"
+                  },
+                  {
+                    "name": "rate",
+                    "type": "string",
+                    "doc": "NUMERIC(19,8) as string; base_currency → currency_code conversion rate, derived from one USD-based provider quote (ADR-0016)"
+                  },
+                  {
+                    "name": "as_of",
+                    "type": "string",
+                    "doc": "ISO 8601 — mirrors pricing.fx_rate.as_of, the provider's quote timestamp"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

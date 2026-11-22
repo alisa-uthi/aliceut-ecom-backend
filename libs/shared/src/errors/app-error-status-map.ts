@@ -19,11 +19,16 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   EMAIL_NOT_VERIFIED: 403,
   SELLER_NOT_APPROVED: 403,
   SELLER_SUSPENDED: 403,
+  SERVICE_UNAVAILABLE: 503,
   // module codes named by the spec
   PRODUCT_NOT_FOUND: 404,
   OFFER_NOT_FOUND: 404,
   INSUFFICIENT_INVENTORY: 409,
   CURRENCY_SCALE_UNAVAILABLE: 500, // server fault, not a validation failure (coding standards 3.2)
+  OUTBOX_TRANSACTION_REQUIRED: 500, // calling module's fault: append outside a transaction (US-P-10)
+  EVENT_SCHEMA_MISSING: 500, // a topic has no registered schema: relay-side, never the caller's
+  EVENT_INFRASTRUCTURE_UNAVAILABLE: 500, // relay dependency down; the row is fine and keeps its attempts
+  EVENT_SERIALIZATION_FAILED: 500, // relay cannot Avro-encode a row; server side, never the caller's
 };
 
 /** True when the code has an explicit entry. Own-property check: `constructor` is not a code. */

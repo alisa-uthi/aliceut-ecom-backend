@@ -1,0 +1,63 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "InventoryReservationExpired",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "InventoryReservationExpiredPayload",
+        "fields": [
+          {
+            "name": "reservation_id",
+            "type": "string"
+          },
+          {
+            "name": "offer_id",
+            "type": "string"
+          },
+          {
+            "name": "product_id",
+            "type": "string",
+            "doc": "The Elasticsearch document id the search consumer's _update/:productId addresses — the same routing requirement as inventory.changed (§2.12)"
+          },
+          {
+            "name": "order_id",
+            "type": "string"
+          },
+          {
+            "name": "available_qty",
+            "type": "int",
+            "doc": "The absolute on_hand_qty - reserved_qty after the release, read in the same transaction that performed it — not the quantity released. A delta is not idempotent under at-least-once delivery: a redelivered release applied as an increment raises availability a second time, and the sweep's own transaction is the only place the post-release figure is known"
+          },
+          {
+            "name": "released_at",
+            "type": "string",
+            "doc": "ISO 8601"
+          }
+        ]
+      }
+    }
+  ]
+}

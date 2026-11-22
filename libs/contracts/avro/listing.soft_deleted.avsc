@@ -1,0 +1,53 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "ListingSoftDeleted",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "ListingSoftDeletedPayload",
+        "fields": [
+          {
+            "name": "product_id",
+            "type": "string"
+          },
+          {
+            "name": "offer_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "deleted_at",
+            "type": "string",
+            "doc": "ISO 8601"
+          }
+        ]
+      }
+    }
+  ]
+}

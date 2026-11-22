@@ -1,0 +1,77 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "OrderCompleted",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "OrderCompletedPayload",
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "string",
+            "doc": "Parent order UUID (one per checkout)"
+          },
+          {
+            "name": "display_id",
+            "type": "string",
+            "doc": "e.g. ORD-000001042 — rendered by the ET-05 order email"
+          },
+          {
+            "name": "buyer_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the ORDER_COMPLETED in-app notification's recipient_user_id"
+          },
+          {
+            "name": "buyer_email",
+            "type": "string"
+          },
+          {
+            "name": "buyer_name",
+            "type": "string",
+            "doc": "The buyer's full name — ET-05 greets with it"
+          },
+          {
+            "name": "placed_at",
+            "type": "string",
+            "doc": "ISO 8601 — orders.order.placed_at. ET-05 prints when the order was placed, not when it completed, so the completion check carries the order's own timestamp forward"
+          },
+          {
+            "name": "fulfillment_ids",
+            "type": {
+              "type": "array",
+              "items": "string"
+            },
+            "doc": "UUIDs of all fulfillments under this order"
+          },
+          {
+            "name": "completed_at",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}

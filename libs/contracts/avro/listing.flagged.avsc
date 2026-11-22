@@ -1,0 +1,113 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "ListingFlagged",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "ListingFlaggedPayload",
+        "fields": [
+          {
+            "name": "offer_id",
+            "type": "string"
+          },
+          {
+            "name": "product_id",
+            "type": "string"
+          },
+          {
+            "name": "product_title",
+            "type": "string"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "seller_user_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the seller's LISTING_FLAGGED in-app notification's recipient_user_id. The per-admin rows of the same fan-out are addressed from the admin roster, not from the payload (consumer-field-matrix.md § 1)"
+          },
+          {
+            "name": "seller_email",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "moderation_case_id",
+            "type": "string"
+          },
+          {
+            "name": "source",
+            "type": {
+              "type": "enum",
+              "name": "ModerationCaseSource",
+              "symbols": [
+                "KEYWORD_MATCH",
+                "PROHIBITED_CATEGORY",
+                "ADMIN_MANUAL",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            },
+            "default": "UNKNOWN",
+            "doc": "Mirrors admin.moderation_case.source, the moderation_source enum. Not the RemovalCategory enum carried by moderation.listing.removed, which is the admin's removal category and shares only PROHIBITED_CATEGORY with this set. Buyer reports are V2 and have no symbol here. The field default is UNKNOWN, not ADMIN_MANUAL: a missing source must not read back as an admin having acted"
+          },
+          {
+            "name": "flag_reason",
+            "type": "string",
+            "doc": "Human-readable only, never parsed: admin-provided reason text when source = ADMIN_MANUAL, the matched term(s) as prose or the prohibited category name otherwise. Mirrors admin.moderation_case.reason, which is free text"
+          },
+          {
+            "name": "matched_terms",
+            "type": {
+              "type": "array",
+              "items": "string"
+            },
+            "default": [],
+            "doc": "admin.moderation_case.matched_terms — one element per blocklist term the edit tripped, the machine-readable counterpart to flag_reason. Populated for KEYWORD_MATCH; empty for every other source, and empty rather than null so a consumer handles one empty case instead of two (the column is NULL there). Carried in the payload because an audit record that has to be joined back to Postgres to say why a listing was flagged is not self-sufficient — the case row may have been edited or removed by the time the trail is read"
+          },
+          {
+            "name": "admin_user_id",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "UUID of the acting admin; null when source is KEYWORD_MATCH or PROHIBITED_CATEGORY — the platform raised the flag, not a person"
+          },
+          {
+            "name": "flagged_at",
+            "type": "string",
+            "doc": "ISO 8601"
+          }
+        ]
+      }
+    }
+  ]
+}

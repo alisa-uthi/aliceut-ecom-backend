@@ -18,21 +18,71 @@ export const workersEnvSchema = Joi.object({
   LOG_SENSITIVE_KEYS: Joi.string().allow('').optional(),
   LOG_MAX_BODY_BYTES: Joi.number().integer().min(256).default(4096),
   METRICS_PATH: Joi.string().pattern(/^\//).default('/metrics'),
+  // The probe budget must fit inside the total budget: a per-probe timeout above it could never fire.
+  HEALTH_PROBE_TIMEOUT_MS: Joi.number().integer().min(100).default(2000),
+  HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000).min(Joi.ref('HEALTH_PROBE_TIMEOUT_MS')),
+  // Report cache and single-flight window for GET /health; 0 disables the cache.
+  HEALTH_CACHE_MS: Joi.number().integer().min(0).default(2000),
+  // Scheduler check is down when the shortest-interval job has not ticked within this window.
+  WORKERS_SCHEDULER_STALE_MS: Joi.number().integer().positive().default(180000),
 
   DATABASE_URL: Joi.string().uri().required(),
   MONGODB_URI: Joi.string().uri().required(),
   KAFKA_BROKERS: kafkaBrokers.required(),
   SCHEMA_REGISTRY_URL: Joi.string().uri().required(),
   ELASTICSEARCH_NODE: Joi.string().uri().required(),
+  // Health probe target only for now; the orphaned-image sweep (ADR-0004) will also use it.
+  MINIO_ENDPOINT: Joi.string().default('localhost'),
+  SMTP_HOST: Joi.string().default('localhost'),
+  SMTP_PORT: Joi.number().port().default(1025),
   MINIO_PUBLIC_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
   LOGO_URL_TTL_SECONDS: Joi.number().integer().positive().max(604800).default(604800),
   // Must equal the api value: a shorter figure deletes revoked sessions before reuse detection ends.
   JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(604800),
   OUTBOX_POLL_INTERVAL_MS: Joi.number().integer().positive().default(500),
+  // Relay tuning beyond the spec'd poll interval (see the platform README note): claim size, attempt budget, backoff.
+  OUTBOX_BATCH_SIZE: Joi.number().integer().min(1).max(1000).default(100),
+  OUTBOX_MAX_ATTEMPTS: Joi.number().integer().min(1).default(10),
+  OUTBOX_RETRY_BASE_MS: Joi.number().integer().min(1).default(500),
+  OUTBOX_RETRY_MAX_MS: Joi.number().integer().min(1).default(60000),
+  // A pass takes no new row after this long, bounding how long it holds the lock and its transaction.
+  OUTBOX_PASS_DEADLINE_MS: Joi.number().integer().min(100).default(3000),
+  // Passes a topic may be skipped for a missing schema before it starts spending row attempts.
+  OUTBOX_MISSING_SCHEMA_MAX_PASSES: Joi.number().integer().min(1).default(20),
+  // stop() waits this long for the pass in flight; keep it below Docker's 10 s stop grace.
+  OUTBOX_STOP_TIMEOUT_MS: Joi.number().integer().min(100).max(9500).default(8000),
+  // kafkajs refuses an idempotent producer with retries 0, so 1 is the floor.
+  KAFKA_PRODUCER_RETRIES: Joi.number().integer().min(1).max(10).default(2),
+  KAFKA_REQUEST_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
+  KAFKA_CONNECTION_TIMEOUT_MS: Joi.number().integer().min(500).default(3000),
+  // Workers DataSource: pool and server-side time limits (hung statements must not hold locks).
+  DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(10),
+  DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
+  DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
+  DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),
-});
+})
+  .custom((env: Record<string, number>, helpers) => {
+    if (env['OUTBOX_RETRY_BASE_MS']! > env['OUTBOX_RETRY_MAX_MS']!) {
+      return helpers.message({
+        custom: `OUTBOX_RETRY_BASE_MS (${env['OUTBOX_RETRY_BASE_MS']}) must not exceed OUTBOX_RETRY_MAX_MS (${env['OUTBOX_RETRY_MAX_MS']})`,
+      });
+    }
+    // A pass holds its transaction for the deadline plus one send that may still be retrying; the
+    // server-side idle-in-transaction limit must outlast that, or Postgres kills a healthy pass.
+    const worstPassMs = env['OUTBOX_PASS_DEADLINE_MS']! + (env['KAFKA_PRODUCER_RETRIES']! + 1) * env['KAFKA_REQUEST_TIMEOUT_MS']!;
+    if (env['DB_IDLE_IN_TRANSACTION_TIMEOUT_MS']! <= worstPassMs) {
+      return helpers.message({
+        custom:
+          `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS (${env['DB_IDLE_IN_TRANSACTION_TIMEOUT_MS']}) must exceed OUTBOX_PASS_DEADLINE_MS + ` +
+          `(KAFKA_PRODUCER_RETRIES + 1) * KAFKA_REQUEST_TIMEOUT_MS (${worstPassMs}), the longest a relay pass can hold its transaction`,
+      });
+    }
+    return env;
+  })
+  .messages({ 'object.custom': '{{#error.message}}' });
 
 /** Every variable that has no default and is required for `workers`. */
 export const WORKERS_REQUIRED_VARS = [

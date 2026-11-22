@@ -24,6 +24,10 @@ export const apiEnvSchema = Joi.object({
   LOG_SENSITIVE_KEYS: Joi.string().allow('').optional(),
   LOG_MAX_BODY_BYTES: Joi.number().integer().min(256).default(4096),
   METRICS_PATH: Joi.string().pattern(/^\//).default('/metrics'),
+  HEALTH_PROBE_TIMEOUT_MS: Joi.number().integer().min(100).default(2000),
+  HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000).min(Joi.ref('HEALTH_PROBE_TIMEOUT_MS')),
+  // Report cache and single-flight window for GET /health; 0 disables the cache.
+  HEALTH_CACHE_MS: Joi.number().integer().min(0).default(2000),
 
   DATABASE_URL: Joi.string().uri().required(),
   MONGODB_URI: Joi.string().uri().required(),

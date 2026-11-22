@@ -1,0 +1,95 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "FulfillmentDelivered",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "FulfillmentDeliveredPayload",
+        "fields": [
+          {
+            "name": "order_id",
+            "type": "string"
+          },
+          {
+            "name": "fulfillment_id",
+            "type": "string"
+          },
+          {
+            "name": "display_id",
+            "type": "string"
+          },
+          {
+            "name": "buyer_id",
+            "type": "string",
+            "doc": "UUID of identity.user — the DELIVERY_UPDATE in-app notification's recipient_user_id"
+          },
+          {
+            "name": "buyer_email",
+            "type": "string",
+            "doc": "ET-03 is addressed to it; the scheduler holds the fulfillment's buyer snapshot and the consumer may not read identity.user"
+          },
+          {
+            "name": "buyer_name",
+            "type": "string",
+            "doc": "The buyer's full name — ET-03 greets with it"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "delivered_at",
+            "type": "string"
+          },
+          {
+            "name": "seller_name",
+            "type": "string"
+          },
+          {
+            "name": "items",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "DeliveredItem",
+                "fields": [
+                  {
+                    "name": "product_title",
+                    "type": "string"
+                  },
+                  {
+                    "name": "quantity",
+                    "type": "int"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

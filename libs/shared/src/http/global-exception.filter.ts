@@ -11,6 +11,7 @@ import {
   type ErrorEnvelope,
   type FieldError,
 } from '../errors/error-envelope';
+import { ServiceUnavailableError } from '../errors/shared-errors';
 import { buildSanitizer, DEFAULT_MAX_BODY_BYTES, DEFAULT_SENSITIVE_KEYS, type Sanitizer } from '../logger/log-sanitizer';
 
 const SERVER_ERROR_FLOOR = 500;
@@ -114,11 +115,18 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
     if (body.statusCode >= SERVER_ERROR_FLOOR) {
       // The operator needs the diagnosis; the client never sees `context` or the real message.
-      this.logServerError('AppError', exception, { code: exception.code, detail: exception.context });
-      return {
-        status: body.statusCode,
-        body: { statusCode: body.statusCode, error: exception.code, message: body.message },
-      };
+      if (exception instanceof ServiceUnavailableError) {
+        // An expected, repeated condition (a down dependency probed every few seconds by a
+        // healthcheck): one warn line, never an error-level line per probe.
+        this.logUnavailable(exception);
+      } else {
+        this.logServerError('AppError', exception, { code: exception.code, detail: exception.context });
+      }
+      const clientBody: ErrorEnvelope = { statusCode: body.statusCode, error: exception.code, message: body.message };
+      if (exception instanceof ServiceUnavailableError && exception.data !== undefined) {
+        clientBody.data = exception.data;
+      }
+      return { status: body.statusCode, body: clientBody };
     }
     return { status: body.statusCode, body };
   }
@@ -151,6 +159,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const message = typeof raw === 'string' ? raw : exception.message;
     return { status, body: { statusCode: status, error: statusErrorCode(status), message } };
+  }
+
+  private logUnavailable(exception: ServiceUnavailableError): void {
+    try {
+      this.logger.warn({ message: 'Service unavailable', context: { code: exception.code, detail: this.sanitize(exception.context ?? {}) } });
+    } catch {
+      // Logging must never mask the original failure or break the response.
+    }
   }
 
   private logServerError(kind: string, error: Error | undefined, detail: Record<string, unknown>): void {

@@ -1,0 +1,269 @@
+{
+  "components": {
+    "schemas": {
+      "CheckReportDto": {
+        "properties": {
+          "fatal": {
+            "description": "A fatal check being down makes the process not ready (503)",
+            "example": true,
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Probe error text; never a connection string or credential",
+            "example": "timeout",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "example": "up",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "fatal"
+        ],
+        "type": "object"
+      },
+      "CursorPageMetaDto": {
+        "properties": {
+          "hasMore": {
+            "example": true,
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "description": "Opaque token for the next page; null when hasMore is false",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object"
+      },
+      "ErrorEnvelopeDto": {
+        "properties": {
+          "error": {
+            "description": "Upper-snake status name or AppError code",
+            "example": "BAD_REQUEST",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Present only on 400 validation failures",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorDto"
+            },
+            "type": "array"
+          },
+          "message": {
+            "example": "Validation failed",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 400,
+            "type": "number"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message"
+        ],
+        "type": "object"
+      },
+      "FieldErrorDto": {
+        "properties": {
+          "field": {
+            "example": "email",
+            "type": "string"
+          },
+          "message": {
+            "example": "must be an email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "type": "object"
+      },
+      "HealthDataDto": {
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CheckReportDto"
+            },
+            "description": "Keyed by dependency: postgres, redis, mongodb, elasticsearch, kafka, schemaRegistry, minio",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "example": "ok",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "type": "object"
+      },
+      "HealthResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HealthDataDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "HealthUnavailableDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HealthDataDto"
+          },
+          "error": {
+            "description": "Upper-snake status name or AppError code",
+            "example": "BAD_REQUEST",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Present only on 400 validation failures",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorDto"
+            },
+            "type": "array"
+          },
+          "message": {
+            "example": "Validation failed",
+            "type": "string"
+          },
+          "statusCode": {
+            "example": 400,
+            "type": "number"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "data"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "contact": {},
+    "description": "AliceUT Phase 1 REST API. Amounts are decimal strings, lists are cursor-paginated ({ data, meta }), and every error is { statusCode, error, message }.",
+    "title": "AliceUT API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "description": "PUBLIC. Probes every runtime dependency in parallel.",
+        "operationId": "Platform_getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            },
+            "description": "Every fatal check is up; status is ok or degraded"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthUnavailableDto"
+                }
+              }
+            },
+            "description": "A fatal dependency is down"
+          }
+        },
+        "summary": "Liveness and readiness probe",
+        "tags": [
+          "Platform"
+        ]
+      }
+    }
+  },
+  "servers": [],
+  "tags": [
+    {
+      "description": "",
+      "name": "Identity"
+    },
+    {
+      "description": "",
+      "name": "Auth"
+    },
+    {
+      "description": "",
+      "name": "Profile"
+    },
+    {
+      "description": "",
+      "name": "Catalog"
+    },
+    {
+      "description": "",
+      "name": "Pricing"
+    },
+    {
+      "description": "",
+      "name": "Search"
+    },
+    {
+      "description": "",
+      "name": "Cart"
+    },
+    {
+      "description": "",
+      "name": "Orders"
+    },
+    {
+      "description": "",
+      "name": "Seller"
+    },
+    {
+      "description": "",
+      "name": "Admin"
+    },
+    {
+      "description": "",
+      "name": "Notifications"
+    },
+    {
+      "description": "",
+      "name": "Platform"
+    }
+  ]
+}

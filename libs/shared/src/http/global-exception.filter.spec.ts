@@ -14,7 +14,7 @@ import {
 
 import { GlobalExceptionFilter } from './global-exception.filter';
 import { AppError } from '../errors/app-error';
-import { InvalidCursorError, NotFoundError } from '../errors/shared-errors';
+import { InvalidCursorError, NotFoundError, ServiceUnavailableError } from '../errors/shared-errors';
 
 
 class CurrencyScaleUnavailableError extends AppError {
@@ -234,6 +234,43 @@ describe('GlobalExceptionFilter', () => {
       expect(line).toContain('currencyCode');
       expect(line).toContain('pricing.currency');
       expect(line).not.toContain('must-be-masked');
+    });
+  });
+
+  describe('ServiceUnavailableError', () => {
+    it('should answer 503 SERVICE_UNAVAILABLE and return its public data but never its context', () => {
+      const { run } = setup();
+      const report = { status: 'down', checks: { postgres: { state: 'down', fatal: true, reason: 'timeout' } } };
+
+      const out = run(new ServiceUnavailableError(undefined, report, { internal: 'conn-string-here' }));
+
+      expect(out.status).toBe(503);
+      expect(out.body).toEqual({
+        statusCode: 503,
+        error: 'SERVICE_UNAVAILABLE',
+        message: 'One or more required dependencies are unavailable',
+        data: report,
+      });
+      expect(JSON.stringify(out.body)).not.toContain('conn-string-here');
+    });
+
+    it('should omit data when none was given, and map the code with no unmapped-code warning', () => {
+      const { run, logger } = setup();
+
+      const out = run(new ServiceUnavailableError('Try later.'));
+
+      expect(out.body).toEqual({ statusCode: 503, error: 'SERVICE_UNAVAILABLE', message: 'Try later.' });
+      expect(logger.warn).not.toHaveBeenCalledWith(expect.objectContaining({ message: 'AppError code missing from APP_ERROR_STATUS_MAP' }));
+    });
+
+    it('should log it at warn, never error: a down dependency probed every few seconds must not flood error logs (C5f)', () => {
+      const { run, logger } = setup();
+
+      const out = run(new ServiceUnavailableError(undefined, { status: 'down' }, { internal: 'x' }));
+
+      expect(out.status).toBe(503);
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Service unavailable' }));
     });
   });
 

@@ -58,3 +58,20 @@ export class SellerSuspendedError extends AppError {
     super('Seller account is suspended.');
   }
 }
+
+/**
+ * A required dependency is down (health probe, api-design/health.md). `data` is the one public
+ * payload an AppError may carry: the exception filter returns it under `data` on the 503 body,
+ * so it must never hold anything an operator would not publish. `context` stays private.
+ */
+export class ServiceUnavailableError extends AppError {
+  readonly code = 'SERVICE_UNAVAILABLE';
+
+  constructor(
+    message = 'One or more required dependencies are unavailable',
+    readonly data?: unknown,
+    context?: Record<string, unknown>,
+  ) {
+    super(message, context);
+  }
+}

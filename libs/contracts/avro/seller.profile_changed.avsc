@@ -1,0 +1,51 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "SellerProfileChanged",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "SellerProfileChangedPayload",
+        "fields": [
+          {
+            "name": "seller_id",
+            "type": "string",
+            "doc": "UUID of seller.seller_profile — the partition key, and the value the _update_by_query matches against offers[].seller_profile_id"
+          },
+          {
+            "name": "seller_name",
+            "type": "string",
+            "doc": "The new seller.seller_profile.business_name. The same field offer.changed carries (§2.11), under the same name, so the consumer writes the identical index field from either event"
+          },
+          {
+            "name": "changed_at",
+            "type": "string",
+            "doc": "ISO 8601 — the updating transaction's own timestamp, equal to occurred_at"
+          }
+        ]
+      }
+    }
+  ]
+}

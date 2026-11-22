@@ -1,0 +1,94 @@
+{
+  "namespace": "com.aliceut.events",
+  "type": "record",
+  "name": "InventoryChanged",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string"
+    },
+    {
+      "name": "event_type",
+      "type": "string"
+    },
+    {
+      "name": "event_version",
+      "type": "int"
+    },
+    {
+      "name": "occurred_at",
+      "type": "string"
+    },
+    {
+      "name": "correlation_id",
+      "type": "string"
+    },
+    {
+      "name": "payload",
+      "type": {
+        "type": "record",
+        "name": "InventoryChangedPayload",
+        "fields": [
+          {
+            "name": "offer_id",
+            "type": "string"
+          },
+          {
+            "name": "product_id",
+            "type": "string",
+            "doc": "The Elasticsearch document id the search consumer's _update/:productId addresses. The index holds product documents and availability lives on an entry inside offers[], so without it the write has no address and the consumer would have to read catalog.offer to find one"
+          },
+          {
+            "name": "seller_id",
+            "type": "string"
+          },
+          {
+            "name": "on_hand_qty",
+            "type": "int"
+          },
+          {
+            "name": "reserved_qty",
+            "type": "int"
+          },
+          {
+            "name": "available_qty",
+            "type": "int"
+          },
+          {
+            "name": "change_reason",
+            "type": {
+              "type": "enum",
+              "name": "InventoryChangeReason",
+              "symbols": [
+                "MANUAL_UPDATE",
+                "BULK_UPDATE",
+                "RESERVATION",
+                "SHIPMENT",
+                "REFUND_RESTORE",
+                "CANCEL_RESTORE",
+                "UNKNOWN"
+              ],
+              "default": "UNKNOWN"
+            },
+            "doc": "RESERVATION covers the reserved_qty increase a checkout applies when a fulfillment is placed (§2.4); SHIPMENT is the on_hand_qty and reserved_qty decrement at shipment (§2.5), which leaves available_qty unchanged; REFUND_RESTORE and CANCEL_RESTORE are written by the inventory consumers in §2.7 and §2.16. Reservation expiry is reported by inventory.reservation_expired (§2.19), not by this topic"
+          },
+          {
+            "name": "delta",
+            "type": "int",
+            "default": 0,
+            "doc": "Signed change to on_hand_qty this event represents — negative for a decrement, and therefore 0 on RESERVATION, REFUND_RESTORE and CANCEL_RESTORE, which move reserved_qty only (§2.4, §2.7, §2.16). It is the change to on_hand_qty specifically, never to whichever quantity happened to move, so delta: 0 on a reservation document is the correct value and not a missing one; change_reason carries the meaning there. Present so every audit document is self-sufficient: absolute quantities alone force a reader to diff consecutive documents, which fails on the oldest document in a retention window because it has no predecessor. The field default is registry compatibility only — every producer writes this field"
+          },
+          {
+            "name": "adjustment_reason",
+            "type": [
+              "null",
+              "string"
+            ],
+            "default": null,
+            "doc": "Free text, at most 500 characters, from PATCH /seller/inventory/:offerId — the seller's own note on why they changed the figure (user-stories/seller.md: on_hand editable inline with reason logged). Present on MANUAL_UPDATE when the seller supplied one and null otherwise; the bulk CSV path always sets it null because the CSV format has no reason column and BULK_UPDATE already says how the change arrived, so a null on a BULK_UPDATE document is the value and not lost data. Carried in the payload because the audit write happens in a consumer (FR-P-11) — a reason left out of the event is logged nowhere, there being no inline write to fall back on"
+          }
+        ]
+      }
+    }
+  ]
+}
