@@ -155,12 +155,12 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+        run: gitleaks git --redact --no-banner --log-opts="${BASE_SHA}..${HEAD_SHA}" .
       - name: Scan full history
         if: github.event_name == 'push'
-        run: gitleaks git --config .gitleaks.toml --redact --no-banner .
+        run: gitleaks git --redact --no-banner .
       - name: Scan working tree
-        run: gitleaks dir --config .gitleaks.toml --redact --no-banner .
+        run: gitleaks dir --redact --no-banner .
 
   # TODO(claude-design-review): guidelines/git-workflow.md section 7.3 specifies a
   # `claude-design-review` job (PRs only, needs ANTHROPIC_API_KEY secret, non-blocking).

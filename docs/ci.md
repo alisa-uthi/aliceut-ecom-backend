@@ -9,7 +9,7 @@ Workflow: `.github/workflows/ci.yml`. Spec: `aliceut-ecom-document/guidelines/gi
 | `build-and-test` | PR, push to main | `npm ci`, `npm run typecheck`, `nx run-many -t lint` (money rule), `nx run-many -t test` (unit and no-container specs, coverage floors from each project's jest config), `nx run-many -t build`, OpenAPI drift check. The Nx task cache (`.nx/cache`) is restored and saved keyed on the lockfile |
 | `integration` | push to main only | `npm run test:integration`: the `*.integration.spec.ts` specs, which start a real Postgres through testcontainers (Docker is available on `ubuntu-24.04`). **Not a required check** and never runs on a pull request |
 | `commitlint` | PR only | PR title and every PR commit against `commitlint.config.js` (Conventional Commits, scope-enum from git-workflow 7.2). Installs only `@commitlint/cli` and `@commitlint/config-conventional`, at the versions pinned in `package.json` |
-| `secret-scan` | PR, push to main | gitleaks (pinned 8.30.1, checksum-verified) with `.gitleaks.toml`; self-test, commit-range scan, working-tree scan. US-P-08 |
+| `secret-scan` | PR, push to main | gitleaks (pinned 8.30.1, checksum-verified) with its default rules and no allowlist; self-test, commit-range scan, working-tree scan. US-P-08 |
 
 The `claude-design-review` job (git-workflow 7.3) is not added: it needs the `ANTHROPIC_API_KEY` secret. A TODO in the workflow marks the place.
 
