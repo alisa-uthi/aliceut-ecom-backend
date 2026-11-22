@@ -164,9 +164,9 @@ describe('OutboxRelay: a topic with no registered schema (item 1)', () => {
     await relay.runOnce();
     await relay.runOnce();
 
-    const lines = errors.mock.calls.filter((c) => c[1] === 'outbox topic has no registered schema, skipping it');
+    const lines = errors.mock.calls.filter((c) => (c[0] as { message?: string }).message === 'outbox topic has no registered schema, skipping it');
     expect(lines).toHaveLength(1);
-    expect(lines[0]?.[0]).toMatchObject({ topic: 'poison.topic' });
+    expect(lines[0]?.[0]).toMatchObject({ context: { topic: 'poison.topic' } });
   });
 });
 
@@ -182,8 +182,10 @@ describe('OutboxRelay: a terminal failure is always logged (item 7)', () => {
     row.idle_ms = 10_000_000;
     await relay.runOnce(); // attempt 3, terminal
 
-    const lines = errors.mock.calls.filter((c) => c[1] === 'outbox row failed').map((c) => c[0] as { terminal: boolean });
-    expect(lines.map((l) => l.terminal)).toEqual([false, true]);
+    const lines = errors.mock.calls
+      .map((c) => c[0] as { message: string; context: { terminal: boolean } })
+      .filter((l) => l.message === 'outbox row failed');
+    expect(lines.map((l) => l.context.terminal)).toEqual([false, true]);
   });
 
   it('should still collapse an identical repeat of the same non-terminal failure', async () => {
@@ -195,7 +197,7 @@ describe('OutboxRelay: a terminal failure is always logged (item 7)', () => {
 
     await relay.runOnce();
 
-    expect(errors.mock.calls.filter((c) => c[1] === 'outbox row failed')).toHaveLength(1);
+    expect(errors.mock.calls.filter((c) => (c[0] as { message?: string }).message === 'outbox row failed')).toHaveLength(1);
   });
 });
 

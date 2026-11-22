@@ -120,7 +120,7 @@ export class MetricsRegistry {
       await Promise.all(this.collectors.map((c) => this.collectSafely(c.name, c.gauge, c.collect)));
       return { status: 200, contentType: this.registry.contentType, body: await this.registry.metrics() };
     } catch (error) {
-      this.logger.error({ err: error instanceof Error ? error.message : String(error) }, 'metrics render failed');
+      this.logger.error({ message: 'metrics render failed', context: { error: error instanceof Error ? error.message : String(error) } });
       return { status: 500, contentType: 'text/plain; charset=utf-8', body: 'metrics unavailable\n' };
     }
   }
@@ -153,11 +153,14 @@ export class MetricsRegistry {
       const outcome = await Promise.race([Promise.resolve(collect(gauge)).then(() => 'done' as const), deadline]);
       if (outcome === 'timeout') {
         this.dropSeries(gauge);
-        this.logger.warn({ metric: name }, 'metric collect timed out; the series is absent from this scrape');
+        this.logger.warn({ message: 'metric collect timed out; the series is absent from this scrape', context: { metric: name } });
       }
     } catch (error) {
       this.dropSeries(gauge);
-      this.logger.warn({ metric: name, err: error instanceof Error ? error.message : String(error) }, 'metric collect failed; the series is absent from this scrape');
+      this.logger.warn({
+        message: 'metric collect failed; the series is absent from this scrape',
+        context: { metric: name, error: error instanceof Error ? error.message : String(error) },
+      });
     } finally {
       clearTimeout(timer);
     }

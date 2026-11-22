@@ -11,7 +11,7 @@ import {
   type IOutboxRelayStore,
   type OutboxClaim,
 } from '@lib/platform';
-import { runWithCorrelation } from '@lib/shared';
+import { buildSanitizer, DEFAULT_MAX_BODY_BYTES, DEFAULT_SENSITIVE_KEYS, runWithCorrelation } from '@lib/shared';
 
 import { isInfrastructureError, isSchemaMissingError } from './infrastructure-error';
 import { OnceEvery } from './once-every';
@@ -158,7 +158,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     });
     try {
       await Promise.race([
-        this.publisher.close().catch((error: unknown) => this.logger.warn({ err: errorText(error) }, 'outbox publisher close failed')),
+        this.publisher.close().catch((error: unknown) => this.logger.warn({ message: 'outbox publisher close failed', context: { error: errorText(error) } })),
         timedOut,
       ]);
     } finally {
@@ -182,7 +182,10 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     try {
       const outcome = await Promise.race([this.loop.then(() => 'done' as const), timedOut]);
       if (outcome === 'timeout') {
-        this.logger.warn({ stopTimeoutMs: this.settings.stopTimeoutMs }, 'outbox relay pass did not finish in time; abandoning it');
+        this.logger.warn({
+          message: 'outbox relay pass did not finish in time; abandoning it',
+          context: { stopTimeoutMs: this.settings.stopTimeoutMs },
+        });
       }
     } finally {
       clearTimeout(timer);
@@ -242,7 +245,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
         if (isInfrastructureError(error)) {
           // Not the row's fault: keep its attempts, keep what this pass already published, stop.
           result.infrastructureFailure = true;
-          this.logFailure('outbox relay: infrastructure unavailable, backing off', error, { eventId: row.id, topic: row.topic });
+          this.logFailure('outbox relay: infrastructure unavailable, backing off', error, {}, '', row);
           break;
         }
         blockedKeys.add(row.key);
@@ -253,7 +256,9 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
       if (await claim.markPublished(row.id)) {
         result.published += 1;
       } else {
-        this.logger.warn({ eventId: row.id }, 'outbox row was no longer PENDING when marked published');
+        runWithCorrelation(row.correlation_id, () =>
+          this.logger.warn({ message: 'outbox row was no longer PENDING when marked published', context: rowContext(row) }),
+        );
       }
     }
     return result;
@@ -272,7 +277,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     const state = { attemptSpent: false };
     missingTopics.set(row.topic, state);
     result.schemaMissing += 1;
-    this.logFailure('outbox topic has no registered schema, skipping it', error, { topic: row.topic, passes }, row.topic);
+    this.logFailure('outbox topic has no registered schema, skipping it', error, { passes }, row.topic, row);
     if (this.budgetSpent(row.topic)) {
       state.attemptSpent = true;
       await this.spendAttempt(claim, row, error, result);
@@ -291,7 +296,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
     await claim.recordFailure(row.id, attempts, terminal);
     result.failed += 1;
     result.exhausted += terminal ? 1 : 0;
-    this.logFailure('outbox row failed', error, { eventId: row.id, topic: row.topic, attempts, terminal }, `${row.id}:${String(terminal)}`);
+    this.logFailure('outbox row failed', error, { attempts, terminal }, `${row.id}:${String(terminal)}`, row);
   }
 
   private async send(row: ClaimedOutboxRow, deadline: number): Promise<void> {
@@ -367,12 +372,35 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
    * `scope` makes the dedupe key specific (an event id plus whether the failure was terminal, or a
    * topic), so a terminal "row FAILED" line is never suppressed by an earlier non-terminal one.
    */
-  private logFailure(message: string, error: unknown, fields: Record<string, unknown>, scope = ''): void {
+  private logFailure(message: string, error: unknown, fields: Record<string, unknown>, scope = '', row?: ClaimedOutboxRow): void {
     const text = errorText(error);
     if (this.errorLogs.shouldRun(`${message}:${scope}:${text}`)) {
-      this.logger.error({ ...fields, err: text }, message);
+      const context = { ...(row === undefined ? {} : rowContext(row)), ...fields, error: text };
+      const write = (): void => this.logger.error({ message, context });
+      // A row-level failure is logged inside the row's correlation context, so the line carries the
+      // originating request's correlationId and can be followed from the API to the broker.
+      if (row === undefined) {
+        write();
+      } else {
+        runWithCorrelation(row.correlation_id, write);
+      }
     }
   }
+}
+
+/** Same masking and size cap as HTTP bodies: the payload of an outbox row can hold personal data. */
+const sanitizePayload = buildSanitizer(new Set(DEFAULT_SENSITIVE_KEYS), DEFAULT_MAX_BODY_BYTES);
+
+/** The fields every row-level relay line carries under `context`, so one Grafana table can show them all. */
+function rowContext(row: ClaimedOutboxRow): Record<string, unknown> {
+  return {
+    eventId: row.id,
+    eventType: row.event_type,
+    eventVersion: row.event_version,
+    topic: row.topic,
+    key: row.key,
+    payload: sanitizePayload(row.payload),
+  };
 }
 
 function errorText(error: unknown): string {

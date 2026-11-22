@@ -184,7 +184,7 @@ export class OutboxRelayTypeOrmStore implements IOutboxRelayStore {
       return undefined;
     } catch (error) {
       // A killed relay's connection is already gone and Postgres has rolled back for us.
-      this.logger.warn(`outbox relay rollback failed: ${errorText(error)}`);
+      this.logger.warn({ message: 'outbox relay rollback failed', context: { error: errorText(error) } });
       return error instanceof Error ? error : new Error(errorText(error));
     }
   }
@@ -202,7 +202,7 @@ export class OutboxRelayTypeOrmStore implements IOutboxRelayStore {
         await runner.release();
       }
     } catch (error) {
-      this.logger.warn(`outbox relay release failed: ${errorText(error)}`);
+      this.logger.warn({ message: 'outbox relay release failed', context: { error: errorText(error) } });
     }
   }
 }
