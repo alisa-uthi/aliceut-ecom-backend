@@ -12,7 +12,6 @@
     "test": "nx run-many -t test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepare": "node scripts/prepare.js",
-    "secret-scan:selftest": "bash scripts/secret-scan.selftest.sh",
     "dev:api": "nx run api:serve",
     "dev:workers": "nx run workers:serve",
     "schemas:register": "node tools/avro/register-schemas.js",

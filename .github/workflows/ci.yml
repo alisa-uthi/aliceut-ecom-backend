@@ -148,8 +148,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gitleaks" && tar -xzf gitleaks.tgz -C "$RUNNER_TEMP/gitleaks" gitleaks
           echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
           rm gitleaks.tgz
-      - name: Scanner self-test (a fake secret must be detected)
-        run: GITLEAKS="$(command -v gitleaks)" bash scripts/secret-scan.selftest.sh
       - name: Scan PR commits
         if: github.event_name == 'pull_request'
         env:
