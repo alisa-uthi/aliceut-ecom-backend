@@ -1,0 +1,20 @@
+DROP INDEX IF EXISTS orders.ix_payment_attempt_idempotency_key_id;
+DROP INDEX IF EXISTS orders.ix_payment_attempt_fulfillment_id;
+DROP TABLE IF EXISTS orders.payment_attempt;
+DROP INDEX IF EXISTS orders.ix_fulfillment_item_offer_id;
+DROP INDEX IF EXISTS orders.ix_fulfillment_item_fulfillment_id;
+DROP TABLE IF EXISTS orders.fulfillment_item;
+DROP INDEX IF EXISTS orders.ix_fulfillment_seller_status_placed;
+DROP INDEX IF EXISTS orders.ix_fulfillment_order_id;
+DROP TABLE IF EXISTS orders.fulfillment;
+-- order and idempotency_key reference each other: break the loop before dropping either.
+ALTER TABLE IF EXISTS orders.idempotency_key DROP CONSTRAINT IF EXISTS fk_idempotency_key_order;
+DROP INDEX IF EXISTS orders.ix_idempotency_key_order_id;
+DROP INDEX IF EXISTS orders.ix_order_idempotency_key_id;
+DROP INDEX IF EXISTS orders.ix_order_buyer_placed;
+DROP TABLE IF EXISTS orders."order";
+DROP INDEX IF EXISTS orders.ix_idempotency_key_expires_at;
+DROP TABLE IF EXISTS orders.idempotency_key;
+DROP SEQUENCE IF EXISTS orders.tracking_display_seq;
+DROP SEQUENCE IF EXISTS orders.fulfillment_display_seq;
+DROP SEQUENCE IF EXISTS orders.order_display_seq;
