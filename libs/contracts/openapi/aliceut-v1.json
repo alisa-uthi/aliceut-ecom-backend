@@ -47,6 +47,94 @@
         ],
         "type": "object"
       },
+      "EffectivePriceDto": {
+        "properties": {
+          "amount": {
+            "description": "The resolved price row's amount, at the offer currency's minor-unit scale",
+            "example": "99.99",
+            "type": "string"
+          },
+          "compareAtAmount": {
+            "description": "The live LIST amount when priceType is SALE, for a struck-through price; otherwise null",
+            "example": "119.99",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "description": "The offer's native pricing currency",
+            "example": "USD",
+            "type": "string"
+          },
+          "displayAmount": {
+            "description": "Null only when no FX row exists for the pair",
+            "example": "3440.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "fxAsOf": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxRate": {
+            "description": "Null when the display currency is the offer currency, or no FX row exists",
+            "example": "34.40000000",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxStale": {
+            "description": "True when the stored rate is older than FX_STALE_AFTER_HOURS; null when there is no rate",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "priceType": {
+            "enum": [
+              "LIST",
+              "SALE"
+            ],
+            "type": "string"
+          },
+          "saleEndsAt": {
+            "description": "When the live SALE ends; null for LIST",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "amount",
+          "currency",
+          "priceType",
+          "compareAtAmount",
+          "saleEndsAt",
+          "displayCurrency",
+          "displayAmount",
+          "fxRate",
+          "fxAsOf",
+          "fxStale"
+        ],
+        "type": "object"
+      },
+      "EffectivePriceResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EffectivePriceDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "ErrorEnvelopeDto": {
         "properties": {
           "error": {
@@ -211,6 +299,68 @@
         "summary": "Liveness and readiness probe",
         "tags": [
           "Platform"
+        ]
+      }
+    },
+    "/api/v1/pricing/offers/{offerId}/effective-price": {
+      "get": {
+        "description": "PUBLIC. A live SALE wins over LIST. The `currency` query parameter only chooses the display currency: an offer has one pricing currency, so it plays no part in choosing the price row.",
+        "operationId": "Pricing_getEffectivePrice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The buyer's requested display currency. It never chooses the price row: an offer has exactly one pricing currency.",
+            "in": "query",
+            "name": "currency",
+            "required": true,
+            "schema": {
+              "example": "THB",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePriceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The offer does not exist or is not ACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Currency not supported, or the offer has no active price"
+          }
+        },
+        "summary": "Resolve the effective price of an offer",
+        "tags": [
+          "Pricing"
         ]
       }
     }

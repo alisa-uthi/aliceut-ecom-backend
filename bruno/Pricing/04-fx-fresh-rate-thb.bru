@@ -1,0 +1,25 @@
+meta {
+  name: FX display: fresh rate, THB
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price?currency=THB
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.amount: eq "99.99"
+  res.body.data.currency: eq USD
+  res.body.data.displayCurrency: eq THB
+  res.body.data.displayAmount: eq "3439.66"
+  res.body.data.fxRate: eq "34.40000000"
+  res.body.data.fxStale: eq false
+}
+
+docs {
+  99.99 x 34.4 = 3439.656, rounded once half-up to THB scale 2 = 3439.66. The price row and currency do not change with the display currency.
+}

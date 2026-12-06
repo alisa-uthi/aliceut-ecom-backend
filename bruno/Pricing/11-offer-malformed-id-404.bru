@@ -1,0 +1,20 @@
+meta {
+  name: 404: malformed offer id
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/pricing/offers/not-a-uuid/effective-price?currency=USD
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 404
+  res.body.error: eq OFFER_NOT_FOUND
+}
+
+docs {
+  A malformed id matches nothing, so it is a 404 (answered without querying the database), not a 500.
+}

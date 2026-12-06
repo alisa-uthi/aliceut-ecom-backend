@@ -30,6 +30,13 @@ export const apiEnvSchema = Joi.object({
   HEALTH_CACHE_MS: Joi.number().integer().min(0).default(2000),
 
   DATABASE_URL: Joi.string().uri().required(),
+  // Api DataSource: pool and server-side time limits (a hung statement must not hold a connection).
+  DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(10),
+  DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
+  DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
+  DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
+  // A stored FX rate older than this many hours is still returned, marked stale (api-design/pricing.md).
+  FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(24),
   MONGODB_URI: Joi.string().uri().required(),
   REDIS_URL: Joi.string().uri().optional(),
   REDIS_HOST: Joi.string().optional(),
