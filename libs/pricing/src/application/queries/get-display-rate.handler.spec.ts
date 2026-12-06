@@ -62,6 +62,12 @@ describe('GetDisplayRateHandler', () => {
     await expect(run(handler, 'USD', code)).rejects.toBeInstanceOf(CurrencyNotSupportedError);
   });
 
+  it.each(['EUR', 'BHD'])('should answer a client error when the unsupported currency %s is both native and display', async (code) => {
+    const { handler } = build(null);
+
+    await expect(run(handler, code, code)).rejects.toBeInstanceOf(CurrencyNotSupportedError);
+  });
+
   it('should answer a server fault when the native currency has no reference row', async () => {
     const { handler } = build(null);
 

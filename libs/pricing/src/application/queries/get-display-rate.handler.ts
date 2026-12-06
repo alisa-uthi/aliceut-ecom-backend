@@ -38,12 +38,14 @@ export class GetDisplayRateHandler {
     const currencies = await this.repository.findCurrencies([query.nativeCurrency, query.displayCurrency]);
     const native = currencies.find((c) => c.code === query.nativeCurrency);
     const display = currencies.find((c) => c.code === query.displayCurrency);
-    if (native === undefined) {
-      throw new CurrencyScaleUnavailableError(query.nativeCurrency);
-    }
-    // A currency sellers cannot price in is a client error, as on effective-price, not a server fault.
+    // The requested currency is checked first: a currency sellers cannot price in is a client error
+    // (422, as on effective-price) even when it is also the native one. A missing native row is a
+    // server fault: an indexed offer always has one.
     if (display === undefined || !display.isSellerPriceAllowed) {
       throw new CurrencyNotSupportedError(query.displayCurrency);
+    }
+    if (native === undefined) {
+      throw new CurrencyScaleUnavailableError(query.nativeCurrency);
     }
     const scales = { nativeScale: native.minorUnitScale, displayScale: display.minorUnitScale };
 
