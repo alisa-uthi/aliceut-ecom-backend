@@ -183,6 +183,120 @@ describe('phase-1 migrations (real Postgres)', () => {
     ]);
   });
 
+  describe('catalog schema (0006)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertCategory = async (slug: string, parent: string | null = null, prohibited = false): Promise<string> => {
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.category (parent_id, name, slug, is_prohibited, created_at, updated_at)
+         VALUES (${parent ? `'${parent}'` : 'NULL'}, '${slug}', '${slug}', ${prohibited}, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+    const insertProduct = async (categoryId: string): Promise<string> => {
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product (category_id, title, status, created_at, updated_at)
+         VALUES ('${categoryId}', 'p', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+    const insertVariant = async (productId: string, sku: string): Promise<string> => {
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at)
+         VALUES ('${productId}', '${sku}', '{}'::jsonb, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+    const insertOffer = (productId: string, variantId: string | null): Promise<unknown> =>
+      db.migrations.query(
+        `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, created_at, updated_at)
+         VALUES (uuidv7(), '${productId}', ${variantId ? `'${variantId}'` : 'NULL'}, 'USD', 'ACTIVE', ${NOW}, ${NOW})`,
+      );
+
+    it('should carry no price column on product and native_currency_code on offer', async () => {
+      const cols = await db.migrations.query<Array<{ table_name: string; column_name: string }>>(
+        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'catalog'`,
+      );
+      const names = (t: string): string[] => cols.filter((c) => c.table_name === t).map((c) => c.column_name);
+
+      expect(names('product').some((c) => /price|amount|currency/.test(c))).toBe(false);
+      expect(names('offer')).toContain('native_currency_code');
+      expect(names('category')).toContain('is_prohibited');
+    });
+
+    it('should default category.is_prohibited to false', async () => {
+      const id = await insertCategory('default-flag');
+      const rows = await db.migrations.query<Array<{ is_prohibited: boolean }>>(
+        `SELECT is_prohibited FROM catalog.category WHERE id = '${id}'`,
+      );
+      expect(rows[0]?.is_prohibited).toBe(false);
+    });
+
+    it('should keep slugs unique among siblings, including root categories', async () => {
+      const root = await insertCategory('root-a');
+      await insertCategory('child', root);
+
+      await expect(insertCategory('child', root)).rejects.toThrow(/ux_category_parent_slug/);
+      await expect(insertCategory('root-a')).rejects.toThrow(/ux_category_parent_slug/);
+      await expect(insertCategory('child', await insertCategory('root-b'))).resolves.toBeDefined();
+    });
+
+    it('should make offer.variant_id NOT NULL', async () => {
+      const product = await insertProduct(await insertCategory('cat-notnull'));
+      await expect(insertOffer(product, null)).rejects.toThrow(/null value in column "variant_id"/);
+    });
+
+    it('should reject an offer whose variant belongs to another product (ADR-0013)', async () => {
+      const category = await insertCategory('cat-composite');
+      const productA = await insertProduct(category);
+      const productB = await insertProduct(category);
+      const variantOfB = await insertVariant(productB, 'DEFAULT');
+
+      await expect(insertOffer(productA, variantOfB)).rejects.toThrow(/fk_offer_variant_product/);
+      await expect(insertOffer(productB, variantOfB)).resolves.toBeDefined();
+    });
+
+    it('should allow one DEFAULT variant per product and resolve a concurrent insert with ON CONFLICT (ADR-0013)', async () => {
+      const category = await insertCategory('cat-sku');
+      const product = await insertProduct(category);
+      await insertVariant(product, 'DEFAULT');
+
+      await expect(insertVariant(product, 'DEFAULT')).rejects.toThrow(/ux_product_variant_product_sku/);
+      await expect(insertVariant(await insertProduct(category), 'DEFAULT')).resolves.toBeDefined();
+      await expect(
+        db.migrations.query(
+          `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at)
+           VALUES ('${product}', 'DEFAULT', '{}'::jsonb, ${NOW}, ${NOW}) ON CONFLICT (product_id, sku) DO NOTHING`,
+        ),
+      ).resolves.not.toThrow();
+    });
+
+    it('should keep image position unique per product and refuse a URL as storage_key (ADR-0003)', async () => {
+      const product = await insertProduct(await insertCategory('cat-image'));
+      const insertImage = (key: string, position: number): Promise<unknown> =>
+        db.migrations.query(
+          `INSERT INTO catalog.product_image (product_id, storage_key, position, created_at, updated_at)
+           VALUES ('${product}', '${key}', ${position}, ${NOW}, ${NOW})`,
+        );
+
+      await expect(insertImage('products/abc/img.jpg', 1)).resolves.toBeDefined();
+      await expect(insertImage('products/abc/other.jpg', 1)).rejects.toThrow(/ux_product_image_product_position/);
+      await expect(insertImage('https://cdn.example.com/img.jpg', 2)).rejects.toThrow(/ck_product_image_storage_key_not_url/);
+    });
+
+    it('should reject an offer status_changed_reason outside the ERD list', async () => {
+      const product = await insertProduct(await insertCategory('cat-reason'));
+      const variant = await insertVariant(product, 'DEFAULT');
+
+      await expect(
+        db.migrations.query(
+          `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, status_changed_reason, created_at, updated_at)
+           VALUES (uuidv7(), '${product}', '${variant}', 'USD', 'INACTIVE', 'BOGUS', ${NOW}, ${NOW})`,
+        ),
+      ).rejects.toThrow(/ck_offer_status_changed_reason/);
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {

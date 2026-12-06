@@ -1,0 +1,11 @@
+DROP INDEX IF EXISTS catalog.ix_offer_seller_profile_status;
+DROP INDEX IF EXISTS catalog.ix_offer_variant_id;
+DROP INDEX IF EXISTS catalog.ix_offer_product_id;
+DROP TABLE IF EXISTS catalog.offer;
+DROP TABLE IF EXISTS catalog.product_image;
+DROP TABLE IF EXISTS catalog.product_variant;
+DROP INDEX IF EXISTS catalog.ix_product_created_by_seller_id;
+DROP INDEX IF EXISTS catalog.ix_product_category_id;
+DROP TABLE IF EXISTS catalog.product;
+DROP INDEX IF EXISTS catalog.ux_category_parent_slug;
+DROP TABLE IF EXISTS catalog.category;
