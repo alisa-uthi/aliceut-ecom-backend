@@ -1,0 +1,84 @@
+import type { DataSource } from 'typeorm';
+
+import { PricingTypeOrmRepository } from './pricing.typeorm-repository';
+
+const OFFER_ID = '019b0000-0000-7000-8000-000000000001';
+
+function repositoryReturning(rows: unknown[]): { repository: PricingTypeOrmRepository; query: jest.Mock } {
+  const query = jest.fn().mockResolvedValue(rows);
+  return { repository: new PricingTypeOrmRepository({ query } as unknown as DataSource), query };
+}
+
+/** The SQL is exercised against real Postgres in pricing.integration.spec.ts; these pin the row mapping and the bound parameters. */
+describe('PricingTypeOrmRepository', () => {
+  describe('findOffer', () => {
+    it('should map the row and bind the id as a parameter, never into the SQL text', async () => {
+      const { repository, query } = repositoryReturning([{ id: OFFER_ID, status: 'ACTIVE', native_currency_code: 'USD' }]);
+
+      await expect(repository.findOffer(OFFER_ID)).resolves.toEqual({ offerId: OFFER_ID, status: 'ACTIVE', nativeCurrencyCode: 'USD' });
+      expect(query).toHaveBeenCalledWith(expect.stringContaining('FROM catalog.offer'), [OFFER_ID]);
+      expect(String(query.mock.calls[0]?.[0])).not.toContain(OFFER_ID);
+    });
+
+    it('should return null when no row matches', async () => {
+      const { repository } = repositoryReturning([]);
+
+      await expect(repository.findOffer(OFFER_ID)).resolves.toBeNull();
+    });
+  });
+
+  describe('findCurrencies', () => {
+    it('should map every row and bind the codes as one array parameter', async () => {
+      const { repository, query } = repositoryReturning([
+        { code: 'USD', minor_unit_scale: 2, is_seller_price_allowed: true },
+        { code: 'JPY', minor_unit_scale: 0, is_seller_price_allowed: true },
+      ]);
+
+      await expect(repository.findCurrencies(['USD', 'JPY'])).resolves.toEqual([
+        { code: 'USD', minorUnitScale: 2, isSellerPriceAllowed: true },
+        { code: 'JPY', minorUnitScale: 0, isSellerPriceAllowed: true },
+      ]);
+      expect(query).toHaveBeenCalledWith(expect.stringContaining('FROM pricing.currency'), [['USD', 'JPY']]);
+    });
+
+    it('should return an empty list when no code exists', async () => {
+      const { repository } = repositoryReturning([]);
+
+      await expect(repository.findCurrencies(['EUR'])).resolves.toEqual([]);
+    });
+  });
+
+  describe('findLivePrices', () => {
+    it('should map the rows, keep NUMERIC as a string, and only ask for live rows', async () => {
+      const starts = new Date('2026-03-01T00:00:00Z');
+      const ends = new Date('2026-04-01T00:00:00Z');
+      const { repository, query } = repositoryReturning([
+        { price_type: 'LIST', amount: '119.9900', starts_at: null, ends_at: null },
+        { price_type: 'SALE', amount: '99.9900', starts_at: starts, ends_at: ends },
+      ]);
+
+      await expect(repository.findLivePrices(OFFER_ID)).resolves.toEqual([
+        { priceType: 'LIST', amount: '119.9900', startsAt: null, endsAt: null },
+        { priceType: 'SALE', amount: '99.9900', startsAt: starts, endsAt: ends },
+      ]);
+      expect(String(query.mock.calls[0]?.[0])).toContain('inactive_at IS NULL');
+      expect(query.mock.calls[0]?.[1]).toEqual([OFFER_ID]);
+    });
+  });
+
+  describe('findFxRate', () => {
+    it('should map the single row and bind base and quote as parameters', async () => {
+      const asOf = new Date('2026-03-15T06:00:00Z');
+      const { repository, query } = repositoryReturning([{ rate: '34.40000000', as_of: asOf }]);
+
+      await expect(repository.findFxRate('USD', 'THB')).resolves.toEqual({ rate: '34.40000000', asOf });
+      expect(query.mock.calls[0]?.[1]).toEqual(['USD', 'THB']);
+    });
+
+    it('should return null when the pair has no row', async () => {
+      const { repository } = repositoryReturning([]);
+
+      await expect(repository.findFxRate('SGD', 'THB')).resolves.toBeNull();
+    });
+  });
+});
