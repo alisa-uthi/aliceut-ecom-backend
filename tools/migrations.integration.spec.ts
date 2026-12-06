@@ -278,6 +278,147 @@ describe('phase-1 migrations (real Postgres)', () => {
     });
   });
 
+  describe('pricing schema (0006)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertOffer = async (): Promise<string> => {
+      const category = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.category (name, slug, created_at, updated_at) VALUES ('c', 'pricing-' || uuidv7(), ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const product = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product (category_id, title, status, created_at, updated_at)
+         VALUES ('${category[0]!.id}', 'p', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const variant = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at)
+         VALUES ('${product[0]!.id}', 'DEFAULT', '{}'::jsonb, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const offer = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, created_at, updated_at)
+         VALUES (uuidv7(), '${product[0]!.id}', '${variant[0]!.id}', 'USD', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return offer[0]!.id;
+    };
+
+    const insertPrice = (
+      offerId: string,
+      opts: { amount?: string; type?: string; minQty?: number; starts?: string | null; ends?: string | null; inactive?: boolean } = {},
+    ): Promise<unknown> => {
+      const { amount = '10.0000', type = 'LIST', minQty = 1, starts = null, ends = null, inactive = false } = opts;
+      const ts = (v: string | null): string => (v === null ? 'NULL' : `'${v}'`);
+      return db.migrations.query(
+        `INSERT INTO pricing.offer_price (offer_id, amount, price_type, min_qty, starts_at, ends_at, inactive_at, created_at, updated_at)
+         VALUES ('${offerId}', ${amount}, '${type}', ${minQty}, ${ts(starts)}, ${ts(ends)}, ${inactive ? NOW : 'NULL'}, ${NOW}, ${NOW})`,
+      );
+    };
+
+    it('should seed exactly the four V1 currencies with their minor_unit_scale', async () => {
+      const rows = await db.migrations.query<Array<{ code: string; minor_unit_scale: number; is_seller_price_allowed: boolean }>>(
+        'SELECT code, minor_unit_scale, is_seller_price_allowed FROM pricing.currency ORDER BY code',
+      );
+
+      expect(rows).toEqual([
+        { code: 'JPY', minor_unit_scale: 0, is_seller_price_allowed: true },
+        { code: 'SGD', minor_unit_scale: 2, is_seller_price_allowed: true },
+        { code: 'THB', minor_unit_scale: 2, is_seller_price_allowed: true },
+        { code: 'USD', minor_unit_scale: 2, is_seller_price_allowed: true },
+      ]);
+    });
+
+    it('should type amounts NUMERIC(19,4) and FX rates NUMERIC(19,8)', async () => {
+      const rows = await db.migrations.query<Array<{ table_name: string; column_name: string; numeric_precision: number; numeric_scale: number }>>(
+        `SELECT table_name, column_name, numeric_precision, numeric_scale FROM information_schema.columns
+          WHERE table_schema = 'pricing' AND data_type = 'numeric'`,
+      );
+      const byKey = Object.fromEntries(rows.map((r) => [`${r.table_name}.${r.column_name}`, `${r.numeric_precision},${r.numeric_scale}`]));
+
+      expect(byKey).toEqual({ 'offer_price.amount': '19,4', 'fx_rate.rate': '19,8' });
+    });
+
+    it('should carry no currency column on offer_price', async () => {
+      const cols = await db.migrations.query<Array<{ column_name: string }>>(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'pricing' AND table_name = 'offer_price'`,
+      );
+
+      expect(cols.map((c) => c.column_name).some((c) => /currency/.test(c))).toBe(false);
+    });
+
+    it('should reject a negative amount and a min_qty other than 1', async () => {
+      const offer = await insertOffer();
+
+      await expect(insertPrice(offer, { amount: '-0.0001' })).rejects.toThrow(/ck_offer_price_amount/);
+      await expect(insertPrice(offer, { minQty: 2 })).rejects.toThrow(/ck_offer_price_min_qty/);
+      await expect(insertPrice(offer, { amount: '0' })).resolves.toBeDefined();
+    });
+
+    it('should allow one live LIST price per offer, and a new one once the old is inactive', async () => {
+      const offer = await insertOffer();
+      await insertPrice(offer);
+
+      await expect(insertPrice(offer, { amount: '12' })).rejects.toThrow(/ux_offer_price_live_list/);
+      await expect(insertPrice(await insertOffer())).resolves.toBeDefined();
+      await expect(insertPrice(offer, { amount: '11', inactive: true })).resolves.toBeDefined();
+      await expect(insertPrice(offer, { amount: '11', inactive: true })).resolves.toBeDefined();
+    });
+
+    it('should require a bounded window on a SALE and none on a LIST', async () => {
+      const offer = await insertOffer();
+
+      await expect(insertPrice(offer, { type: 'SALE' })).rejects.toThrow(/ck_offer_price_validity_window/);
+      await expect(insertPrice(offer, { type: 'SALE', starts: '2026-02-01T00:00:00Z', ends: '2026-02-01T00:00:00Z' })).rejects.toThrow(
+        /ck_offer_price_validity_window/,
+      );
+      await expect(insertPrice(offer, { type: 'LIST', starts: '2026-02-01T00:00:00Z', ends: '2026-03-01T00:00:00Z' })).rejects.toThrow(
+        /ck_offer_price_validity_window/,
+      );
+    });
+
+    it('should reject overlapping live SALE periods, but allow adjacent, inactive and other-offer ones (US-S-04b)', async () => {
+      const offer = await insertOffer();
+      await insertPrice(offer, { type: 'SALE', starts: '2026-02-01T00:00:00Z', ends: '2026-03-01T00:00:00Z' });
+
+      await expect(insertPrice(offer, { type: 'SALE', starts: '2026-02-15T00:00:00Z', ends: '2026-04-01T00:00:00Z' })).rejects.toThrow(
+        /ex_offer_price_sale_overlap/,
+      );
+      await expect(insertPrice(offer, { type: 'SALE', starts: '2026-03-01T00:00:00Z', ends: '2026-04-01T00:00:00Z' })).resolves.toBeDefined();
+      await expect(
+        insertPrice(offer, { type: 'SALE', starts: '2026-02-10T00:00:00Z', ends: '2026-02-20T00:00:00Z', inactive: true }),
+      ).resolves.toBeDefined();
+      await expect(
+        insertPrice(await insertOffer(), { type: 'SALE', starts: '2026-02-01T00:00:00Z', ends: '2026-03-01T00:00:00Z' }),
+      ).resolves.toBeDefined();
+    });
+
+    it('should let a LIST and a SALE coexist on one offer', async () => {
+      const offer = await insertOffer();
+
+      await insertPrice(offer);
+      await expect(insertPrice(offer, { type: 'SALE', amount: '8', starts: '2026-02-01T00:00:00Z', ends: '2026-03-01T00:00:00Z' })).resolves.toBeDefined();
+    });
+
+    it('should reference catalog.offer from offer_price', async () => {
+      await expect(insertPrice('019b0000-0000-7000-8000-000000000000')).rejects.toThrow(/offer_price_offer_id_fkey/);
+    });
+
+    it('should key fx_rate by the ordered pair, hold a positive rate and reference pricing.currency', async () => {
+      const insertRate = (base: string, quote: string, rate: string): Promise<unknown> =>
+        db.migrations.query(
+          `INSERT INTO pricing.fx_rate (base_currency_code, quote_currency_code, rate, as_of, provider, created_at, updated_at)
+           VALUES ('${base}', '${quote}', ${rate}, ${NOW}, 'test', ${NOW}, ${NOW})`,
+        );
+
+      await expect(insertRate('USD', 'THB', '35.12345678')).resolves.toBeDefined();
+      await expect(insertRate('THB', 'USD', '0.02847000')).resolves.toBeDefined();
+      await expect(insertRate('USD', 'THB', '36')).rejects.toThrow(/fx_rate_pkey/);
+      await expect(insertRate('USD', 'JPY', '0')).rejects.toThrow(/ck_fx_rate_positive/);
+      await expect(insertRate('USD', 'EUR', '0.9')).rejects.toThrow(/fx_rate_quote_currency_code_fkey/);
+      const stored = await db.migrations.query<Array<{ rate: string }>>(
+        `SELECT rate FROM pricing.fx_rate WHERE base_currency_code = 'USD' AND quote_currency_code = 'THB'`,
+      );
+      expect(stored[0]?.rate).toBe('35.12345678');
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {
