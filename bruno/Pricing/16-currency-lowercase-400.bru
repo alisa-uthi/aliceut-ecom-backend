@@ -1,0 +1,17 @@
+meta {
+  name: 400: currency lower-case
+  type: http
+  seq: 16
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price?currency=usd
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.error: eq BAD_REQUEST
+  res.body.errors[0].field: eq currency
+}

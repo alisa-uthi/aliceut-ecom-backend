@@ -1,0 +1,23 @@
+meta {
+  name: Future SALE falls back to LIST
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerFutureSale}}/effective-price?currency=USD
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.priceType: eq LIST
+  res.body.data.amount: eq "50.00"
+  res.body.data.compareAtAmount: isNull
+  res.body.data.saleEndsAt: isNull
+}
+
+docs {
+  Offer 303: LIST 50.00, SALE 25.00 that starts next year. Not live yet, so LIST wins.
+}
