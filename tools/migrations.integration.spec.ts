@@ -419,6 +419,140 @@ describe('phase-1 migrations (real Postgres)', () => {
     });
   });
 
+  describe('seller schema (0007)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertProfile = async (overrides: Record<string, string | null> = {}): Promise<string> => {
+      const cols: Record<string, string | null> = {
+        user_id: 'uuidv7()',
+        business_name: "'Acme'",
+        tax_id: "'TX-1'",
+        address_line_1: "'1 Main St'",
+        city: "'Bangkok'",
+        postal_code: "'10110'",
+        country_code: "'TH'",
+        kyc_status: "'PENDING_KYC'",
+        created_at: NOW,
+        updated_at: NOW,
+        ...overrides,
+      };
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO seller.seller_profile (${Object.keys(cols).join(', ')})
+         VALUES (${Object.values(cols).map((v) => v ?? 'NULL').join(', ')}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+
+    const insertApplication = async (
+      profileId: string,
+      opts: { status?: string; supersedes?: string | null; submittedAt?: string; country?: string } = {},
+    ): Promise<string> => {
+      const { status = 'PENDING', supersedes = null, submittedAt = '2026-01-01T00:00:00Z', country = 'TH' } = opts;
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO seller.kyc_application
+           (seller_profile_id, supersedes_application_id, submitted_data, document_references, status, submitted_at, review_due_at, created_at, updated_at)
+         VALUES ('${profileId}', ${supersedes ? `'${supersedes}'` : 'NULL'}, '{"country":"${country}"}'::jsonb, '[]'::jsonb, '${status}',
+                 '${submittedAt}', '${submittedAt}'::timestamptz + interval '3 days', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+
+    it('should make business_name, tax_id and the six address columns NOT NULL where ADR-0007 requires', async () => {
+      const cols = await db.migrations.query<Array<{ column_name: string; is_nullable: string }>>(
+        `SELECT column_name, is_nullable FROM information_schema.columns WHERE table_schema = 'seller' AND table_name = 'seller_profile'`,
+      );
+      const nullable = Object.fromEntries(cols.map((c) => [c.column_name, c.is_nullable === 'YES']));
+
+      for (const name of ['business_name', 'tax_id', 'address_line_1', 'city', 'postal_code', 'country_code', 'kyc_status', 'suspension_status', 'user_id']) {
+        expect(nullable[name]).toBe(false);
+      }
+      for (const name of ['address_line_2', 'state_region', 'suspended_until', 'suspension_reason']) {
+        expect(nullable[name]).toBe(true);
+      }
+      await expect(insertProfile({ tax_id: null })).rejects.toThrow(/null value in column "tax_id"/);
+      await expect(insertProfile({ address_line_1: null })).rejects.toThrow(/null value in column "address_line_1"/);
+    });
+
+    it('should default suspension_status to ACTIVE and keep one profile per user', async () => {
+      const userId = '019b0000-0000-7000-8000-0000000000aa';
+      const id = await insertProfile({ user_id: `'${userId}'` });
+      const rows = await db.migrations.query<Array<{ suspension_status: string }>>(
+        `SELECT suspension_status FROM seller.seller_profile WHERE id = '${id}'`,
+      );
+
+      expect(rows[0]?.suspension_status).toBe('ACTIVE');
+      await expect(insertProfile({ user_id: `'${userId}'` })).rejects.toThrow(/ux_seller_profile_user_id/);
+    });
+
+    it('should accept only upper-case two-letter country codes', async () => {
+      await expect(insertProfile({ country_code: "'th'" })).rejects.toThrow(/ck_seller_profile_country_code/);
+      await expect(insertProfile({ country_code: "'THA'" })).rejects.toThrow(/value too long|ck_seller_profile_country_code/);
+      await expect(insertProfile({ country_code: "'SG'" })).resolves.toBeDefined();
+    });
+
+    it('should persist review_due_at on the application and refuse an insert without it', async () => {
+      const profile = await insertProfile();
+      const application = await insertApplication(profile, { submittedAt: '2026-03-02T09:00:00Z' });
+      const rows = await db.migrations.query<Array<{ due: Date }>>(
+        `SELECT review_due_at AS due FROM seller.kyc_application WHERE id = '${application}'`,
+      );
+
+      expect(rows[0]?.due.toISOString()).toBe('2026-03-05T09:00:00.000Z');
+      await expect(
+        db.migrations.query(
+          `INSERT INTO seller.kyc_application (seller_profile_id, submitted_data, document_references, status, submitted_at, created_at, updated_at)
+           VALUES ('${profile}', '{}'::jsonb, '[]'::jsonb, 'PENDING', ${NOW}, ${NOW}, ${NOW})`,
+        ),
+      ).rejects.toThrow(/null value in column "review_due_at"/);
+    });
+
+    it('should chain a resubmission to the rejected application it supersedes (ADR-0021)', async () => {
+      const profile = await insertProfile();
+      const first = await insertApplication(profile, { status: 'REJECTED' });
+      const second = await insertApplication(profile, { supersedes: first, submittedAt: '2026-02-01T00:00:00Z' });
+
+      const rows = await db.migrations.query<Array<{ supersedes_application_id: string | null }>>(
+        `SELECT supersedes_application_id FROM seller.kyc_application WHERE id = '${second}'`,
+      );
+      expect(rows[0]?.supersedes_application_id).toBe(first);
+      await expect(insertApplication(profile, { status: 'REJECTED', supersedes: first })).rejects.toThrow(/ux_kyc_application_supersedes/);
+      await expect(
+        insertApplication(profile, { status: 'REJECTED', supersedes: '019b0000-0000-7000-8000-000000000000' }),
+      ).rejects.toThrow(/supersedes_application_id_fkey/);
+    });
+
+    it('should allow only one PENDING or UNDER_REVIEW application per seller', async () => {
+      const profile = await insertProfile();
+      await insertApplication(profile, { status: 'REJECTED' });
+      await insertApplication(profile, { status: 'APPROVED' });
+      await insertApplication(profile, { status: 'PENDING' });
+
+      await expect(insertApplication(profile, { status: 'PENDING' })).rejects.toThrow(/ux_kyc_application_one_open_per_seller/);
+      await expect(insertApplication(profile, { status: 'UNDER_REVIEW' })).rejects.toThrow(/ux_kyc_application_one_open_per_seller/);
+      await expect(insertApplication(await insertProfile(), { status: 'PENDING' })).resolves.toBeDefined();
+    });
+
+    it('should reference seller_profile from kyc_application', async () => {
+      await expect(insertApplication('019b0000-0000-7000-8000-000000000000')).rejects.toThrow(/kyc_application_seller_profile_id_fkey/);
+    });
+
+    it('should ship the admin-queue, country, SLA and suspension-expiry indexes', async () => {
+      const idx = await db.migrations.query<Array<{ indexname: string }>>(
+        `SELECT indexname FROM pg_indexes WHERE schemaname = 'seller'`,
+      );
+
+      expect(idx.map((r) => r.indexname)).toEqual(
+        expect.arrayContaining([
+          'ix_seller_profile_suspension_expiry',
+          'ix_kyc_application_queue',
+          'ix_kyc_application_country',
+          'ix_kyc_application_pending_due',
+          'ix_kyc_application_seller_latest',
+        ]),
+      );
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {
