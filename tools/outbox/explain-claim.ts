@@ -38,13 +38,13 @@ const SEED = [
   // The big blocked key: FAILED head, then 20,000 queued events.
   `INSERT INTO platform.outbox_event (aggregate_type, aggregate_id, topic, key, event_type, event_version, payload, correlation_id, occurred_at, publication_status, attempt_count, created_at, updated_at)
    SELECT 'a', gen_random_uuid(), 'product.changed', 'big-blocked', 'e', 1, '{}', gen_random_uuid(), now(),
-          CASE WHEN g = 1 THEN 'FAILED' ELSE 'PENDING' END::platform.outbox_publication_status, CASE WHEN g = 1 THEN 10 ELSE 0 END,
+          CASE WHEN g = 1 THEN 'FAILED' ELSE 'PENDING' END, CASE WHEN g = 1 THEN 10 ELSE 0 END,
           now() - interval '2 days' + g * interval '1 millisecond', now()
      FROM generate_series(1, 20001) g`,
   // 1,000 keys with a FAILED head and 10 followers each.
   `INSERT INTO platform.outbox_event (aggregate_type, aggregate_id, topic, key, event_type, event_version, payload, correlation_id, occurred_at, publication_status, attempt_count, created_at, updated_at)
    SELECT 'a', gen_random_uuid(), 'product.changed', 'blocked-' || (g / 11), 'e', 1, '{}', gen_random_uuid(), now(),
-          CASE WHEN g % 11 = 0 THEN 'FAILED' ELSE 'PENDING' END::platform.outbox_publication_status, CASE WHEN g % 11 = 0 THEN 10 ELSE 0 END,
+          CASE WHEN g % 11 = 0 THEN 'FAILED' ELSE 'PENDING' END, CASE WHEN g % 11 = 0 THEN 10 ELSE 0 END,
           now() - interval '1 day' + g * interval '1 millisecond', now()
      FROM generate_series(0, 11999) g
     WHERE g % 11 = 0 OR (g % 11) BETWEEN 1 AND 10`,

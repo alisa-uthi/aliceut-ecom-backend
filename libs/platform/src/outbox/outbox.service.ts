@@ -10,7 +10,7 @@ const INSERT_OUTBOX_EVENT = `
     (id, aggregate_type, aggregate_id, topic, key, event_type, event_version, payload,
      correlation_id, occurred_at, publication_status, attempt_count, created_at, updated_at)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10,
-          $11::platform.outbox_publication_status, $12, $13, $14)`;
+          $11, $12, $13, $14)`;
 
 /**
  * Transactional outbox writer (US-P-10, backend-module-architecture 6). It appends inside the

@@ -5,14 +5,14 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 const sql = (file: string): string => readFileSync(join(__dirname, file), 'utf8');
 
-export class OutboxRelayIndexes0005 implements MigrationInterface {
-  name = '0005_outbox_relay_indexes_1790000000005';
+export class CreatePlatformTables0003 implements MigrationInterface {
+  name = '0003_create_platform_tables_1790000000003';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(sql('0005_outbox_relay_indexes.up.sql'));
+    await queryRunner.query(sql('0003_create_platform_tables.up.sql'));
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(sql('0005_outbox_relay_indexes.down.sql'));
+    await queryRunner.query(sql('0003_create_platform_tables.down.sql'));
   }
 }
