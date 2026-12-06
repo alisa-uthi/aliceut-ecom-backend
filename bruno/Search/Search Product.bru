@@ -1,0 +1,21 @@
+meta {
+  name: Search Product
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/search/products
+  body: none
+  auth: inherit
+}
+
+params:query {
+  q: sonny headphon
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

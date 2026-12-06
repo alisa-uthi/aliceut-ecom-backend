@@ -1,0 +1,57 @@
+meta {
+  name: Load test product document to ElasticSearch
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{elasticsearchBaseUrl}}/products/_doc/019b0000-0000-7000-8000-000000000001?refresh=true
+  body: json
+  auth: inherit
+}
+
+params:query {
+  refresh: true
+}
+
+headers {
+  content-type: application/json
+}
+
+body:json {
+  {
+    "product_id": "019b0000-0000-7000-8000-000000000001",
+    "title": "Sony WH-1000XM5",
+    "brand": "Sony",
+    "description": "wireless headphones",
+    "status": "ACTIVE",
+    "in_stock": true,
+    "category_id": "019b0000-0000-7000-8000-000000000009",
+    "category_path": [
+      "electronics"
+    ],
+    "images": [
+      {
+        "storage_key": "a.jpg",
+        "position": 1
+      }
+    ],
+    "lowest_offer_id": "019b0000-0000-7000-8000-000000000101",
+    "lowest_offer_amount": "99.99",
+    "lowest_offer_currency_code": "USD",
+    "lowest_offer_price_type": "LIST",
+    "offers": [
+      {
+        "offer_id": "019b0000-0000-7000-8000-000000000101",
+        "seller_active": true,
+        "status": "ACTIVE"
+      }
+    ]
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}
