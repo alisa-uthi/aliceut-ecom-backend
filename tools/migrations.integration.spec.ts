@@ -888,6 +888,222 @@ describe('phase-1 migrations (real Postgres)', () => {
     });
   });
 
+  describe('orders schema (0011)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertOrder = async (overrides: Record<string, string> = {}): Promise<string> => {
+      const cols: Record<string, string> = {
+        buyer_id: 'uuidv7()',
+        currency_code: "'USD'",
+        placement_outcome: "'FULLY_PLACED'",
+        shipping_address_snapshot: `'{"country":"TH"}'::jsonb`,
+        placed_at: NOW,
+        buyer_currency_grand_total: '10',
+        created_at: NOW,
+        updated_at: NOW,
+        ...overrides,
+      };
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO orders."order" (${Object.keys(cols).join(', ')}) VALUES (${Object.values(cols).join(', ')}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+
+    const insertFulfillment = async (orderId: string, overrides: Record<string, string> = {}): Promise<string> => {
+      const cols: Record<string, string> = {
+        order_id: `'${orderId}'`,
+        seller_profile_id: 'uuidv7()',
+        seller_name_snapshot: "'Acme'",
+        currency_code: "'USD'",
+        status: "'PENDING'",
+        shipping_method: "'STANDARD'",
+        shipping_cost: '0',
+        tax_total: '0',
+        total_amount: '10',
+        buyer_display_currency: "'USD'",
+        buyer_currency_total: '10',
+        estimated_delivery_at: "'2026-01-08T00:00:00Z'",
+        placed_at: NOW,
+        created_at: NOW,
+        updated_at: NOW,
+        ...overrides,
+      };
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO orders.fulfillment (${Object.keys(cols).join(', ')}) VALUES (${Object.values(cols).join(', ')}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+
+    const insertOffer = async (): Promise<{ offerId: string; productId: string }> => {
+      const category = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.category (name, slug, created_at, updated_at) VALUES ('c', 'ord-' || uuidv7(), ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const product = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product (category_id, title, status, created_at, updated_at)
+         VALUES ('${category[0]!.id}', 'p', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const variant = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at)
+         VALUES ('${product[0]!.id}', 'DEFAULT', '{}'::jsonb, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const offer = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, created_at, updated_at)
+         VALUES (uuidv7(), '${product[0]!.id}', '${variant[0]!.id}', 'USD', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return { offerId: offer[0]!.id, productId: product[0]!.id };
+    };
+
+    const insertItem = (fulfillmentId: string, offerId: string, productId: string, overrides: Record<string, string> = {}): Promise<unknown> => {
+      const cols: Record<string, string> = {
+        fulfillment_id: `'${fulfillmentId}'`,
+        offer_id: `'${offerId}'`,
+        product_id: `'${productId}'`,
+        product_title_snapshot: "'Widget'",
+        quantity: '1',
+        unit_price: '10',
+        currency_code: "'USD'",
+        tax: '0',
+        buyer_currency_unit_price: '10',
+        buyer_currency_tax: '0',
+        created_at: NOW,
+        ...overrides,
+      };
+      return db.migrations.query(
+        `INSERT INTO orders.fulfillment_item (${Object.keys(cols).join(', ')}) VALUES (${Object.values(cols).join(', ')})`,
+      );
+    };
+
+    it('should issue ORD-, FUL- and TRK- identifiers from sequences starting at 1000', async () => {
+      const orderId = await insertOrder();
+      const fulfillmentId = await insertFulfillment(orderId);
+      const o = await db.migrations.query<Array<{ display_id: string }>>(`SELECT display_id FROM orders."order" WHERE id = '${orderId}'`);
+      const f = await db.migrations.query<Array<{ display_id: string; tracking_number: string }>>(
+        `SELECT display_id, tracking_number FROM orders.fulfillment WHERE id = '${fulfillmentId}'`,
+      );
+
+      expect(o[0]?.display_id).toMatch(/^ORD-0000\d{5}$/);
+      expect(f[0]?.display_id).toMatch(/^FUL-0000\d{5}$/);
+      expect(f[0]?.tracking_number).toMatch(/^TRK-0000\d{5}$/);
+      const first = Number(o[0]!.display_id.slice(4));
+      expect(first).toBeGreaterThanOrEqual(1000);
+      const second = await db.migrations.query<Array<{ display_id: string }>>(
+        `SELECT display_id FROM orders."order" WHERE id = '${await insertOrder()}'`,
+      );
+      expect(Number(second[0]!.display_id.slice(4))).toBeGreaterThan(first);
+    });
+
+    it('should keep display ids unique and give an order no stored status column', async () => {
+      const cols = await db.migrations.query<Array<{ column_name: string }>>(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'orders' AND table_name = 'order'`,
+      );
+
+      expect(cols.map((c) => c.column_name)).not.toContain('status');
+      await expect(insertOrder({ display_id: `(SELECT display_id FROM orders."order" LIMIT 1)` })).rejects.toThrow(/ux_order_display_id/);
+    });
+
+    it('should require the shipping address snapshot and refuse a negative grand total', async () => {
+      await expect(insertOrder({ buyer_currency_grand_total: '-1' })).rejects.toThrow(/ck_order_buyer_currency_grand_total/);
+      await expect(insertOrder({ shipping_address_snapshot: 'NULL' })).rejects.toThrow(/null value in column "shipping_address_snapshot"/);
+    });
+
+    it('should refuse negative money on a fulfillment and cap refund_reason at 500 characters (ADR-0022)', async () => {
+      const orderId = await insertOrder();
+
+      await expect(insertFulfillment(orderId, { shipping_cost: '-1' })).rejects.toThrow(/ck_fulfillment_shipping_cost/);
+      await expect(insertFulfillment(orderId, { tax_total: '-1' })).rejects.toThrow(/ck_fulfillment_tax_total/);
+      await expect(insertFulfillment(orderId, { total_amount: '-1' })).rejects.toThrow(/ck_fulfillment_total_amount/);
+      await expect(insertFulfillment(orderId, { buyer_currency_total: '-1' })).rejects.toThrow(/ck_fulfillment_buyer_currency_total/);
+      await expect(insertFulfillment(orderId, { refund_reason: `'${'x'.repeat(501)}'` })).rejects.toThrow(/ck_fulfillment_refund_reason/);
+      await expect(insertFulfillment(orderId, { refund_reason: `'${'x'.repeat(500)}'` })).resolves.toBeDefined();
+    });
+
+    it('should snapshot unit price, currency, tax and fx rate on a fulfillment item, defaulting the rate to 1', async () => {
+      const { offerId, productId } = await insertOffer();
+      const fulfillmentId = await insertFulfillment(await insertOrder());
+
+      await insertItem(fulfillmentId, offerId, productId);
+      const rows = await db.migrations.query<Array<{ fx_rate_used_at_capture: string; product_id: string }>>(
+        `SELECT fx_rate_used_at_capture, product_id FROM orders.fulfillment_item WHERE fulfillment_id = '${fulfillmentId}'`,
+      );
+
+      expect(rows[0]).toEqual({ fx_rate_used_at_capture: '1.00000000', product_id: productId });
+      await expect(insertItem(fulfillmentId, offerId, productId, { quantity: '0' })).rejects.toThrow(/ck_fulfillment_item_quantity/);
+      await expect(insertItem(fulfillmentId, offerId, productId, { unit_price: '-1' })).rejects.toThrow(/ck_fulfillment_item_unit_price/);
+      await expect(insertItem(fulfillmentId, offerId, productId, { fx_rate_used_at_capture: '0' })).rejects.toThrow(/ck_fulfillment_item_fx_rate/);
+      await expect(insertItem(fulfillmentId, offerId, productId, { product_id: 'NULL' })).rejects.toThrow(/null value in column "product_id"/);
+    });
+
+    it('should have no updated_at on fulfillment_item or payment_attempt (append-only)', async () => {
+      const cols = await db.migrations.query<Array<{ table_name: string; column_name: string }>>(
+        `SELECT table_name, column_name FROM information_schema.columns
+          WHERE table_schema = 'orders' AND table_name IN ('fulfillment_item', 'payment_attempt') AND column_name = 'updated_at'`,
+      );
+
+      expect(cols).toEqual([]);
+    });
+
+    it('should reference catalog.offer from a fulfillment item', async () => {
+      const fulfillmentId = await insertFulfillment(await insertOrder());
+
+      await expect(
+        insertItem(fulfillmentId, '019b0000-0000-7000-8000-000000000000', '019b0000-0000-7000-8000-000000000001'),
+      ).rejects.toThrow(/fulfillment_item_offer_id_fkey/);
+    });
+
+    it('should scope an idempotency key to its actor, and set the link NULL when the key is deleted (ADR-0024)', async () => {
+      const actor = '019b0000-0000-7000-8000-0000000000d1';
+      const insertKey = async (key: string, who = actor): Promise<string> => {
+        const rows = await db.migrations.query<Array<{ id: string }>>(
+          `INSERT INTO orders.idempotency_key (actor_user_id, key, request_hash, expires_at, created_at)
+           VALUES ('${who}', '${key}', 'h', '2026-02-01T00:00:00Z', ${NOW}) RETURNING id`,
+        );
+        return rows[0]!.id;
+      };
+      const keyId = await insertKey('k1');
+      await expect(insertKey('k1')).rejects.toThrow(/ux_idempotency_key_actor_key/);
+      await expect(insertKey('k1', '019b0000-0000-7000-8000-0000000000d2')).resolves.toBeDefined();
+
+      const orderId = await insertOrder({ idempotency_key_id: `'${keyId}'` });
+      await db.migrations.query(`UPDATE orders.idempotency_key SET order_id = '${orderId}' WHERE id = '${keyId}'`);
+      const fulfillmentId = await insertFulfillment(orderId);
+      await db.migrations.query(
+        `INSERT INTO orders.payment_attempt (fulfillment_id, provider, method, status, masked_payment_detail, amount, currency_code, idempotency_key_id, created_at)
+         VALUES ('${fulfillmentId}', 'mock', 'card', 'SIMULATED_SUCCESS', '**** 4242', 10, 'USD', '${keyId}', ${NOW})`,
+      );
+
+      await db.migrations.query(`UPDATE orders.idempotency_key SET order_id = NULL WHERE id = '${keyId}'`);
+      await db.migrations.query(`DELETE FROM orders.idempotency_key WHERE id = '${keyId}'`);
+      const order = await db.migrations.query<Array<{ idempotency_key_id: string | null }>>(
+        `SELECT idempotency_key_id FROM orders."order" WHERE id = '${orderId}'`,
+      );
+      const payment = await db.migrations.query<Array<{ idempotency_key_id: string | null }>>(
+        `SELECT idempotency_key_id FROM orders.payment_attempt WHERE fulfillment_id = '${fulfillmentId}'`,
+      );
+      expect(order[0]?.idempotency_key_id).toBeNull();
+      expect(payment[0]?.idempotency_key_id).toBeNull();
+    });
+
+    it('should let an idempotency key point at its order, and refuse an unknown order', async () => {
+      await expect(
+        db.migrations.query(
+          `INSERT INTO orders.idempotency_key (actor_user_id, key, request_hash, order_id, expires_at, created_at)
+           VALUES (uuidv7(), 'k-missing', 'h', '019b0000-0000-7000-8000-000000000000', '2026-02-01T00:00:00Z', ${NOW})`,
+        ),
+      ).rejects.toThrow(/fk_idempotency_key_order/);
+    });
+
+    it('should ship partial indexes on the nullable idempotency_key_id links', async () => {
+      const defs = await db.migrations.query<Array<{ indexname: string; indexdef: string }>>(
+        `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'orders' AND indexname LIKE '%idempotency_key_id'`,
+      );
+
+      expect(defs.map((d) => d.indexname).sort()).toEqual(['ix_order_idempotency_key_id', 'ix_payment_attempt_idempotency_key_id']);
+      for (const d of defs) {
+        expect(d.indexdef).toMatch(/WHERE \(?idempotency_key_id IS NOT NULL/);
+      }
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {
