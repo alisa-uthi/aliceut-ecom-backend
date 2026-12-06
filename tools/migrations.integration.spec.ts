@@ -67,7 +67,8 @@ describe('phase-1 migrations (real Postgres)', () => {
   // it points at. The cross-schema references (0014) would reject those, so the module tests run at the
   // state before 0014 and the cross-schema describe applies it again.
   it('should step back to before the cross-schema references (0014) for the per-module tests', async () => {
-    await db.migrations.undoLastMigration();
+    await db.migrations.undoLastMigration(); // 0015 retention indexes
+    await db.migrations.undoLastMigration(); // 0014 cross-schema references
 
     const rows = await db.migrations.query<Array<{ name: string }>>('SELECT name FROM schema_migrations_phase1 ORDER BY id DESC LIMIT 1');
     expect(rows[0]?.name).toBe('0013_create_admin_tables_1790000000013');
@@ -1551,6 +1552,69 @@ describe('phase-1 migrations (real Postgres)', () => {
       await db.migrations.query(`DELETE FROM orders.idempotency_key WHERE id = '${keyId}'`);
       const rows = await db.migrations.query<Array<{ idempotency_key_id: string | null }>>(`SELECT idempotency_key_id FROM orders."order" WHERE id = '${orderId}'`);
       expect(rows[0]?.idempotency_key_id).toBeNull();
+    });
+  });
+
+  describe('retention and cleanup indexes (0015)', () => {
+    const indexDef = async (schema: string, name: string): Promise<string | undefined> => {
+      const rows = await db.migrations.query<Array<{ indexdef: string }>>(
+        `SELECT indexdef FROM pg_indexes WHERE schemaname = '${schema}' AND indexname = '${name}'`,
+      );
+      return rows[0]?.indexdef;
+    };
+
+    // One entry per cleanup job in cleanup-jobs.md: the column its predicate filters on and, where the
+    // predicate is a status or null test, the partial-index condition that makes the index small.
+    const JOB_INDEXES: Array<{ job: string; schema: string; index: string; columns: RegExp; where?: RegExp }> = [
+      { job: 'refresh_session revoked arm', schema: 'identity', index: 'ix_refresh_revoked_at', columns: /\(revoked_at\)/, where: /WHERE \(?revoked_at IS NOT NULL/ },
+      { job: 'refresh_session lapsed arm', schema: 'identity', index: 'ix_refresh_lapsed_expires_at', columns: /\(expires_at\)/, where: /WHERE \(?revoked_at IS NULL/ },
+      { job: 'refresh_session replaced_by FK probe', schema: 'identity', index: 'ix_refresh_replaced_by', columns: /\(replaced_by_id\)/, where: /WHERE \(?replaced_by_id IS NOT NULL/ },
+      { job: 'email_verification_token', schema: 'identity', index: 'ix_email_verification_token_expires_at', columns: /\(expires_at\)/ },
+      { job: 'password_reset_token', schema: 'identity', index: 'ix_password_reset_token_expires_at', columns: /\(expires_at\)/ },
+      { job: 'expire-stock-reservations', schema: 'inventory', index: 'ix_stock_reservation_expiry', columns: /\(expires_at\)/, where: /ACTIVE.*fulfillment_id IS NULL/ },
+      { job: 'cleanup-old-stock-reservations', schema: 'inventory', index: 'ix_stock_reservation_terminal_updated_at', columns: /\(updated_at\)/, where: /EXPIRED.*CONSUMED.*RELEASED/ },
+      { job: 'idempotency_key', schema: 'orders', index: 'ix_idempotency_key_expires_at', columns: /\(expires_at\)/ },
+      { job: 'order.idempotency_key_id FK probe', schema: 'orders', index: 'ix_order_idempotency_key_id', columns: /\(idempotency_key_id\)/, where: /WHERE \(?idempotency_key_id IS NOT NULL/ },
+      { job: 'payment_attempt.idempotency_key_id FK probe', schema: 'orders', index: 'ix_payment_attempt_idempotency_key_id', columns: /\(idempotency_key_id\)/, where: /WHERE \(?idempotency_key_id IS NOT NULL/ },
+      { job: 'outbox PUBLISHED retention', schema: 'platform', index: 'ix_outbox_event_published_at', columns: /\(published_at\)/, where: /PUBLISHED/ },
+      { job: 'outbox FAILED retention', schema: 'platform', index: 'ix_outbox_event_failed', columns: /\(updated_at\)/, where: /FAILED/ },
+      { job: 'processed_event', schema: 'platform', index: 'ix_processed_event_processed_at', columns: /\(processed_at\)/ },
+      { job: 'read in-app notifications', schema: 'notifications', index: 'ix_in_app_notification_read_at', columns: /\(read_at\)/, where: /WHERE \(?read_at IS NOT NULL/ },
+      { job: 'seller suspension expiry', schema: 'seller', index: 'ix_seller_profile_suspension_expiry', columns: /\(suspended_until\)/, where: /SUSPENDED.*suspended_until IS NOT NULL/ },
+    ];
+
+    it.each(JOB_INDEXES)('should have a supporting index for $job', async ({ schema, index, columns, where }) => {
+      const def = await indexDef(schema, index);
+
+      expect(def).toBeDefined();
+      expect(def).toMatch(columns);
+      if (where) {
+        expect(def).toMatch(where);
+      }
+    });
+
+    it('should drop the created_at index on in_app_notification, which no documented predicate uses', async () => {
+      expect(await indexDef('notifications', 'ix_in_app_notification_created_at')).toBeUndefined();
+    });
+
+    it('should let the planner use the read_at index for the retention delete', async () => {
+      await db.migrations.query('SET enable_seqscan = off');
+      const plan = await db.migrations.query<Array<{ 'QUERY PLAN': string }>>(
+        `EXPLAIN SELECT id FROM notifications.in_app_notification WHERE read_at IS NOT NULL AND read_at < now() - interval '30 days' LIMIT 100`,
+      );
+      await db.migrations.query('RESET enable_seqscan');
+
+      expect(plan.map((r) => r['QUERY PLAN']).join('\n')).toMatch(/ix_in_app_notification_read_at/);
+    });
+
+    it('should let the planner use the terminal-status index for the stock reservation retention delete', async () => {
+      await db.migrations.query('SET enable_seqscan = off');
+      const plan = await db.migrations.query<Array<{ 'QUERY PLAN': string }>>(
+        `EXPLAIN SELECT id FROM inventory.stock_reservation WHERE status IN ('EXPIRED', 'CONSUMED', 'RELEASED') AND updated_at < now() - interval '30 days' LIMIT 100`,
+      );
+      await db.migrations.query('RESET enable_seqscan');
+
+      expect(plan.map((r) => r['QUERY PLAN']).join('\n')).toMatch(/ix_stock_reservation_terminal_updated_at/);
     });
   });
 
