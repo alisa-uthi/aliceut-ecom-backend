@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { loadPhase1MigrationClasses, startTestDatabase, type TestDatabase } from './test-db';
@@ -1101,6 +1101,114 @@ describe('phase-1 migrations (real Postgres)', () => {
       for (const d of defs) {
         expect(d.indexdef).toMatch(/WHERE \(?idempotency_key_id IS NOT NULL/);
       }
+    });
+  });
+
+  describe('notifications schema (0012)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertNotification = (recipient: string, event: string, readAt: string | null = null): Promise<unknown> =>
+      db.migrations.query(
+        `INSERT INTO notifications.in_app_notification (recipient_user_id, type, payload, source_event_id, read_at, created_at)
+         VALUES ('${recipient}', 'KYC_SUBMITTED', '{}'::jsonb, '${event}', ${readAt ? `'${readAt}'` : 'NULL'}, ${NOW})`,
+      );
+
+    // Written out here on purpose: the CI checkout has no sibling document repo to read.
+    const TEMPLATE_KEYS = [
+      'ET-01', 'ET-02', 'ET-03', 'ET-04', 'ET-05', 'ET-06', 'ET-07', 'ET-08', 'ET-09', 'ET-10', 'ET-11', 'ET-12',
+      'ET-13', 'ET-13b', 'ET-14', 'ET-15', 'ET-16', 'ET-17', 'ET-18-BUYER', 'ET-18-SELLER', 'ET-19', 'ET-20', 'ET-21',
+    ];
+
+    it('should seed one template row for every ET id in the email template spec, ET-18 as buyer and seller variants', async () => {
+      const rows = await db.migrations.query<Array<{ template_key: string }>>('SELECT template_key FROM notifications.email_template ORDER BY 1');
+
+      expect(rows.map((r) => r.template_key).sort()).toEqual([...TEMPLATE_KEYS].sort());
+    });
+
+    it('should cover every ET id in the spec file when the sibling document repo is checked out', () => {
+      const specPath = join(__dirname, '..', '..', 'aliceut-ecom-document', 'phase-1', 'requirements', 'user-stories', 'email-templates.md');
+      if (!existsSync(specPath)) {
+        return;
+      }
+      const specIds = [...readFileSync(specPath, 'utf8').matchAll(/^## (ET-\d+b?) /gm)].map((m) => m[1]!);
+      const expected = specIds.flatMap((id) => (id === 'ET-18' ? ['ET-18-BUYER', 'ET-18-SELLER'] : [id]));
+
+      expect([...expected].sort()).toEqual([...TEMPLATE_KEYS].sort());
+    });
+
+    it('should seed every template with a subject, an HTML body and a plain-text body', async () => {
+      const rows = await db.migrations.query<Array<{ template_key: string; subject: string; body_html: string; body_text: string }>>(
+        'SELECT template_key, subject, body_html, body_text FROM notifications.email_template',
+      );
+
+      for (const r of rows) {
+        expect([r.template_key, r.subject.length > 0, r.body_html.length > 0, r.body_text.length > 0]).toEqual([r.template_key, true, true, true]);
+        expect(r.body_html).toContain('<div');
+      }
+    });
+
+    it('should keep Handlebars expressions intact and escape markup in the HTML body only', async () => {
+      const rows = await db.migrations.query<Array<{ subject: string; body_html: string; body_text: string }>>(
+        `SELECT subject, body_html, body_text FROM notifications.email_template WHERE template_key = 'ET-09'`,
+      );
+
+      expect(rows[0]?.subject).toContain('{{listings_count}}');
+      expect(rows[0]?.body_text).toContain('{{');
+      expect(rows[0]?.body_html).toContain('{{');
+      expect(rows[0]?.body_html).not.toMatch(/<(?!\/?div)/);
+    });
+
+    it('should keep template_key unique', async () => {
+      await expect(
+        db.migrations.query(
+          `INSERT INTO notifications.email_template (template_key, subject, body_html, body_text, created_at, updated_at)
+           VALUES ('ET-01', 's', 'h', 't', ${NOW}, ${NOW})`,
+        ),
+      ).rejects.toThrow(/ux_email_template_template_key/);
+    });
+
+    it('should make in_app_notification unique per (recipient, event), so one event can fan out to several recipients', async () => {
+      const event = '019b0000-0000-7000-8000-0000000000e1';
+      await insertNotification('019b0000-0000-7000-8000-0000000000f1', event);
+
+      await expect(insertNotification('019b0000-0000-7000-8000-0000000000f1', event)).rejects.toThrow(/ux_in_app_notification_recipient_event/);
+      await expect(insertNotification('019b0000-0000-7000-8000-0000000000f2', event)).resolves.toBeDefined();
+    });
+
+    it('should index only unread rows for the badge count, and let a read row leave the index', async () => {
+      const defs = await db.migrations.query<Array<{ indexdef: string }>>(
+        `SELECT indexdef FROM pg_indexes WHERE schemaname = 'notifications' AND indexname = 'ix_in_app_notification_unread'`,
+      );
+      const recipient = '019b0000-0000-7000-8000-0000000000f3';
+      await insertNotification(recipient, '019b0000-0000-7000-8000-0000000000e2');
+      await insertNotification(recipient, '019b0000-0000-7000-8000-0000000000e3', '2026-01-02T00:00:00Z');
+      const unread = await db.migrations.query<Array<{ n: string }>>(
+        `SELECT count(*) AS n FROM notifications.in_app_notification WHERE recipient_user_id = '${recipient}' AND read_at IS NULL`,
+      );
+
+      expect(defs[0]?.indexdef).toMatch(/\(recipient_user_id, read_at\) WHERE \(?read_at IS NULL/);
+      expect(unread[0]?.n).toBe('1');
+    });
+
+    it('should stage digest rows on a BIGSERIAL key, default created_at, and index (seller_profile_id, removed_at)', async () => {
+      const insert = (): Promise<Array<{ id: string; created_at: Date }>> =>
+        db.migrations.query(
+          `INSERT INTO notifications.pending_listing_removal_digest (seller_profile_id, product_title, removal_category, removal_reason_text, removed_at)
+           VALUES (uuidv7(), 'Widget', 'IP_VIOLATION', 'copied listing', ${NOW}) RETURNING id, created_at`,
+        );
+      const first = await insert();
+      const second = await insert();
+      const col = await db.migrations.query<Array<{ data_type: string }>>(
+        `SELECT data_type FROM information_schema.columns WHERE table_schema = 'notifications' AND table_name = 'pending_listing_removal_digest' AND column_name = 'id'`,
+      );
+      const idx = await db.migrations.query<Array<{ indexdef: string }>>(
+        `SELECT indexdef FROM pg_indexes WHERE schemaname = 'notifications' AND indexname = 'ix_pending_listing_removal_digest_seller_removed'`,
+      );
+
+      expect(col[0]?.data_type).toBe('bigint');
+      expect(Number(second[0]!.id)).toBeGreaterThan(Number(first[0]!.id));
+      expect(first[0]?.created_at).toBeInstanceOf(Date);
+      expect(idx[0]?.indexdef).toMatch(/\(seller_profile_id, removed_at\)/);
     });
   });
 
