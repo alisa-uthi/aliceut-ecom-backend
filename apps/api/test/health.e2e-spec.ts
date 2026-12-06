@@ -2,11 +2,12 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { DataSource } from 'typeorm';
 
 import { HEALTH_PROBES, type DependencyProbe } from '@lib/platform';
 import { configureApp, configureObservability } from '@lib/shared';
 
-import { applyTestEnv, buildApiTestEnv } from '../../../tools/test-env';
+import { applyTestEnv, buildApiTestEnv, NO_DATABASE } from '../../../tools/test-env';
 
 type Behaviour = 'up' | 'down' | 'hang' | 'leak';
 
@@ -52,6 +53,8 @@ describe('GET /api/v1/health (integration, fake probes)', () => {
     // ConfigModule validates when the module file is evaluated, so load it only after the env is set.
     const { AppModule } = await import('../src/app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DataSource)
+      .useValue(NO_DATABASE)
       .overrideProvider(HEALTH_PROBES)
       .useValue(list)
       .compile();

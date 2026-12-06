@@ -58,3 +58,14 @@ export function applyTestEnv(env: TestEnv): () => void {
     }
   };
 }
+
+/**
+ * A DataSource stand-in for a suite that proves HTTP wiring only. The api's DatabaseModule connects at
+ * boot, so a suite with no Postgres overrides the provider with this; any query fails loudly instead of
+ * hanging on a refused connection. Suites that need real SQL start a container (tools/test-db.ts).
+ */
+export const NO_DATABASE = {
+  query: (): Promise<never> => Promise.reject(new Error('This suite has no database: use tools/test-db.ts for real SQL.')),
+  destroy: (): Promise<void> => Promise.resolve(),
+  isInitialized: false,
+};

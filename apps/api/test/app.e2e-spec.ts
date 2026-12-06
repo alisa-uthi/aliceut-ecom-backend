@@ -8,10 +8,11 @@ import { Test } from '@nestjs/testing';
 import { IsEmail } from 'class-validator';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { DataSource } from 'typeorm';
 
 import { ApiMoney, AppError, configureApp, configureObservability, decodeCursor, PaginationQueryDto } from '@lib/shared';
 
-import { buildApiTestEnv, applyTestEnv } from '../../../tools/test-env';
+import { buildApiTestEnv, applyTestEnv, NO_DATABASE } from '../../../tools/test-env';
 import {
   API_ENV_FILE_PATHS,
   API_ENV_VALIDATION_OPTIONS,
@@ -73,7 +74,10 @@ describe('api bootstrap (integration)', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
       controllers: [ProbeController],
-    }).compile();
+    })
+      .overrideProvider(DataSource)
+      .useValue(NO_DATABASE)
+      .compile();
     app = moduleRef.createNestApplication();
     const logger = configureObservability(app);
     // The same default the real process gets from Joi, so the default list is exercised.

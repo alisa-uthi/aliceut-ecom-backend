@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 
 import { Test } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
 
 import { configureApp, configureObservability } from '@lib/shared';
 
@@ -46,7 +47,11 @@ export async function generateOpenApiJson(): Promise<string> {
   try {
     // ConfigModule.forRoot validates when the module file is evaluated, so load it after the env is set.
     const { AppModule } = await import('../app.module');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    // The document depends on route metadata only, so the DataSource is a stub: generation opens no connection.
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DataSource)
+      .useValue({ query: () => Promise.reject(new Error('no database during OpenAPI generation')), destroy: () => Promise.resolve(), isInitialized: false })
+      .compile();
     const app = moduleRef.createNestApplication({ logger: false });
     try {
       configureApp(app, configureObservability(app));

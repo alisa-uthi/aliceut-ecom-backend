@@ -6,11 +6,12 @@ import { Controller, Get, VersioningType, type INestApplication } from '@nestjs/
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { DataSource } from 'typeorm';
 
 import { ApiModuleTag, buildOperationId, OPENAPI_TAGS } from '@lib/shared';
 
 import { run as runCli, OPENAPI_FILE } from '../../../tools/openapi/openapi-cli';
-import { applyTestEnv, buildApiTestEnv } from '../../../tools/test-env';
+import { applyTestEnv, buildApiTestEnv, NO_DATABASE } from '../../../tools/test-env';
 import { generateOpenApiJson } from '../src/openapi/generate-openapi';
 import { createOpenApiDocument, serializeOpenApiDocument, setupSwagger, sortKeysDeep, SWAGGER_PATH } from '../src/openapi/openapi';
 
@@ -128,7 +129,10 @@ describe('Swagger UI at api/docs', () => {
   beforeAll(async () => {
     restoreEnv = applyTestEnv(buildApiTestEnv());
     const { AppModule } = await import('../src/app.module');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DataSource)
+      .useValue(NO_DATABASE)
+      .compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.setGlobalPrefix('api');
     app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });

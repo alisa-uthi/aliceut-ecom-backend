@@ -2,13 +2,15 @@ import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common
 import { ConfigModule } from '@nestjs/config';
 
 import { HealthModule, MetricsModule } from '@lib/platform';
+import { PricingModule } from '@lib/pricing';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
 import { API_ENV_FILE_PATHS, API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './config/env.validation';
+import { DatabaseModule } from './database/database.module';
 
 /**
- * Composition root. Sprint 0 wires no feature module: each lands here in the commit that
- * implements it (backend-module-architecture 9).
+ * Composition root. Each feature module lands here in the commit that implements it
+ * (backend-module-architecture 9).
  */
 @Module({
   imports: [
@@ -19,8 +21,10 @@ import { API_ENV_FILE_PATHS, API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './
       validationOptions: API_ENV_VALIDATION_OPTIONS,
     }),
     AppLoggerModule.forRoot(),
+    DatabaseModule,
     HealthModule.forApi(),
     MetricsModule,
+    PricingModule,
   ],
 })
 export class AppModule implements NestModule {

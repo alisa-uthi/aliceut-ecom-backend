@@ -23,6 +23,8 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   // module codes named by the spec
   PRODUCT_NOT_FOUND: 404,
   OFFER_NOT_FOUND: 404,
+  CURRENCY_NOT_SUPPORTED: 422, // the buyer asked for a display currency sellers cannot price in (api-design/pricing.md)
+  NO_ACTIVE_PRICE: 422, // the offer has no live LIST row, so no effective price exists (api-design/pricing.md)
   INSUFFICIENT_INVENTORY: 409,
   CURRENCY_SCALE_UNAVAILABLE: 500, // server fault, not a validation failure (coding standards 3.2)
   OUTBOX_TRANSACTION_REQUIRED: 500, // calling module's fault: append outside a transaction (US-P-10)
