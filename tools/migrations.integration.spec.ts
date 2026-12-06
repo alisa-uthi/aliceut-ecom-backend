@@ -63,6 +63,16 @@ describe('phase-1 migrations (real Postgres)', () => {
     expect(rows).toHaveLength(applied.length);
   });
 
+  // Each module migration is self-contained: its tests insert rows with placeholder ids for the tables
+  // it points at. The cross-schema references (0014) would reject those, so the module tests run at the
+  // state before 0014 and the cross-schema describe applies it again.
+  it('should step back to before the cross-schema references (0014) for the per-module tests', async () => {
+    await db.migrations.undoLastMigration();
+
+    const rows = await db.migrations.query<Array<{ name: string }>>('SELECT name FROM schema_migrations_phase1 ORDER BY id DESC LIMIT 1');
+    expect(rows[0]?.name).toBe('0013_create_admin_tables_1790000000013');
+  });
+
   it('should create exactly the ten module schemas and nothing in public', async () => {
     const schemas = await db.migrations.query<Array<{ schema_name: string }>>(
       `SELECT schema_name FROM information_schema.schemata
@@ -1319,6 +1329,228 @@ describe('phase-1 migrations (real Postgres)', () => {
       await expect(
         db.migrations.query(`INSERT INTO admin.keyword_blocklist (term, match_type, enforcement, category) VALUES ('x', 'WORD', 'BLOCK', 'OTHER')`),
       ).rejects.toThrow(/null value in column "created_by"/);
+    });
+  });
+
+  describe('cross-schema references and guards (0014)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    beforeAll(async () => {
+      // The per-module tests above left rows with placeholder ids for the tables they point at, which
+      // the new references rightly reject. Start from empty tables; the seeded reference rows survive.
+      await db.migrations.query(
+        `TRUNCATE catalog.category, catalog.product, catalog.product_variant, catalog.product_image, catalog.offer,
+                  pricing.offer_price, inventory.stock, inventory.stock_reservation, cart.cart, cart.cart_item,
+                  seller.seller_profile, seller.kyc_application, identity."user", identity.oauth_identity, identity.refresh_session,
+                  identity.address, identity.email_verification_token, identity.password_reset_token, pricing.fx_rate,
+                  orders."order", orders.fulfillment, orders.fulfillment_item, orders.payment_attempt, orders.idempotency_key,
+                  notifications.in_app_notification, notifications.pending_listing_removal_digest,
+                  admin.moderation_case, admin.keyword_blocklist CASCADE`,
+      );
+      await db.migrations.runMigrations();
+    });
+
+    const one = async (sql: string): Promise<string> => (await db.migrations.query<Array<{ id: string }>>(sql))[0]!.id;
+    const newUser = (email: string): Promise<string> =>
+      one(
+        `INSERT INTO identity."user" (email, full_name, account_type, status, created_at, updated_at)
+         VALUES ('${email}', 'U', 'B2C', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+    const newSeller = async (email: string): Promise<string> =>
+      one(
+        `INSERT INTO seller.seller_profile (user_id, business_name, tax_id, address_line_1, city, postal_code, country_code, kyc_status, created_at, updated_at)
+         VALUES ('${await newUser(email)}', 'Acme', 'T', '1 St', 'BKK', '10110', 'TH', 'APPROVED', ${NOW}, ${NOW}) RETURNING id`,
+      );
+    const newOffer = async (sellerId: string, currency = 'USD'): Promise<{ offerId: string; productId: string }> => {
+      const category = await one(`INSERT INTO catalog.category (name, slug, created_at, updated_at) VALUES ('c', 'x-' || uuidv7(), ${NOW}, ${NOW}) RETURNING id`);
+      const productId = await one(
+        `INSERT INTO catalog.product (category_id, title, status, created_at, updated_at) VALUES ('${category}', 'p', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const variant = await one(
+        `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at) VALUES ('${productId}', 'DEFAULT', '{}'::jsonb, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const offerId = await one(
+        `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, created_at, updated_at)
+         VALUES ('${sellerId}', '${productId}', '${variant}', '${currency}', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return { offerId, productId };
+    };
+    const orderSql = (buyer: string, id: string): string =>
+      `INSERT INTO orders."order" (id, buyer_id, currency_code, placement_outcome, shipping_address_snapshot, placed_at, buyer_currency_grand_total, created_at, updated_at)
+       VALUES ('${id}', '${buyer}', 'USD', 'FULLY_PLACED', '{}'::jsonb, ${NOW}, 10, ${NOW}, ${NOW})`;
+    const fulfillmentSql = (orderId: string, seller: string, id: string): string =>
+      `INSERT INTO orders.fulfillment (id, order_id, seller_profile_id, seller_name_snapshot, currency_code, status, shipping_method, shipping_cost, tax_total, total_amount,
+         buyer_display_currency, buyer_currency_total, estimated_delivery_at, placed_at, created_at, updated_at)
+       VALUES ('${id}', '${orderId}', '${seller}', 'Acme', 'USD', 'PENDING', 'STANDARD', 0, 0, 10, 'USD', 10, '2026-01-08T00:00:00Z', ${NOW}, ${NOW}, ${NOW})`;
+    const placeOrder = async (buyer: string, seller: string): Promise<{ orderId: string; fulfillmentId: string }> => {
+      const orderId = await one(`SELECT uuidv7() AS id`);
+      const fulfillmentId = await one(`SELECT uuidv7() AS id`);
+      await db.migrations.transaction(async (m) => {
+        await m.query(orderSql(buyer, orderId));
+        await m.query(fulfillmentSql(orderId, seller, fulfillmentId));
+      });
+      return { orderId, fulfillmentId };
+    };
+
+    it('should create exactly the cross-schema references the ERD permits, and no others', async () => {
+      const rows = await db.migrations.query<Array<{ edge: string }>>(
+        `SELECT DISTINCT cl.relnamespace::regnamespace || '.' || cl.relname || '.' || a.attname || ' -> ' || fn.nspname || '.' || fc.relname AS edge
+           FROM pg_constraint c
+           JOIN pg_class cl ON cl.oid = c.conrelid
+           JOIN pg_class fc ON fc.oid = c.confrelid
+           JOIN pg_namespace fn ON fn.oid = fc.relnamespace
+           JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+          WHERE c.contype = 'f' AND cl.relnamespace <> fc.relnamespace`,
+      );
+
+      expect(rows.map((r) => r.edge).sort()).toEqual(
+        [
+          'admin.keyword_blocklist.created_by -> identity.user',
+          'admin.moderation_case.decided_by_user_id -> identity.user',
+          'admin.moderation_case.offer_id -> catalog.offer',
+          'cart.cart.user_id -> identity.user',
+          'cart.cart_item.offer_id -> catalog.offer',
+          'catalog.offer.native_currency_code -> pricing.currency',
+          'catalog.offer.seller_profile_id -> seller.seller_profile',
+          'catalog.product.created_by_seller_id -> seller.seller_profile',
+          'identity.user.preferred_currency -> pricing.currency',
+          'inventory.stock.offer_id -> catalog.offer',
+          'inventory.stock_reservation.fulfillment_id -> orders.fulfillment',
+          'inventory.stock_reservation.order_id -> orders.order',
+          'notifications.in_app_notification.recipient_user_id -> identity.user',
+          'notifications.pending_listing_removal_digest.seller_profile_id -> seller.seller_profile',
+          'orders.fulfillment.buyer_display_currency -> pricing.currency',
+          'orders.fulfillment.currency_code -> pricing.currency',
+          'orders.fulfillment.seller_profile_id -> seller.seller_profile',
+          'orders.fulfillment_item.offer_id -> catalog.offer',
+          'orders.idempotency_key.actor_user_id -> identity.user',
+          'orders.order.buyer_id -> identity.user',
+          'orders.order.currency_code -> pricing.currency',
+          'pricing.offer_price.offer_id -> catalog.offer',
+          'seller.kyc_application.reviewer_user_id -> identity.user',
+          'seller.seller_profile.user_id -> identity.user',
+        ].sort(),
+      );
+    });
+
+    it('should reject an offer for an unknown seller or a currency outside pricing.currency', async () => {
+      const seller = await newSeller('ref-seller@example.com');
+
+      await expect(newOffer('019b0000-0000-7000-8000-000000000000')).rejects.toThrow(/fk_offer_seller_profile/);
+      await expect(newOffer(seller, 'EUR')).rejects.toThrow(/fk_offer_native_currency/);
+      await expect(newOffer(seller, 'JPY')).resolves.toBeDefined();
+    });
+
+    it('should reject a seller profile, cart and order for an unknown user', async () => {
+      const missing = '019b0000-0000-7000-8000-000000000000';
+
+      await expect(
+        db.migrations.query(
+          `INSERT INTO seller.seller_profile (user_id, business_name, tax_id, address_line_1, city, postal_code, country_code, kyc_status, created_at, updated_at)
+           VALUES ('${missing}', 'A', 'T', 'L', 'C', 'P', 'TH', 'PENDING_KYC', ${NOW}, ${NOW})`,
+        ),
+      ).rejects.toThrow(/fk_seller_profile_user/);
+      await expect(db.migrations.query(`INSERT INTO cart.cart (user_id, created_at, updated_at) VALUES ('${missing}', ${NOW}, ${NOW})`)).rejects.toThrow(/fk_cart_user/);
+      await expect(db.migrations.query(orderSql(missing, '019b0000-0000-7000-8000-0000000000a1'))).rejects.toThrow(/fk_order_buyer/);
+    });
+
+    it('should reject a reservation for an unknown order or fulfillment', async () => {
+      const seller = await newSeller('res-seller@example.com');
+      const { offerId, productId } = await newOffer(seller);
+      await db.migrations.query(
+        `INSERT INTO inventory.stock (offer_id, product_id, on_hand_qty, created_at, updated_at) VALUES ('${offerId}', '${productId}', 5, ${NOW}, ${NOW})`,
+      );
+      const reserve = (orderId: string, fulfillmentId: string | null): Promise<unknown> =>
+        db.migrations.query(
+          `INSERT INTO inventory.stock_reservation (offer_id, order_id, fulfillment_id, quantity, status, expires_at, created_at, updated_at)
+           VALUES ('${offerId}', '${orderId}', ${fulfillmentId ? `'${fulfillmentId}'` : 'NULL'}, 1, 'ACTIVE', '2026-01-01T00:15:00Z', ${NOW}, ${NOW})`,
+        );
+      const { orderId, fulfillmentId } = await placeOrder(await newUser('res-buyer@example.com'), seller);
+
+      await expect(reserve('019b0000-0000-7000-8000-000000000000', null)).rejects.toThrow(/fk_stock_reservation_order/);
+      await expect(reserve(orderId, '019b0000-0000-7000-8000-000000000000')).rejects.toThrow(/fk_stock_reservation_fulfillment/);
+      await expect(reserve(orderId, fulfillmentId)).resolves.toBeDefined();
+    });
+
+    it('should refuse an order that commits without a fulfillment (a checkout where no group succeeded)', async () => {
+      const buyer = await newUser('nofulfil-buyer@example.com');
+      const orderId = await one('SELECT uuidv7() AS id');
+
+      await expect(
+        db.migrations.transaction(async (m) => {
+          await m.query(orderSql(buyer, orderId));
+        }),
+      ).rejects.toThrow(/has no fulfillment/);
+      const left = await db.migrations.query<Array<{ n: string }>>(`SELECT count(*) AS n FROM orders."order" WHERE id = '${orderId}'`);
+      expect(left[0]?.n).toBe('0');
+    });
+
+    it('should accept an order and its fulfillments inserted in one transaction', async () => {
+      const buyer = await newUser('placed-buyer@example.com');
+      const seller = await newSeller('placed-seller@example.com');
+
+      await expect(placeOrder(buyer, seller)).resolves.toMatchObject({ orderId: expect.any(String) as string });
+    });
+
+    it('should never delete an order, fulfillment, line item or payment attempt', async () => {
+      const seller = await newSeller('nodelete-seller@example.com');
+      const { orderId, fulfillmentId } = await placeOrder(await newUser('nodelete-buyer@example.com'), seller);
+      const { offerId, productId } = await newOffer(seller);
+      await db.migrations.query(
+        `INSERT INTO orders.fulfillment_item (fulfillment_id, offer_id, product_id, product_title_snapshot, quantity, unit_price, currency_code, tax, buyer_currency_unit_price, buyer_currency_tax, created_at)
+         VALUES ('${fulfillmentId}', '${offerId}', '${productId}', 'W', 1, 10, 'USD', 0, 10, 0, ${NOW})`,
+      );
+      await db.migrations.query(
+        `INSERT INTO orders.payment_attempt (fulfillment_id, provider, method, status, masked_payment_detail, amount, currency_code, created_at)
+         VALUES ('${fulfillmentId}', 'mock', 'card', 'SIMULATED_SUCCESS', '**** 4242', 10, 'USD', ${NOW})`,
+      );
+
+      await expect(db.migrations.query(`DELETE FROM orders.payment_attempt WHERE fulfillment_id = '${fulfillmentId}'`)).rejects.toThrow(/never deleted/);
+      await expect(db.migrations.query(`DELETE FROM orders.fulfillment_item WHERE fulfillment_id = '${fulfillmentId}'`)).rejects.toThrow(/never deleted/);
+      await expect(db.migrations.query(`DELETE FROM orders.fulfillment WHERE id = '${fulfillmentId}'`)).rejects.toThrow(/never deleted/);
+      await expect(db.migrations.query(`DELETE FROM orders."order" WHERE id = '${orderId}'`)).rejects.toThrow(/never deleted/);
+    });
+
+    it('should never update a fulfillment item, and change only state columns on a fulfillment', async () => {
+      const seller = await newSeller('immutable-seller@example.com');
+      const { fulfillmentId } = await placeOrder(await newUser('immutable-buyer@example.com'), seller);
+      const { offerId, productId } = await newOffer(seller);
+      await db.migrations.query(
+        `INSERT INTO orders.fulfillment_item (fulfillment_id, offer_id, product_id, product_title_snapshot, quantity, unit_price, currency_code, tax, buyer_currency_unit_price, buyer_currency_tax, created_at)
+         VALUES ('${fulfillmentId}', '${offerId}', '${productId}', 'W', 1, 10, 'USD', 0, 10, 0, ${NOW})`,
+      );
+
+      await expect(db.migrations.query(`UPDATE orders.fulfillment_item SET unit_price = 1 WHERE fulfillment_id = '${fulfillmentId}'`)).rejects.toThrow(/captured snapshot/);
+      await expect(db.migrations.query(`UPDATE orders.fulfillment SET total_amount = 1 WHERE id = '${fulfillmentId}'`)).rejects.toThrow(/captured snapshot/);
+      await expect(db.migrations.query(`UPDATE orders.fulfillment SET buyer_currency_total = 1 WHERE id = '${fulfillmentId}'`)).rejects.toThrow(/captured snapshot/);
+      await expect(db.migrations.query(`UPDATE orders.fulfillment SET seller_name_snapshot = 'Other' WHERE id = '${fulfillmentId}'`)).rejects.toThrow(/captured snapshot/);
+      await expect(
+        db.migrations.query(`UPDATE orders.fulfillment SET status = 'SHIPPED', shipped_at = now(), updated_at = now() WHERE id = '${fulfillmentId}'`),
+      ).resolves.toBeDefined();
+      await expect(
+        db.migrations.query(`UPDATE orders.fulfillment SET status = 'REFUNDED', refunded_at = now(), refund_reason = 'late', updated_at = now() WHERE id = '${fulfillmentId}'`),
+      ).resolves.toBeDefined();
+    });
+
+    it('should keep the order snapshot immutable but let an expiring idempotency key null its link (ADR-0024)', async () => {
+      const buyer = await newUser('idem-buyer@example.com');
+      const seller = await newSeller('idem-seller@example.com');
+      const keyId = await one(
+        `INSERT INTO orders.idempotency_key (actor_user_id, key, request_hash, expires_at, created_at)
+         VALUES ('${buyer}', 'k-1', 'h', '2026-02-01T00:00:00Z', ${NOW}) RETURNING id`,
+      );
+      const orderId = await one('SELECT uuidv7() AS id');
+      await db.migrations.transaction(async (m) => {
+        await m.query(orderSql(buyer, orderId));
+        await m.query(fulfillmentSql(orderId, seller, await one('SELECT uuidv7() AS id')));
+        await m.query(`UPDATE orders."order" SET idempotency_key_id = '${keyId}' WHERE id = '${orderId}'`);
+      });
+
+      await expect(db.migrations.query(`UPDATE orders."order" SET buyer_currency_grand_total = 1 WHERE id = '${orderId}'`)).rejects.toThrow(/captured snapshot/);
+      await expect(db.migrations.query(`UPDATE orders."order" SET placement_outcome = 'PARTIALLY_PLACED' WHERE id = '${orderId}'`)).rejects.toThrow(/captured snapshot/);
+      await db.migrations.query(`DELETE FROM orders.idempotency_key WHERE id = '${keyId}'`);
+      const rows = await db.migrations.query<Array<{ idempotency_key_id: string | null }>>(`SELECT idempotency_key_id FROM orders."order" WHERE id = '${orderId}'`);
+      expect(rows[0]?.idempotency_key_id).toBeNull();
     });
   });
 
