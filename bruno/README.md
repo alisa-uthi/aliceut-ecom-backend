@@ -2,6 +2,17 @@
 
 API requests for manual testing, with assertions so a run is also a check. Open the `bruno/` folder in Bruno (**Open Collection**) and pick the **local** environment.
 
+## Layout: one request per endpoint
+
+Each endpoint is **one** `.bru` request. Its default case carries the assertions that `bru run` checks, and every other case is a **saved example** under it (the request's Examples list in Bruno): the request URL, the real response that came back, and a note on what it shows. To try a case, open its example, or change the path and query values on the request.
+
+| Endpoint | Request | Examples |
+|---|---|---|
+| `GET /health` | `Platform/01-health.bru` | none yet |
+| `GET /pricing/offers/:offerId/effective-price` | `Pricing/effective-price.bru` | 16: LIST, live and future SALE, FX (fresh, zero-decimal, none, stale), 400, 404, 422 |
+
+A new endpoint gets one new request file with its examples. Do not add one file per scenario.
+
 ## What you need running
 
 1. Local Postgres from `docker-compose.yml` with the migrations applied: `npm run migration:run` (set `DATABASE_URL`, or create `apps/api/.env` from `apps/api/.env.example`).
@@ -10,7 +21,7 @@ API requests for manual testing, with assertions so a run is also a check. Open 
 
 ## Sandbox data
 
-The `Pricing` requests name fixed offer ids (`019b1000-…`), set in `environments/local.bru`. They are test rows in the local database only, never in a migration or seed:
+The `Pricing` request and its examples name fixed offer ids (`019b1000-…`), set in `environments/local.bru`. They are test rows in the local database only, never in a migration or seed:
 
 | Offer | Priced in | Scenario |
 |---|---|---|
@@ -24,10 +35,11 @@ The `Pricing` requests name fixed offer ids (`019b1000-…`), set in `environmen
 | `…0308` | USD | live SALE only, no LIST |
 | `…0309` | THB | LIST 350.00, and a THB to SGD rate that is 3 days old (stale) |
 
-FX rates: `USD→THB 34.4`, `USD→JPY 150.12345678`, `THB→USD`, and the stale `THB→SGD`. The rates carry timestamps, so the stale one stays stale but the fresh ones age: after 24 hours `04` and `05` will report `fxStale: true` and fail their assertions. Refresh them with `UPDATE pricing.fx_rate SET as_of = now() WHERE provider = 'sandbox' AND NOT (base_currency_code = 'THB' AND quote_currency_code = 'SGD');` (the THB to SGD row must stay old).
+FX rates: `USD→THB 34.4`, `USD→JPY 150.12345678`, `THB→USD`, and the stale `THB→SGD`. The rates carry timestamps, so the stale one stays stale but the fresh ones age: after 24 hours a request that converts with a fresh rate (for example `currency=THB`) returns `fxStale: true` where its saved example says `false`. The default request uses the same currency, which reads no rate, so `bru run` keeps passing. Refresh them with `UPDATE pricing.fx_rate SET as_of = now() WHERE provider = 'sandbox' AND NOT (base_currency_code = 'THB' AND quote_currency_code = 'SGD');` (the THB to SGD row must stay old).
 
 ## Notes
 
 - Money is a string on the wire, so numeric assertions are quoted (`eq "99.99"`). A bare `99.99` is parsed as a number and would fail even though the API is right.
-- The SALE in `02` runs for 30 days from when the rows were created.
+- The saved examples hold the responses captured from a real run. Timestamps in them (`fxAsOf`, `saleEndsAt`) and the `fxStale` flags are a snapshot, not something the collection re-checks.
+- The live SALE (offer `…0302`) runs for 30 days from when the rows were created.
 - Run from the CLI: `npx @usebruno/cli run --env local` inside `bruno/`.

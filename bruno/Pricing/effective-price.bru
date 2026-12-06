@@ -1,0 +1,687 @@
+meta {
+  name: Get effective price
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/pricing/offers/:offerId/effective-price?currency=USD
+  body: none
+  auth: none
+}
+
+params:query {
+  currency: USD
+}
+
+params:path {
+  offerId: {{offerListUsd}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.offerId: eq {{offerListUsd}}
+  res.body.data.amount: eq "99.99"
+  res.body.data.currency: eq USD
+  res.body.data.priceType: eq LIST
+  res.body.data.displayCurrency: eq USD
+  res.body.data.displayAmount: eq "99.99"
+  res.body.data.fxStale: eq false
+}
+
+docs {
+  GET /pricing/offers/:offerId/effective-price (PUBLIC). Resolves the offer's price: a live SALE wins over LIST, and the `currency` query parameter only picks the display currency.
+  
+  This request is the default case. Every other case is a saved example under it (open the request, then the Examples list): live SALE, future SALE, FX display (fresh, zero-decimal, stale, missing), and each 400, 404 and 422.
+  
+  Change `offerId` (path) and `currency` (query) to try any of them. The sandbox offers are listed in bruno/README.md.
+}
+
+example {
+  name: LIST price, same display currency
+  description: Offer 301: LIST 99.99 USD. Display currency equals the offer currency, so fxRate is null (never "1.00000000") and fxStale is false.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000301",
+            "amount": "99.99",
+            "currency": "USD",
+            "priceType": "LIST",
+            "compareAtAmount": null,
+            "saleEndsAt": null,
+            "displayCurrency": "USD",
+            "displayAmount": "99.99",
+            "fxRate": null,
+            "fxAsOf": null,
+            "fxStale": false
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: Live SALE beats LIST
+  description: Offer 302: LIST 119.99 with a SALE of 89.99 running now. compareAtAmount carries the LIST for a struck-through price.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerLiveSale}}/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000302",
+            "amount": "89.99",
+            "currency": "USD",
+            "priceType": "SALE",
+            "compareAtAmount": "119.99",
+            "saleEndsAt": "2027-01-05T05:21:34.019Z",
+            "displayCurrency": "USD",
+            "displayAmount": "89.99",
+            "fxRate": null,
+            "fxAsOf": null,
+            "fxStale": false
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: Future SALE falls back to LIST
+  description: Offer 303: LIST 50.00, SALE 25.00 that starts next year. Not live yet, so LIST wins.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerFutureSale}}/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000303",
+            "amount": "50.00",
+            "currency": "USD",
+            "priceType": "LIST",
+            "compareAtAmount": null,
+            "saleEndsAt": null,
+            "displayCurrency": "USD",
+            "displayAmount": "50.00",
+            "fxRate": null,
+            "fxAsOf": null,
+            "fxStale": false
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: FX display: fresh rate, THB
+  description: 99.99 x 34.4 = 3439.656, rounded once half-up to THB scale 2 = 3439.66. The price row and currency do not change with the display currency.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=THB
+    method: GET
+    params:query: {
+      currency: THB
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000301",
+            "amount": "99.99",
+            "currency": "USD",
+            "priceType": "LIST",
+            "compareAtAmount": null,
+            "saleEndsAt": null,
+            "displayCurrency": "THB",
+            "displayAmount": "3439.66",
+            "fxRate": "34.40000000",
+            "fxAsOf": "2026-12-06T05:21:34.019Z",
+            "fxStale": false
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: FX display: zero-decimal JPY
+  description: 99.99 x 150.12345678 = 15010.84..., rounded half-up to JPY scale 0 = "15011" (no decimal point).
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=JPY
+    method: GET
+    params:query: {
+      currency: JPY
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000301",
+            "amount": "99.99",
+            "currency": "USD",
+            "priceType": "LIST",
+            "compareAtAmount": null,
+            "saleEndsAt": null,
+            "displayCurrency": "JPY",
+            "displayAmount": "15011",
+            "fxRate": "150.12345678",
+            "fxAsOf": "2026-12-06T05:21:34.019Z",
+            "fxStale": false
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: JPY offer, no fractional digits
+  description: Offer 304 is priced in JPY (scale 0), so 1000.0000 stored renders as "1000", not "1000.00".
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerJpy}}/effective-price?currency=JPY
+    method: GET
+    params:query: {
+      currency: JPY
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000304",
+            "amount": "1000",
+            "currency": "JPY",
+            "priceType": "LIST",
+            "compareAtAmount": null,
+            "saleEndsAt": null,
+            "displayCurrency": "JPY",
+            "displayAmount": "1000",
+            "fxRate": null,
+            "fxAsOf": null,
+            "fxStale": false
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: FX display: no rate for the pair
+  description: There is no SGD to THB row in pricing.fx_rate, so all four FX fields are null (fxStale null, not false). The client shows the native amount alone.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerSgdNoRate}}/effective-price?currency=THB
+    method: GET
+    params:query: {
+      currency: THB
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000305",
+            "amount": "10.00",
+            "currency": "SGD",
+            "priceType": "LIST",
+            "compareAtAmount": null,
+            "saleEndsAt": null,
+            "displayCurrency": "THB",
+            "displayAmount": null,
+            "fxRate": null,
+            "fxAsOf": null,
+            "fxStale": null
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: FX display: stale rate still converts
+  description: The THB to SGD row is 3 days old, past FX_STALE_AFTER_HOURS (24). It is still returned and used, marked stale.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerThbStaleRate}}/effective-price?currency=SGD
+    method: GET
+    params:query: {
+      currency: SGD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": {
+            "offerId": "019b1000-0000-7000-8000-000000000309",
+            "amount": "350.00",
+            "currency": "THB",
+            "priceType": "LIST",
+            "compareAtAmount": null,
+            "saleEndsAt": null,
+            "displayCurrency": "SGD",
+            "displayAmount": "13.65",
+            "fxRate": "0.03900000",
+            "fxAsOf": "2026-12-03T05:21:34.019Z",
+            "fxStale": true
+          }
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 404: inactive offer
+  description: Offer 306 has a LIST price but status INACTIVE, so it is not buyable and answers as if it does not exist.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerInactive}}/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 404
+      text: Not Found
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 404,
+          "error": "OFFER_NOT_FOUND",
+          "message": "Offer not found"
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 404: unknown offer
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerUnknown}}/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 404
+      text: Not Found
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 404,
+          "error": "OFFER_NOT_FOUND",
+          "message": "Offer not found"
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 404: malformed offer id
+  description: A malformed id matches nothing, so it is a 404 (answered without querying the database), not a 500.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/not-a-uuid/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 404
+      text: Not Found
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 404,
+          "error": "OFFER_NOT_FOUND",
+          "message": "Offer not found"
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422: offer with no price
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerNoPrice}}/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 422,
+          "error": "NO_ACTIVE_PRICE",
+          "message": "No active price available for this offer"
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422: SALE but no LIST
+  description: Offer 308 has a live SALE of 5.00 and no LIST. LIST is the fallback price type, so a SALE alone does not make a price.
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerSaleOnly}}/effective-price?currency=USD
+    method: GET
+    params:query: {
+      currency: USD
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 422,
+          "error": "NO_ACTIVE_PRICE",
+          "message": "No active price available for this offer"
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 422: currency not supported
+  description: EUR is well formed but not a currency sellers price in (USD, THB, JPY, SGD in V1).
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=EUR
+    method: GET
+    params:query: {
+      currency: EUR
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 422
+      text: Unprocessable Entity
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 422,
+          "error": "CURRENCY_NOT_SUPPORTED",
+          "message": "Currency not supported"
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 400: currency missing
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price
+    method: GET
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 400
+      text: Bad Request
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 400,
+          "error": "BAD_REQUEST",
+          "message": "Validation failed",
+          "errors": [
+            {
+              "field": "currency",
+              "message": "currency must be a three-letter ISO 4217 code"
+            },
+            {
+              "field": "currency",
+              "message": "currency must be a string"
+            }
+          ]
+        }
+      '''
+    }
+  }
+}
+
+example {
+  name: 400: currency lower-case
+  
+  request: {
+    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=usd
+    method: GET
+    params:query: {
+      currency: usd
+    }
+  }
+  
+  response: {
+    headers: {
+      content-type: application/json; charset=utf-8
+    }
+  
+    status: {
+      code: 400
+      text: Bad Request
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "statusCode": 400,
+          "error": "BAD_REQUEST",
+          "message": "Validation failed",
+          "errors": [
+            {
+              "field": "currency",
+              "message": "currency must be a three-letter ISO 4217 code"
+            }
+          ]
+        }
+      '''
+    }
+  }
+}
