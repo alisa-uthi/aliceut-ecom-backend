@@ -813,6 +813,81 @@ describe('phase-1 migrations (real Postgres)', () => {
     });
   });
 
+  describe('cart schema (0010)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertOffer = async (): Promise<string> => {
+      const category = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.category (name, slug, created_at, updated_at) VALUES ('c', 'cart-' || uuidv7(), ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const product = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product (category_id, title, status, created_at, updated_at)
+         VALUES ('${category[0]!.id}', 'p', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const variant = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at)
+         VALUES ('${product[0]!.id}', 'DEFAULT', '{}'::jsonb, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const offer = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, created_at, updated_at)
+         VALUES (uuidv7(), '${product[0]!.id}', '${variant[0]!.id}', 'USD', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return offer[0]!.id;
+    };
+    const insertCart = async (userId = 'uuidv7()'): Promise<string> => {
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO cart.cart (user_id, created_at, updated_at) VALUES (${userId}, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+    const insertItem = (cartId: string, offerId: string, quantity = 1): Promise<unknown> =>
+      db.migrations.query(
+        `INSERT INTO cart.cart_item (cart_id, offer_id, quantity, created_at, updated_at) VALUES ('${cartId}', '${offerId}', ${quantity}, ${NOW}, ${NOW})`,
+      );
+
+    it('should allow one cart per user', async () => {
+      const user = "'019b0000-0000-7000-8000-0000000000c1'";
+      await insertCart(user);
+
+      await expect(insertCart(user)).rejects.toThrow(/ux_cart_user_id/);
+      await expect(insertCart()).resolves.toBeDefined();
+    });
+
+    it('should reference the offer, never the product, and carry no price column', async () => {
+      const cols = await db.migrations.query<Array<{ column_name: string }>>(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'cart'`,
+      );
+      const names = cols.map((c) => c.column_name);
+      const fk = await db.migrations.query<Array<{ ref: string }>>(
+        `SELECT confrelid::regclass::text AS ref FROM pg_constraint WHERE conrelid = 'cart.cart_item'::regclass AND contype = 'f' ORDER BY 1`,
+      );
+
+      expect(names).toContain('offer_id');
+      expect(names.some((c) => /price|amount|currency|total|product|variant/.test(c))).toBe(false);
+      expect(fk.map((r) => r.ref).sort()).toEqual(['cart.cart', 'catalog.offer']);
+    });
+
+    it('should reject a non-positive quantity and a second line for the same offer', async () => {
+      const cart = await insertCart();
+      const offer = await insertOffer();
+
+      await expect(insertItem(cart, offer, 0)).rejects.toThrow(/ck_cart_item_quantity/);
+      await expect(insertItem(cart, offer, -2)).rejects.toThrow(/ck_cart_item_quantity/);
+      await insertItem(cart, offer, 2);
+      await expect(insertItem(cart, offer, 1)).rejects.toThrow(/ux_cart_item_cart_offer/);
+      await expect(insertItem(await insertCart(), offer, 1)).resolves.toBeDefined();
+    });
+
+    it('should refuse an item for an unknown cart or offer', async () => {
+      const cart = await insertCart();
+      const offer = await insertOffer();
+      const missing = '019b0000-0000-7000-8000-000000000000';
+
+      await expect(insertItem(missing, offer)).rejects.toThrow(/cart_item_cart_id_fkey/);
+      await expect(insertItem(cart, missing)).rejects.toThrow(/cart_item_offer_id_fkey/);
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {
