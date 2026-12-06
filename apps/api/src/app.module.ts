@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 
 import { HealthModule, MetricsModule } from '@lib/platform';
 import { PricingModule } from '@lib/pricing';
+import { SearchModule } from '@lib/search';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
 import { API_ENV_FILE_PATHS, API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './config/env.validation';
@@ -25,6 +26,7 @@ import { DatabaseModule } from './database/database.module';
     HealthModule.forApi(),
     MetricsModule,
     PricingModule,
+    SearchModule,
   ],
 })
 export class AppModule implements NestModule {

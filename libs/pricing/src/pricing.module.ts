@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { PricingApplicationService } from './application/pricing.application-service';
 import { PRICING_CLOCK, PRICING_OPTIONS, type PricingOptions } from './application/pricing.options';
+import { GetDisplayRateHandler } from './application/queries/get-display-rate.handler';
 import { GetEffectivePriceHandler } from './application/queries/get-effective-price.handler';
 import { PRICING_REPOSITORY } from './domain/repositories/pricing.repository.interface';
 import { PricingController } from './http/pricing.controller';
@@ -23,6 +24,7 @@ import { PricingTypeOrmRepository } from './infrastructure/persistence/pricing.t
     },
     { provide: PRICING_CLOCK, useValue: (): Date => new Date() },
     GetEffectivePriceHandler,
+    GetDisplayRateHandler,
     PricingApplicationService,
   ],
   exports: [PricingApplicationService],

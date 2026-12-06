@@ -9,3 +9,4 @@ export {
   type IndexAdmin,
 } from './src/products-index.bootstrap';
 export { HttpIndexAdmin } from './src/elasticsearch-index-admin';
+export { SearchModule } from './src/search.module';

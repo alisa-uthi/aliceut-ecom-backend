@@ -10,6 +10,7 @@ Each endpoint is **one** `.bru` request. Its default case carries the assertions
 |---|---|---|
 | `GET /health` | `Platform/01-health.bru` | none yet |
 | `GET /pricing/offers/:offerId/effective-price` | `Pricing/effective-price.bru` | 16: LIST, live and future SALE, FX (fresh, zero-decimal, none, stale), 400, 404, 422 |
+| `GET /search/products` | `Search/Search Product.bru` | none yet. Run `Search/Load test product document to ElasticSearch.bru` first: search reads the `products` index, which nothing fills yet |
 
 A new endpoint gets one new request file with its examples. Do not add one file per scenario.
 

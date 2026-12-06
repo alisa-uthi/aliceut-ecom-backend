@@ -1,0 +1,131 @@
+meta {
+  name: Search Product
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/search/products?q=sonny headphon
+  body: none
+  auth: inherit
+}
+
+params:query {
+  q: sonny headphon
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}
+
+example {
+  name: Success Search
+  
+  request: {
+    url: {{baseUrl}}{{apiPrefix}}/search/products?q=sonny headphon
+    method: GET
+    mode: none
+    params:query: {
+      q: sonny headphon
+    }
+  }
+  
+  response: {
+    headers: {
+      x-powered-by: Express
+      x-correlation-id: 01a24c23-11ee-72bf-9e1a-55811aa86485
+      vary: Origin
+      access-control-allow-credentials: true
+      access-control-expose-headers: X-Correlation-ID
+      content-type: application/json; charset=utf-8
+      content-length: 1057
+      etag: W/"421-D/X8pIjpi5OW3HIojVg/dkfrblw"
+      date: Sun, 06 Dec 2026 16:14:56 GMT
+      connection: keep-alive
+      keep-alive: timeout=5
+    }
+  
+    status: {
+      code: 200
+      text: OK
+    }
+  
+    body: {
+      type: json
+      content: '''
+        {
+          "data": [
+            {
+              "productId": "019b0000-0000-7000-8000-000000000002",
+              "title": "Sony headphones case",
+              "brand": "Sony",
+              "categoryId": "019b0000-0000-7000-8000-000000000009",
+              "categoryPath": [
+                "electronics"
+              ],
+              "images": [
+                {
+                  "storageKey": "a.jpg"
+                },
+                {
+                  "storageKey": "b.jpg"
+                }
+              ],
+              "lowestOffer": {
+                "offerId": "019b0000-0000-7000-8000-000000000102",
+                "amount": "99.99",
+                "currency": "USD",
+                "priceType": "LIST",
+                "compareAtAmount": null,
+                "displayAmount": "99.99",
+                "displayCurrency": "USD",
+                "fxRate": null,
+                "fxAsOf": null,
+                "fxStale": false
+              },
+              "inStock": true,
+              "score": 2.712032
+            },
+            {
+              "productId": "019b0000-0000-7000-8000-000000000001",
+              "title": "Sony WH-1000XM5",
+              "brand": "Sony",
+              "categoryId": "019b0000-0000-7000-8000-000000000009",
+              "categoryPath": [
+                "electronics"
+              ],
+              "images": [
+                {
+                  "storageKey": "a.jpg"
+                },
+                {
+                  "storageKey": "b.jpg"
+                }
+              ],
+              "lowestOffer": {
+                "offerId": "019b0000-0000-7000-8000-000000000101",
+                "amount": "99.99",
+                "currency": "USD",
+                "priceType": "LIST",
+                "compareAtAmount": null,
+                "displayAmount": "99.99",
+                "displayCurrency": "USD",
+                "fxRate": null,
+                "fxAsOf": null,
+                "fxStale": false
+              },
+              "inStock": true,
+              "score": 1.2278991
+            }
+          ],
+          "meta": {
+            "nextCursor": null,
+            "hasMore": false
+          }
+        }
+      '''
+    }
+  }
+}
