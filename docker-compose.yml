@@ -266,6 +266,9 @@ services:
       - ES_JAVA_OPTS=-Xms512m -Xmx512m
       - cluster.name=aliceut-dev
       - bootstrap.memory_lock=true
+      # Elasticvue runs in the browser and calls this node directly, so it needs CORS for its own origin only.
+      - http.cors.enabled=true
+      - http.cors.allow-origin=http://localhost:9280
     ulimits:
       memlock:
         soft: -1
@@ -280,6 +283,22 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
+
+  # ── Elasticvue (Elasticsearch browser UI, dev only) ──────
+  elasticvue:
+    image: cars10/elasticvue:2.0.1
+    container_name: aliceut_elasticvue
+    restart: unless-stopped
+    ports:
+      - "9280:8080"
+    environment:
+      # The browser, not this container, connects to the cluster, so the URI is the host-published one.
+      ELASTICVUE_CLUSTERS: '[{"name": "aliceut-dev", "uri": "http://localhost:9200"}]'
+    networks:
+      - aliceut_backend
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
 
   # ── Kafka (KRaft mode) ───────────────────────────────────
   kafka:
