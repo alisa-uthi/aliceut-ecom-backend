@@ -28,6 +28,8 @@ export const JOB_LOCK_KEY_HASHES: Readonly<Record<string, number>> = {
   'refresh-fx-rates': -1717771757,
   'mock-delivery': 371924832,
   'auto-refund-suspended-sellers': 524501966,
+  // Not a scheduled job: the products-index bootstrap at workers start-up (api-design/search.md).
+  'bootstrap-search-index': 1342706108,
 };
 
 /** hashtext('outbox-relay'), computed by Postgres. */
