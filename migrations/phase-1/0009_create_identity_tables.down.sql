@@ -1,0 +1,17 @@
+DROP INDEX IF EXISTS identity.ix_password_reset_token_expires_at;
+DROP INDEX IF EXISTS identity.ix_password_reset_token_user_id;
+DROP TABLE IF EXISTS identity.password_reset_token;
+DROP INDEX IF EXISTS identity.ix_email_verification_token_expires_at;
+DROP TABLE IF EXISTS identity.email_verification_token;
+DROP INDEX IF EXISTS identity.ux_address_one_default_per_user;
+DROP INDEX IF EXISTS identity.ix_address_user_id;
+DROP TABLE IF EXISTS identity.address;
+DROP INDEX IF EXISTS identity.ix_refresh_lapsed_expires_at;
+DROP INDEX IF EXISTS identity.ix_refresh_revoked_at;
+DROP INDEX IF EXISTS identity.ix_refresh_replaced_by;
+DROP INDEX IF EXISTS identity.ix_refresh_session_user_id;
+DROP TABLE IF EXISTS identity.refresh_session;
+DROP INDEX IF EXISTS identity.ix_oauth_identity_user_id;
+DROP TABLE IF EXISTS identity.oauth_identity;
+DROP INDEX IF EXISTS identity.ux_user_email_lower;
+DROP TABLE IF EXISTS identity."user";

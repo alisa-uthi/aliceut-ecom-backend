@@ -664,6 +664,155 @@ describe('phase-1 migrations (real Postgres)', () => {
     });
   });
 
+  describe('identity schema (0009)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertUser = async (email: string, overrides: Record<string, string> = {}): Promise<string> => {
+      const cols: Record<string, string> = {
+        email: `'${email}'`,
+        full_name: "'Test User'",
+        account_type: "'B2C'",
+        status: "'ACTIVE'",
+        created_at: NOW,
+        updated_at: NOW,
+        ...overrides,
+      };
+      const rows = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO identity."user" (${Object.keys(cols).join(', ')}) VALUES (${Object.values(cols).join(', ')}) RETURNING id`,
+      );
+      return rows[0]!.id;
+    };
+
+    it('should default roles to BUYER, email_verified to false, and allow a null password_hash for OAuth-only accounts', async () => {
+      const id = await insertUser('defaults@example.com');
+      const rows = await db.migrations.query<Array<{ roles: string[]; email_verified: boolean; password_hash: string | null }>>(
+        `SELECT roles, email_verified, password_hash FROM identity."user" WHERE id = '${id}'`,
+      );
+
+      expect(rows[0]).toEqual({ roles: ['BUYER'], email_verified: false, password_hash: null });
+      await expect(insertUser('empty-roles@example.com', { roles: "'{}'::text[]" })).rejects.toThrow(/ck_user_roles_not_empty/);
+      await expect(insertUser('multi@example.com', { roles: "ARRAY['BUYER','SELLER']" })).resolves.toBeDefined();
+    });
+
+    it('should keep email unique case-insensitively', async () => {
+      await insertUser('Mixed.Case@Example.com');
+
+      await expect(insertUser('mixed.case@example.com')).rejects.toThrow(/ux_user_email_lower/);
+    });
+
+    it('should hold the logo as an object key, never a URL (ADR-0023), and cap business_name at 120', async () => {
+      await expect(insertUser('logo-url@example.com', { business_logo_storage_key: "'https://cdn.example.com/l.png'" })).rejects.toThrow(
+        /ck_user_logo_storage_key_not_url/,
+      );
+      await expect(insertUser('logo-key@example.com', { business_logo_storage_key: "'logos/abc/def.png'" })).resolves.toBeDefined();
+      await expect(insertUser('long-name@example.com', { business_name: `'${'x'.repeat(121)}'` })).rejects.toThrow(/value too long/);
+    });
+
+    it('should make (provider, provider_subject) unique on oauth_identity', async () => {
+      const user = await insertUser('oauth@example.com');
+      const insertOauth = (subject: string): Promise<unknown> =>
+        db.migrations.query(
+          `INSERT INTO identity.oauth_identity (user_id, provider, provider_subject, created_at, updated_at)
+           VALUES ('${user}', 'GOOGLE', '${subject}', ${NOW}, ${NOW})`,
+        );
+
+      await insertOauth('sub-1');
+      await expect(insertOauth('sub-1')).rejects.toThrow(/ux_oauth_identity_provider_subject/);
+      await expect(insertOauth('sub-2')).resolves.toBeDefined();
+    });
+
+    it('should set replaced_by_id to NULL when the session it points at is deleted (ADR-0024)', async () => {
+      const user = await insertUser('session@example.com');
+      const insertSession = async (hash: string, replacedBy: string | null = null): Promise<string> => {
+        const rows = await db.migrations.query<Array<{ id: string }>>(
+          `INSERT INTO identity.refresh_session (user_id, token_hash, expires_at, replaced_by_id, created_at, updated_at)
+           VALUES ('${user}', '${hash}', '2026-02-01T00:00:00Z', ${replacedBy ? `'${replacedBy}'` : 'NULL'}, ${NOW}, ${NOW}) RETURNING id`,
+        );
+        return rows[0]!.id;
+      };
+      const successor = await insertSession('hash-successor');
+      const ancestor = await insertSession('hash-ancestor', successor);
+
+      await db.migrations.query(`DELETE FROM identity.refresh_session WHERE id = '${successor}'`);
+      const rows = await db.migrations.query<Array<{ replaced_by_id: string | null }>>(
+        `SELECT replaced_by_id FROM identity.refresh_session WHERE id = '${ancestor}'`,
+      );
+
+      expect(rows[0]?.replaced_by_id).toBeNull();
+      await expect(insertSession('hash-ancestor')).rejects.toThrow(/ux_refresh_session_token_hash/);
+    });
+
+    it('should ship the refresh_session cleanup indexes named in the ERD, each partial', async () => {
+      const defs = await db.migrations.query<Array<{ indexname: string; indexdef: string }>>(
+        `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'identity' AND tablename = 'refresh_session'`,
+      );
+      const byName = Object.fromEntries(defs.map((d) => [d.indexname, d.indexdef]));
+
+      expect(byName['ix_refresh_replaced_by']).toMatch(/\(replaced_by_id\) WHERE \(?replaced_by_id IS NOT NULL/);
+      expect(byName['ix_refresh_revoked_at']).toMatch(/\(revoked_at\) WHERE \(?revoked_at IS NOT NULL/);
+      expect(byName['ix_refresh_lapsed_expires_at']).toMatch(/\(expires_at\) WHERE \(?revoked_at IS NULL/);
+    });
+
+    it('should require address fields, upper-case country codes, and at most one default address per user', async () => {
+      const user = await insertUser('address@example.com');
+      const insertAddress = (opts: { country?: string; isDefault?: boolean; line1?: string | null } = {}): Promise<unknown> => {
+        const { country = 'TH', isDefault = false, line1 = '1 Main St' } = opts;
+        return db.migrations.query(
+          `INSERT INTO identity.address (user_id, recipient_name, address_line_1, city, postal_code, country_code, is_default, created_at, updated_at)
+           VALUES ('${user}', 'R', ${line1 === null ? 'NULL' : `'${line1}'`}, 'Bangkok', '10110', '${country}', ${isDefault}, ${NOW}, ${NOW})`,
+        );
+      };
+
+      await expect(insertAddress({ line1: null })).rejects.toThrow(/null value in column "address_line_1"/);
+      await expect(insertAddress({ country: 'th' })).rejects.toThrow(/ck_address_country_code/);
+      await insertAddress({ isDefault: true });
+      await expect(insertAddress({ isDefault: true })).rejects.toThrow(/ux_address_one_default_per_user/);
+      await expect(insertAddress({ isDefault: false })).resolves.toBeDefined();
+    });
+
+    it('should allow one email verification token per user, hashed and expiring', async () => {
+      const user = await insertUser('verify@example.com');
+      const insertToken = (hash: string): Promise<unknown> =>
+        db.migrations.query(
+          `INSERT INTO identity.email_verification_token (user_id, token_hash, expires_at, created_at)
+           VALUES ('${user}', '${hash}', '2026-01-02T00:00:00Z', ${NOW})`,
+        );
+
+      await insertToken('h1');
+      await expect(insertToken('h2')).rejects.toThrow(/ux_email_verification_token_user_id/);
+      await expect(
+        db.migrations.query(
+          `INSERT INTO identity.email_verification_token (user_id, token_hash, created_at) VALUES ('${await insertUser('v2@example.com')}', 'h3', ${NOW})`,
+        ),
+      ).rejects.toThrow(/null value in column "expires_at"/);
+    });
+
+    it('should carry expiry, single-use and portal on password_reset_token, with no portal default', async () => {
+      const user = await insertUser('reset@example.com');
+      const cols = await db.migrations.query<Array<{ column_name: string; is_nullable: string; column_default: string | null }>>(
+        `SELECT column_name, is_nullable, column_default FROM information_schema.columns
+          WHERE table_schema = 'identity' AND table_name = 'password_reset_token'`,
+      );
+      const byName = Object.fromEntries(cols.map((c) => [c.column_name, c]));
+
+      expect(byName['portal']).toMatchObject({ is_nullable: 'NO', column_default: null });
+      expect(byName['expires_at']?.is_nullable).toBe('NO');
+      expect(byName['used_at']?.is_nullable).toBe('YES');
+      await expect(
+        db.migrations.query(
+          `INSERT INTO identity.password_reset_token (user_id, token_hash, expires_at, created_at)
+           VALUES ('${user}', 'h-noportal', '2026-01-01T01:00:00Z', ${NOW})`,
+        ),
+      ).rejects.toThrow(/null value in column "portal"/);
+      await expect(
+        db.migrations.query(
+          `INSERT INTO identity.password_reset_token (user_id, token_hash, portal, expires_at, created_at)
+           VALUES ('${user}', 'h-ok', 'SELLER', '2026-01-01T01:00:00Z', ${NOW})`,
+        ),
+      ).resolves.toBeDefined();
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {
