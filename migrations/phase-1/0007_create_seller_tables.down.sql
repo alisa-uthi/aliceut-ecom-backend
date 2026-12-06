@@ -1,0 +1,9 @@
+DROP INDEX IF EXISTS seller.ix_kyc_application_pending_due;
+DROP INDEX IF EXISTS seller.ix_kyc_application_country;
+DROP INDEX IF EXISTS seller.ix_kyc_application_queue;
+DROP INDEX IF EXISTS seller.ix_kyc_application_seller_latest;
+DROP INDEX IF EXISTS seller.ux_kyc_application_one_open_per_seller;
+DROP INDEX IF EXISTS seller.ux_kyc_application_supersedes;
+DROP TABLE IF EXISTS seller.kyc_application;
+DROP INDEX IF EXISTS seller.ix_seller_profile_suspension_expiry;
+DROP TABLE IF EXISTS seller.seller_profile;
