@@ -251,6 +251,179 @@
           "data"
         ],
         "type": "object"
+      },
+      "LowestOfferDto": {
+        "properties": {
+          "amount": {
+            "description": "The offer's price in its native currency",
+            "example": "99.99",
+            "type": "string"
+          },
+          "compareAtAmount": {
+            "example": "119.99",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "example": "USD",
+            "type": "string"
+          },
+          "displayAmount": {
+            "description": "Null only when no FX row exists for the pair",
+            "example": "3440.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "fxAsOf": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxRate": {
+            "example": "34.40000000",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxStale": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "priceType": {
+            "enum": [
+              "LIST",
+              "SALE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "amount",
+          "currency",
+          "priceType",
+          "compareAtAmount",
+          "displayAmount",
+          "displayCurrency",
+          "fxRate",
+          "fxAsOf",
+          "fxStale"
+        ],
+        "type": "object"
+      },
+      "Object": {
+        "properties": {},
+        "type": "object"
+      },
+      "ProductImageDto": {
+        "properties": {
+          "storageKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "storageKey"
+        ],
+        "type": "object"
+      },
+      "ProductSearchResponseDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ProductSearchResultDto"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SearchMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "ProductSearchResultDto": {
+        "properties": {
+          "brand": {
+            "type": "string"
+          },
+          "categoryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "categoryPath": {
+            "description": "Category slugs, ancestor to leaf (ADR-0005)",
+            "example": [
+              "electronics",
+              "cameras"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/ProductImageDto"
+            },
+            "type": "array"
+          },
+          "inStock": {
+            "type": "boolean"
+          },
+          "lowestOffer": {
+            "$ref": "#/components/schemas/LowestOfferDto"
+          },
+          "productId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "score": {
+            "description": "Relevance score. Not money.",
+            "example": 1.234,
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "title",
+          "brand",
+          "categoryId",
+          "categoryPath",
+          "images",
+          "lowestOffer",
+          "inStock",
+          "score"
+        ],
+        "type": "object"
+      },
+      "SearchMetaDto": {
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -361,6 +534,89 @@
         "summary": "Resolve the effective price of an offer",
         "tags": [
           "Pricing"
+        ]
+      }
+    },
+    "/api/v1/search/products": {
+      "get": {
+        "description": "PUBLIC. Keyword search over title, brand and description with typo tolerance, most relevant first. Cursor paginated with `limit` and `cursor`; no total is returned.",
+        "operationId": "Search_searchProducts",
+        "parameters": [
+          {
+            "description": "Full-text query over title, brand and description, typo tolerant. Empty or absent lists every eligible product.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ],
+              "example": "sony headphones"
+            }
+          },
+          {
+            "description": "Display currency for the converted price fields.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ],
+              "default": "USD",
+              "example": "USD"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductSearchResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Invalid parameter, or a cursor from a different query"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Display currency not supported"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Search is temporarily unavailable"
+          }
+        },
+        "summary": "Search products",
+        "tags": [
+          "Search"
         ]
       }
     }
