@@ -76,7 +76,7 @@ const RECORD_FAILURE_SQL = `
   WITH u AS (
     UPDATE platform.outbox_event
        SET attempt_count = $2, updated_at = clock_timestamp(),
-           publication_status = (CASE WHEN $3::boolean THEN 'FAILED' ELSE 'PENDING' END)::platform.outbox_publication_status
+           publication_status = CASE WHEN $3::boolean THEN 'FAILED' ELSE 'PENDING' END
      WHERE id = $1 AND publication_status = 'PENDING'
     RETURNING id)
   SELECT count(*)::int AS n FROM u`;

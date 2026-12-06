@@ -5,14 +5,14 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 const sql = (file: string): string => readFileSync(join(__dirname, file), 'utf8');
 
-export class CreateCatalogTables0006 implements MigrationInterface {
-  name = '0006_create_catalog_tables_1790000000006';
+export class CreateCatalogTables0005 implements MigrationInterface {
+  name = '0005_create_catalog_tables_1790000000005';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(sql('0006_create_catalog_tables.up.sql'));
+    await queryRunner.query(sql('0005_create_catalog_tables.up.sql'));
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(sql('0006_create_catalog_tables.down.sql'));
+    await queryRunner.query(sql('0005_create_catalog_tables.down.sql'));
   }
 }

@@ -5,30 +5,6 @@ import { loadPhase1MigrationClasses, startTestDatabase, type TestDatabase } from
 
 const DIR = join(__dirname, '..', 'migrations', 'phase-1');
 
-// Mirrors data-model-erd.md 4. Written out here on purpose: the test is the spec's second reader.
-const ERD_ENUMS: Record<string, string[]> = {
-  'identity.account_type': ['B2C', 'B2B'],
-  'identity.user_status': ['ACTIVE', 'SUSPENDED', 'BANNED'],
-  'identity.oauth_provider': ['GOOGLE', 'FACEBOOK'],
-  'identity.portal_type': ['BUYER', 'SELLER', 'ADMIN'],
-  'catalog.product_status': ['ACTIVE', 'REMOVED'],
-  'catalog.offer_status': ['ACTIVE', 'INACTIVE', 'REMOVED', 'FLAGGED'],
-  'pricing.price_type': ['LIST', 'SALE'],
-  'inventory.reservation_status': ['ACTIVE', 'CONSUMED', 'RELEASED', 'EXPIRED'],
-  'orders.placement_outcome': ['FULLY_PLACED', 'PARTIALLY_PLACED'],
-  'orders.fulfillment_status': ['PENDING', 'SHIPPED', 'DELIVERED', 'REFUNDED', 'CANCELLED'],
-  'orders.payment_status': ['SIMULATED_SUCCESS', 'SIMULATED_FAILURE'],
-  'seller.seller_kyc_status': ['PENDING_KYC', 'APPROVED', 'REJECTED'],
-  'seller.seller_suspension_status': ['ACTIVE', 'SUSPENDED'],
-  'seller.kyc_status': ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED'],
-  'admin.moderation_status': ['OPEN', 'RESOLVED', 'DISMISSED'],
-  'admin.moderation_decision': ['REMOVE', 'DISMISS'],
-  'admin.moderation_source': ['KEYWORD_MATCH', 'PROHIBITED_CATEGORY', 'ADMIN_MANUAL'],
-  'admin.removal_category': ['PROHIBITED_CATEGORY', 'IP_VIOLATION', 'MISLEADING', 'OTHER'],
-  'admin.blocklist_enforcement': ['BLOCK', 'FLAG'],
-  'platform.outbox_publication_status': ['PENDING', 'PUBLISHED', 'FAILED'],
-};
-
 describe('phase-1 migration files (static)', () => {
   const shells = readdirSync(DIR).filter((f) => /^0\d{3}_.+\.ts$/.test(f));
 
@@ -100,15 +76,20 @@ describe('phase-1 migrations (real Postgres)', () => {
     expect(publicTables).toEqual([]);
   });
 
-  it('should create every enum type with exactly the ERD values, in order', async () => {
-    const rows = await db.migrations.query<Array<{ type_name: string; labels: string[] }>>(
-      `SELECT n.nspname || '.' || t.typname AS type_name, array_agg(e.enumlabel::text ORDER BY e.enumsortorder) AS labels
-         FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace JOIN pg_enum e ON e.enumtypid = t.oid
-        GROUP BY 1`,
+  it('should create no enum type: allowed values live in code and the columns are plain TEXT', async () => {
+    const enums = await db.migrations.query<Array<{ type_name: string }>>(
+      `SELECT n.nspname || '.' || t.typname AS type_name FROM pg_type t
+         JOIN pg_namespace n ON n.oid = t.typnamespace WHERE t.typtype = 'e'`,
     );
-    const actual = Object.fromEntries(rows.map((r) => [r.type_name, r.labels]));
+    const statusCols = await db.migrations.query<Array<{ data_type: string }>>(
+      `SELECT data_type FROM information_schema.columns
+        WHERE (table_schema, table_name, column_name) IN
+          (('platform','outbox_event','publication_status'),('catalog','product','status'),('catalog','offer','status'))`,
+    );
 
-    expect(actual).toEqual(ERD_ENUMS);
+    expect(enums).toEqual([]);
+    expect(statusCols).toHaveLength(3);
+    expect(statusCols.every((col) => col.data_type === 'text')).toBe(true);
   });
 
   it('should define platform.outbox_event with the ERD columns, nullability and defaults', async () => {
@@ -158,7 +139,7 @@ describe('phase-1 migrations (real Postgres)', () => {
     );
   });
 
-  it('should make the relay, failed and retention indexes partial, on the columns their queries use (0005)', async () => {
+  it('should make the relay, failed and retention indexes partial, on the columns their queries use (0004)', async () => {
     const defs = await db.migrations.query<Array<{ indexname: string; indexdef: string }>>(
       "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'platform' AND tablename = 'outbox_event'",
     );
@@ -170,7 +151,7 @@ describe('phase-1 migrations (real Postgres)', () => {
     expect(byName['ix_outbox_event_open_key']).toMatch(/\(key, created_at, id\) WHERE .*PUBLISHED/);
   });
 
-  it('should vacuum the outbox table on a fixed dead-row count, lightly throttled, with 2% fresh statistics (0005)', async () => {
+  it('should vacuum the outbox table on a fixed dead-row count, lightly throttled, with 2% fresh statistics (0004)', async () => {
     const rows = await db.migrations.query<Array<{ reloptions: string[] | null }>>(
       "SELECT reloptions FROM pg_class WHERE oid = 'platform.outbox_event'::regclass",
     );
@@ -183,7 +164,7 @@ describe('phase-1 migrations (real Postgres)', () => {
     ]);
   });
 
-  describe('catalog schema (0006)', () => {
+  describe('catalog schema (0005)', () => {
     const NOW = "'2026-01-01T00:00:00Z'";
 
     const insertCategory = async (slug: string, parent: string | null = null, prohibited = false): Promise<string> => {

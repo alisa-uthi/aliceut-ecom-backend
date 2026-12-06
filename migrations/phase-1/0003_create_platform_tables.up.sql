@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS platform.outbox_event (
   payload            JSONB                             NOT NULL,
   correlation_id     UUID                              NOT NULL,
   occurred_at        TIMESTAMPTZ                       NOT NULL,
-  publication_status platform.outbox_publication_status NOT NULL DEFAULT 'PENDING',
+  publication_status TEXT                              NOT NULL DEFAULT 'PENDING',
   attempt_count      INT                               NOT NULL DEFAULT 0,
   published_at       TIMESTAMPTZ,
   created_at         TIMESTAMPTZ                       NOT NULL,
