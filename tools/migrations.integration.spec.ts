@@ -553,6 +553,117 @@ describe('phase-1 migrations (real Postgres)', () => {
     });
   });
 
+  describe('inventory schema (0008)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertOffer = async (): Promise<{ offerId: string; productId: string }> => {
+      const category = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.category (name, slug, created_at, updated_at) VALUES ('c', 'inv-' || uuidv7(), ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const product = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product (category_id, title, status, created_at, updated_at)
+         VALUES ('${category[0]!.id}', 'p', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const variant = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at)
+         VALUES ('${product[0]!.id}', 'DEFAULT', '{}'::jsonb, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const offer = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, created_at, updated_at)
+         VALUES (uuidv7(), '${product[0]!.id}', '${variant[0]!.id}', 'USD', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return { offerId: offer[0]!.id, productId: product[0]!.id };
+    };
+
+    const insertStock = (offerId: string, productId: string | null, onHand: number, reserved = 0, extra = ''): Promise<unknown> =>
+      db.migrations.query(
+        `INSERT INTO inventory.stock (offer_id, product_id, on_hand_qty, reserved_qty${extra ? ', low_stock_threshold' : ''}, created_at, updated_at)
+         VALUES ('${offerId}', ${productId ? `'${productId}'` : 'NULL'}, ${onHand}, ${reserved}${extra ? `, ${extra}` : ''}, ${NOW}, ${NOW})`,
+      );
+
+    const insertReservation = (offerId: string, opts: { quantity?: number; fulfillmentId?: string | null } = {}): Promise<unknown> => {
+      const { quantity = 1, fulfillmentId = null } = opts;
+      return db.migrations.query(
+        `INSERT INTO inventory.stock_reservation (offer_id, order_id, fulfillment_id, quantity, status, expires_at, created_at, updated_at)
+         VALUES ('${offerId}', uuidv7(), ${fulfillmentId ? `'${fulfillmentId}'` : 'NULL'}, ${quantity}, 'ACTIVE', '2026-01-01T00:15:00Z', ${NOW}, ${NOW})`,
+      );
+    };
+
+    it('should key stock by offer, require product_id (ADR-0026), and default threshold 5 and version 0', async () => {
+      const { offerId, productId } = await insertOffer();
+
+      await expect(insertStock(offerId, null, 10)).rejects.toThrow(/null value in column "product_id"/);
+      await insertStock(offerId, productId, 10);
+      const rows = await db.migrations.query<Array<{ low_stock_threshold: number; version: string; reserved_qty: number }>>(
+        `SELECT low_stock_threshold, version, reserved_qty FROM inventory.stock WHERE offer_id = '${offerId}'`,
+      );
+      expect(rows[0]).toEqual({ low_stock_threshold: 5, version: '0', reserved_qty: 0 });
+      await expect(insertStock(offerId, productId, 10)).rejects.toThrow(/stock_pkey/);
+      await expect(insertStock('019b0000-0000-7000-8000-000000000000', productId, 1)).rejects.toThrow(/stock_offer_id_fkey/);
+    });
+
+    it('should refuse negative stock, reserved above on-hand, and a non-positive threshold', async () => {
+      const a = await insertOffer();
+      const b = await insertOffer();
+      const c = await insertOffer();
+
+      await expect(insertStock(a.offerId, a.productId, -1)).rejects.toThrow(/ck_stock_on_hand_qty/);
+      await expect(insertStock(a.offerId, a.productId, 5, 6)).rejects.toThrow(/ck_stock_reserved_qty/);
+      await expect(insertStock(b.offerId, b.productId, 5, -1)).rejects.toThrow(/ck_stock_reserved_qty/);
+      await expect(insertStock(c.offerId, c.productId, 5, 0, '0')).rejects.toThrow(/ck_stock_low_stock_threshold/);
+      await expect(insertStock(a.offerId, a.productId, 5, 5)).resolves.toBeDefined();
+    });
+
+    it('should reject lowering on_hand below the reserved quantity as a constraint violation', async () => {
+      const { offerId, productId } = await insertOffer();
+      await insertStock(offerId, productId, 10, 4);
+
+      await expect(db.migrations.query(`UPDATE inventory.stock SET on_hand_qty = 3 WHERE offer_id = '${offerId}'`)).rejects.toThrow(
+        /ck_stock_reserved_qty/,
+      );
+      await expect(db.migrations.query(`UPDATE inventory.stock SET on_hand_qty = 4 WHERE offer_id = '${offerId}'`)).resolves.toBeDefined();
+    });
+
+    it('should store no available-quantity column (it is derived at read time)', async () => {
+      const cols = await db.migrations.query<Array<{ column_name: string }>>(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'inventory' AND table_name = 'stock'`,
+      );
+
+      expect(cols.map((c) => c.column_name).sort()).toEqual(
+        ['created_at', 'low_stock_threshold', 'offer_id', 'on_hand_qty', 'product_id', 'reserved_qty', 'updated_at', 'version'].sort(),
+      );
+    });
+
+    it('should hold reservations with a positive quantity, a nullable fulfillment_id and a required expires_at', async () => {
+      const { offerId, productId } = await insertOffer();
+      await insertStock(offerId, productId, 10);
+
+      await expect(insertReservation(offerId, { quantity: 0 })).rejects.toThrow(/ck_stock_reservation_quantity/);
+      await expect(insertReservation(offerId)).resolves.toBeDefined();
+      await expect(insertReservation(offerId, { fulfillmentId: '019b0000-0000-7000-8000-0000000000bb' })).resolves.toBeDefined();
+      await expect(
+        db.migrations.query(
+          `INSERT INTO inventory.stock_reservation (offer_id, order_id, quantity, status, created_at, updated_at)
+           VALUES ('${offerId}', uuidv7(), 1, 'ACTIVE', ${NOW}, ${NOW})`,
+        ),
+      ).rejects.toThrow(/null value in column "expires_at"/);
+    });
+
+    it('should reference inventory.stock from a reservation', async () => {
+      await expect(insertReservation('019b0000-0000-7000-8000-000000000000')).rejects.toThrow(/stock_reservation_offer_id_fkey/);
+    });
+
+    it('should ship the fulfillment and expiry-sweep indexes, the sweep one partial on unplaced ACTIVE rows', async () => {
+      const defs = await db.migrations.query<Array<{ indexname: string; indexdef: string }>>(
+        `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'inventory' AND tablename = 'stock_reservation'`,
+      );
+      const byName = Object.fromEntries(defs.map((d) => [d.indexname, d.indexdef]));
+
+      expect(byName['ix_stock_reservation_fulfillment_id']).toMatch(/\(fulfillment_id\)/);
+      expect(byName['ix_stock_reservation_expiry']).toMatch(/\(expires_at\) WHERE .*ACTIVE.*fulfillment_id IS NULL/);
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {
