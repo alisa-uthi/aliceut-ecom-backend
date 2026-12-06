@@ -16,7 +16,8 @@ A new endpoint gets one new request file with its examples. Do not add one file 
 ## What you need running
 
 1. Local Postgres from `docker-compose.yml` with the migrations applied: `npm run migration:run` (set `DATABASE_URL`, or create `apps/api/.env` from `apps/api/.env.example`).
-2. The API: `npx nx run api:serve`. The collection targets **`http://localhost:3001`**, so set `PORT=3001` in `apps/api/.env`. Compose's `aliceut_api` container uses 3000 and runs whatever image was last built, so it will not have a newly added route until it is rebuilt. Change `baseUrl` in `environments/local.bru` to point at it instead.
+2. The API, as the compose container: `docker compose up -d --build api`. The collection targets **`http://localhost:3000`**. Rebuild after every change to the API code: the container runs whatever image was last built, so a new route is missing until then. Running it in compose is what puts its logs in Loki and Grafana; Alloy only tails compose containers.
+   To run the API on the host instead (`npx nx run api:serve`, with `PORT=3001` in `apps/api/.env`), set `baseUrl` in `environments/local.bru` to `http://localhost:3001`. Its logs go to your terminal, not Grafana.
 3. The sandbox rows below.
 
 ## Sandbox data

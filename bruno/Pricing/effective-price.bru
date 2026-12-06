@@ -42,7 +42,7 @@ example {
   description: Offer 301: LIST 99.99 USD. Display currency equals the offer currency, so fxRate is null (never "1.00000000") and fxStale is false.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -87,7 +87,7 @@ example {
   description: Offer 302: LIST 119.99 with a SALE of 89.99 running now. compareAtAmount carries the LIST for a struck-through price.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerLiveSale}}/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerLiveSale}}/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -132,7 +132,7 @@ example {
   description: Offer 303: LIST 50.00, SALE 25.00 that starts next year. Not live yet, so LIST wins.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerFutureSale}}/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerFutureSale}}/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -177,7 +177,7 @@ example {
   description: 99.99 x 34.4 = 3439.656, rounded once half-up to THB scale 2 = 3439.66. The price row and currency do not change with the display currency.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=THB
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price?currency=THB
     method: GET
     params:query: {
       currency: THB
@@ -222,7 +222,7 @@ example {
   description: 99.99 x 150.12345678 = 15010.84..., rounded half-up to JPY scale 0 = "15011" (no decimal point).
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=JPY
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price?currency=JPY
     method: GET
     params:query: {
       currency: JPY
@@ -267,7 +267,7 @@ example {
   description: Offer 304 is priced in JPY (scale 0), so 1000.0000 stored renders as "1000", not "1000.00".
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerJpy}}/effective-price?currency=JPY
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerJpy}}/effective-price?currency=JPY
     method: GET
     params:query: {
       currency: JPY
@@ -312,7 +312,7 @@ example {
   description: There is no SGD to THB row in pricing.fx_rate, so all four FX fields are null (fxStale null, not false). The client shows the native amount alone.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerSgdNoRate}}/effective-price?currency=THB
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerSgdNoRate}}/effective-price?currency=THB
     method: GET
     params:query: {
       currency: THB
@@ -357,7 +357,7 @@ example {
   description: The THB to SGD row is 3 days old, past FX_STALE_AFTER_HOURS (24). It is still returned and used, marked stale.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerThbStaleRate}}/effective-price?currency=SGD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerThbStaleRate}}/effective-price?currency=SGD
     method: GET
     params:query: {
       currency: SGD
@@ -402,7 +402,7 @@ example {
   description: Offer 306 has a LIST price but status INACTIVE, so it is not buyable and answers as if it does not exist.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerInactive}}/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerInactive}}/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -436,7 +436,7 @@ example {
   name: 404: unknown offer
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerUnknown}}/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerUnknown}}/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -471,7 +471,7 @@ example {
   description: A malformed id matches nothing, so it is a 404 (answered without querying the database), not a 500.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/not-a-uuid/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/not-a-uuid/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -505,7 +505,7 @@ example {
   name: 422: offer with no price
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerNoPrice}}/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerNoPrice}}/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -540,7 +540,7 @@ example {
   description: Offer 308 has a live SALE of 5.00 and no LIST. LIST is the fallback price type, so a SALE alone does not make a price.
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerSaleOnly}}/effective-price?currency=USD
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerSaleOnly}}/effective-price?currency=USD
     method: GET
     params:query: {
       currency: USD
@@ -575,7 +575,7 @@ example {
   description: EUR is well formed but not a currency sellers price in (USD, THB, JPY, SGD in V1).
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=EUR
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price?currency=EUR
     method: GET
     params:query: {
       currency: EUR
@@ -609,7 +609,7 @@ example {
   name: 400: currency missing
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price
     method: GET
   }
   
@@ -650,7 +650,7 @@ example {
   name: 400: currency lower-case
   
   request: {
-    url: http://localhost:3001/api/v1/pricing/offers/{{offerListUsd}}/effective-price?currency=usd
+    url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerListUsd}}/effective-price?currency=usd
     method: GET
     params:query: {
       currency: usd
