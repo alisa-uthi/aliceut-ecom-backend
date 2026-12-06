@@ -41,8 +41,9 @@ function typesAt(node: unknown, path: string[] = []): Array<{ path: string; type
   if (typeof node !== 'object' || node === null) {
     return [];
   }
-  const entries = Object.entries(node as Record<string, unknown>);
-  const own = 'type' in node && typeof (node).type === 'string' ? [{ path: path.join('.'), type: (node).type }] : [];
+  const record: Record<string, unknown> = { ...node };
+  const entries = Object.entries(record);
+  const own: Array<{ path: string; type: unknown }> = typeof record['type'] === 'string' ? [{ path: path.join('.'), type: record['type'] }] : [];
   return own.concat(entries.flatMap(([key, value]) => typesAt(value, [...path, key])));
 }
 
