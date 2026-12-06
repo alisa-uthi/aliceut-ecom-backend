@@ -16,6 +16,7 @@ import {
   WorkerStateRegistry,
   type DependencyProbe,
 } from '@lib/platform';
+import { ProductsIndexBootstrap } from '@lib/search';
 import { configureApp, configureObservability } from '@lib/shared';
 
 import { applyTestEnv, buildWorkersTestEnv } from '../../../tools/test-env';
@@ -69,6 +70,9 @@ describe('workers health (integration, fake probes)', () => {
         claimBatch: jest.fn().mockResolvedValue({ acquired: false }),
         backlog: jest.fn().mockResolvedValue({ pendingCount: 0, failedCount: 0, oldestPendingAgeMs: 0, oldestFailedAgeMs: 0 }),
       })
+      // The products-index bootstrap needs Elasticsearch and Postgres; it is covered in its own spec.
+      .overrideProvider(ProductsIndexBootstrap)
+      .useValue({ run: jest.fn().mockResolvedValue('verified') })
       .overrideProvider(HEALTH_PROBES)
       .useFactory({ factory: build, inject: [WorkerStateRegistry] })
       .compile();

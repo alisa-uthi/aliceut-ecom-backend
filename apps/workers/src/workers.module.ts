@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { WorkersHealthController } from './health/workers-health.controller';
 import { WorkersMetricsModule } from './metrics/workers-metrics.module';
 import { OutboxRelayModule } from './outbox/outbox-relay.module';
+import { SearchIndexModule } from './search/search-index.module';
 
 /**
  * Workers composition root. The outbox relay is wired; consumers and schedulers are added here with
@@ -26,6 +27,7 @@ import { OutboxRelayModule } from './outbox/outbox-relay.module';
     HealthModule.forWorkers(),
     DatabaseModule,
     OutboxRelayModule,
+    SearchIndexModule,
     WorkersMetricsModule,
   ],
   controllers: [WorkersHealthController],
