@@ -1212,6 +1212,116 @@ describe('phase-1 migrations (real Postgres)', () => {
     });
   });
 
+  describe('admin schema (0013)', () => {
+    const NOW = "'2026-01-01T00:00:00Z'";
+
+    const insertOffer = async (): Promise<string> => {
+      const category = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.category (name, slug, created_at, updated_at) VALUES ('c', 'adm-' || uuidv7(), ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const product = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product (category_id, title, status, created_at, updated_at)
+         VALUES ('${category[0]!.id}', 'p', 'ACTIVE', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const variant = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.product_variant (product_id, sku, attributes, created_at, updated_at)
+         VALUES ('${product[0]!.id}', 'DEFAULT', '{}'::jsonb, ${NOW}, ${NOW}) RETURNING id`,
+      );
+      const offer = await db.migrations.query<Array<{ id: string }>>(
+        `INSERT INTO catalog.offer (seller_profile_id, product_id, variant_id, native_currency_code, status, created_at, updated_at)
+         VALUES (uuidv7(), '${product[0]!.id}', '${variant[0]!.id}', 'USD', 'FLAGGED', ${NOW}, ${NOW}) RETURNING id`,
+      );
+      return offer[0]!.id;
+    };
+
+    const insertCase = (offerId: string, opts: { decision?: string | null; removalCategory?: string | null; terms?: string | null } = {}): Promise<unknown> => {
+      const { decision = null, removalCategory = null, terms = null } = opts;
+      const lit = (v: string | null): string => (v === null ? 'NULL' : `'${v}'`);
+      return db.migrations.query(
+        `INSERT INTO admin.moderation_case (offer_id, source, reason, matched_terms, status, decision, removal_category, created_at, updated_at)
+         VALUES ('${offerId}', 'KEYWORD_MATCH', 'matched', ${terms ? `ARRAY['${terms}']` : 'NULL'}, 'OPEN', ${lit(decision)}, ${lit(removalCategory)}, ${NOW}, ${NOW})`,
+      );
+    };
+
+    const insertTerm = (term: string, matchType = 'WORD', enforcement: string | null = 'BLOCK'): Promise<unknown> =>
+      db.migrations.query(
+        `INSERT INTO admin.keyword_blocklist (term, match_type, ${enforcement ? 'enforcement, ' : ''}category, created_by)
+         VALUES ('${term}', '${matchType}', ${enforcement ? `'${enforcement}', ` : ''}'WEAPONS', uuidv7())`,
+      );
+
+    it('should require removal_category exactly when the decision is REMOVE', async () => {
+      const offer = await insertOffer();
+
+      await expect(insertCase(offer)).resolves.toBeDefined();
+      await expect(insertCase(offer, { decision: 'REMOVE', removalCategory: 'IP_VIOLATION' })).resolves.toBeDefined();
+      await expect(insertCase(offer, { decision: 'DISMISS' })).resolves.toBeDefined();
+      await expect(insertCase(offer, { decision: 'REMOVE' })).rejects.toThrow(/ck_moderation_case_removal_category/);
+      await expect(insertCase(offer, { decision: 'DISMISS', removalCategory: 'OTHER' })).rejects.toThrow(/ck_moderation_case_removal_category/);
+    });
+
+    it('should refuse a removal category on an undecided case, where a plain = comparison would pass a NULL', async () => {
+      const offer = await insertOffer();
+
+      await expect(insertCase(offer, { decision: null, removalCategory: 'OTHER' })).rejects.toThrow(/ck_moderation_case_removal_category/);
+    });
+
+    it('should hold matched terms as a text array and reference the offer', async () => {
+      const offer = await insertOffer();
+      await insertCase(offer, { terms: 'knife' });
+      const rows = await db.migrations.query<Array<{ matched_terms: string[] | null }>>(
+        `SELECT matched_terms FROM admin.moderation_case WHERE offer_id = '${offer}' AND matched_terms IS NOT NULL`,
+      );
+
+      expect(rows[0]?.matched_terms).toEqual(['knife']);
+      await expect(insertCase('019b0000-0000-7000-8000-000000000000')).rejects.toThrow(/moderation_case_offer_id_fkey/);
+    });
+
+    it('should ship the moderation queue index on (status, created_at, id)', async () => {
+      const defs = await db.migrations.query<Array<{ indexdef: string }>>(
+        `SELECT indexdef FROM pg_indexes WHERE schemaname = 'admin' AND indexname = 'ix_moderation_case_queue'`,
+      );
+
+      expect(defs[0]?.indexdef).toMatch(/\(status, created_at, id\)/);
+    });
+
+    it('should carry independent enforcement and match_type columns, both required with no default', async () => {
+      const cols = await db.migrations.query<Array<{ column_name: string; is_nullable: string; column_default: string | null }>>(
+        `SELECT column_name, is_nullable, column_default FROM information_schema.columns
+          WHERE table_schema = 'admin' AND table_name = 'keyword_blocklist' AND column_name IN ('enforcement', 'match_type')`,
+      );
+
+      expect(cols).toHaveLength(2);
+      for (const c of cols) {
+        expect(c).toMatchObject({ is_nullable: 'NO', column_default: null });
+      }
+      await expect(insertTerm('knife', 'WORD', null)).rejects.toThrow(/null value in column "enforcement"/);
+      await expect(insertTerm('bat', 'SUBSTRING', 'FLAG')).resolves.toBeDefined();
+      await expect(insertTerm('gun', 'REGEX', 'BLOCK')).resolves.toBeDefined();
+    });
+
+    it('should key the blocklist on a BIGSERIAL, default is_active and the timestamps, and keep (term, match_type) unique', async () => {
+      await insertTerm('dup');
+      const rows = await db.migrations.query<Array<{ id: string; is_active: boolean; created_at: Date; updated_at: Date }>>(
+        `SELECT id, is_active, created_at, updated_at FROM admin.keyword_blocklist WHERE term = 'dup'`,
+      );
+      const col = await db.migrations.query<Array<{ data_type: string }>>(
+        `SELECT data_type FROM information_schema.columns WHERE table_schema = 'admin' AND table_name = 'keyword_blocklist' AND column_name = 'id'`,
+      );
+
+      expect(col[0]?.data_type).toBe('bigint');
+      expect(rows[0]?.is_active).toBe(true);
+      expect(rows[0]?.created_at).toBeInstanceOf(Date);
+      await expect(insertTerm('dup')).rejects.toThrow(/ux_keyword_blocklist_term_match_type/);
+      await expect(insertTerm('dup', 'SUBSTRING')).resolves.toBeDefined();
+    });
+
+    it('should require created_by on every blocklist term', async () => {
+      await expect(
+        db.migrations.query(`INSERT INTO admin.keyword_blocklist (term, match_type, enforcement, category) VALUES ('x', 'WORD', 'BLOCK', 'OTHER')`),
+      ).rejects.toThrow(/null value in column "created_by"/);
+    });
+  });
+
   it('should revert all migrations newest-first, apply again and revert again (idempotent downs)', async () => {
     const count = loadPhase1MigrationClasses().length;
     for (let i = 0; i < count; i += 1) {
