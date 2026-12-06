@@ -1,0 +1,25 @@
+name: Set up Node and dependencies
+description: Node 22 with the npm cache, the Nx task cache and `npm ci`. Run after actions/checkout.
+
+inputs:
+  nx-cache-scope:
+    description: Names the Nx cache this job reads and writes, so parallel jobs never race to save one key.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '22'
+        cache: npm
+    # The Nx task cache, keyed on the lockfile, the job and the commit: a dependency change starts clean, a
+    # source change restores the previous run's cache and Nx re-runs whatever its own input hashes say changed.
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .nx/cache
+        key: nx-${{ runner.os }}-${{ inputs.nx-cache-scope }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+        restore-keys: |
+          nx-${{ runner.os }}-${{ inputs.nx-cache-scope }}-${{ hashFiles('package-lock.json') }}-
+    - run: npm ci
+      shell: bash

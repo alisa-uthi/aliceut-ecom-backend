@@ -20,35 +20,59 @@ env:
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
 jobs:
-  build-and-test:
-    name: build-and-test
+  # lint, unit-tests and typecheck-and-build run in parallel: none reads another's output (Jest and ESLint resolve
+  # @lib/* from source through path mappings). `build-and-test` below is the one check that gates a merge.
+  lint:
+    name: lint
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version: '22'
-          cache: npm
-      # The Nx task cache, keyed on the lockfile and the commit: a dependency change starts clean, a source
-      # change restores the previous run's cache and Nx re-runs whatever its own input hashes say changed.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: .nx/cache
-          key: nx-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            nx-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
-      - run: npm ci
-      - name: Typecheck
-        run: npm run typecheck
+          nx-cache-scope: lint
       - name: Lint (includes the money-field rule)
         run: npx nx run-many -t lint
+
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nx-cache-scope: test
       # Unit and no-container specs only (testing-guidelines 11.1). The *.integration.spec.ts specs need Docker
       # and run in the `integration` job on merge to main.
       - name: Unit tests (coverage floors enforced by each project's jest config)
         run: npx nx run-many -t test
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage/**/lcov.info
+          if-no-files-found: ignore
+          retention-days: 7
+
+  typecheck-and-build:
+    name: typecheck-and-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nx-cache-scope: build
+      - name: Typecheck
+        run: npm run typecheck
       - name: Build
         run: npx nx run-many -t build
       # OpenAPI drift (testing/dev-flow section 6). Activates once IN-09 adds the contract file
@@ -72,14 +96,25 @@ jobs:
             git --no-pager diff -- libs/contracts/openapi
             exit 1
           fi
-      - name: Upload coverage
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage
-          path: coverage/**/lcov.info
-          if-no-files-found: ignore
-          retention-days: 7
+
+  # The single required-check name. It keeps the name the branch rules and docs already use, and it passes only
+  # when every parallel job passed. `always()` makes it run (and fail) when one of them failed or was skipped,
+  # instead of being skipped itself, which a required check would treat as passing.
+  build-and-test:
+    name: build-and-test
+    needs: [lint, unit-tests, typecheck-and-build]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every parallel job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: ${RESULTS}"
+          for result in ${RESULTS}; do
+            [ "${result}" = "success" ] || { echo "::error::a required job finished as '${result}'"; exit 1; }
+          done
 
   # Integration specs start a real Postgres through testcontainers (testing-guidelines 4.2 and 11.2), so they
   # need Docker, which the ubuntu runner provides. They run on merge to main, never on a pull request, and
@@ -93,11 +128,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup
         with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
+          nx-cache-scope: integration
       - name: Integration tests (real Postgres via testcontainers)
         run: npm run test:integration
 
