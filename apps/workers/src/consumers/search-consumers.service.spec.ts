@@ -68,6 +68,28 @@ describe('SearchConsumersService', () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
+  it('should wait for an in-flight start to finish before running the stop hook', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const consumer = new FakeConsumer('search.slow');
+    jest.spyOn(consumer, 'start').mockImplementation(() => gate);
+    const onStop = jest.fn(() => Promise.resolve());
+    const service = new SearchConsumersService([consumer], new WorkerStateRegistry(), { restartDelayMs: 1, onStop });
+
+    service.onApplicationBootstrap();
+    const shutdown = service.onApplicationShutdown();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(consumer.stops).toBe(1);
+    expect(onStop).not.toHaveBeenCalled();
+
+    release();
+    await shutdown;
+
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
   it('should not restart a consumer after shutdown has begun', async () => {
     const stuck = new FakeConsumer('search.stuck', 1_000);
     const service = new SearchConsumersService([stuck], new WorkerStateRegistry(), { restartDelayMs: 1 });

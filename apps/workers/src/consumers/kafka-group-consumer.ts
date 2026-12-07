@@ -23,6 +23,7 @@ export class KafkaGroupConsumer implements StartableConsumer {
   private consumer: Consumer | undefined;
   private assigned = 0;
   private lastEvent: Date | undefined;
+  private stopped = false;
 
   constructor(
     private readonly kafka: Kafka,
@@ -43,6 +44,9 @@ export class KafkaGroupConsumer implements StartableConsumer {
   }
 
   async start(): Promise<void> {
+    if (this.stopped) {
+      return;
+    }
     const consumer = this.kafka.consumer({
       groupId: this.definition.group,
       sessionTimeout: this.sessionTimeoutMs,
@@ -58,8 +62,14 @@ export class KafkaGroupConsumer implements StartableConsumer {
         this.logger.error({ message: 'search consumer crashed', context: { group: this.group, error: event.payload.error.message } });
       });
       await consumer.connect();
+      if (await this.abortIfStopped(consumer)) {
+        return;
+      }
       // A new group reads from the start of the retained log, so the index can be rebuilt by resetting it.
       await consumer.subscribe({ topic: this.definition.topic, fromBeginning: true });
+      if (await this.abortIfStopped(consumer)) {
+        return;
+      }
       await consumer.run({
         eachMessage: async (payload) => {
           const { topic, partition, message } = payload;
@@ -67,6 +77,7 @@ export class KafkaGroupConsumer implements StartableConsumer {
           this.lastEvent = new Date();
         },
       });
+      await this.abortIfStopped(consumer);
     } catch (error) {
       await consumer.disconnect().catch(() => undefined);
       this.consumer = undefined;
@@ -74,7 +85,18 @@ export class KafkaGroupConsumer implements StartableConsumer {
     }
   }
 
+  /** Shutdown raced a start: the consumer this start created must not outlive it, nothing else would stop it. */
+  private async abortIfStopped(consumer: Consumer): Promise<boolean> {
+    if (!this.stopped) {
+      return false;
+    }
+    await consumer.disconnect().catch(() => undefined);
+    this.consumer = undefined;
+    return true;
+  }
+
   async stop(): Promise<void> {
+    this.stopped = true;
     this.processor.stop();
     this.assigned = 0;
     const consumer = this.consumer;

@@ -51,6 +51,8 @@ export class SearchConsumersService implements OnApplicationBootstrap, OnApplica
         this.logger.warn({ message: 'a search consumer failed to stop cleanly', context: { error: String(result.reason) } });
       }
     }
+    // A start still in flight aborts itself once it sees the stop; let it finish before the dead-letter producer closes.
+    await Promise.allSettled(this.starting);
     await this.options.onStop?.();
   }
 
@@ -58,6 +60,9 @@ export class SearchConsumersService implements OnApplicationBootstrap, OnApplica
     while (!this.stopping) {
       try {
         await consumer.start();
+        if (this.stopping) {
+          return;
+        }
         this.logger.log({ message: 'search consumer started', context: { group: consumer.group } });
         return;
       } catch (error) {
