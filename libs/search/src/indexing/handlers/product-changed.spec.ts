@@ -46,4 +46,17 @@ describe('handleProductChanged', () => {
     const payload = productChanged({ variants: [{ variant_id: IDS.variant, sku: 'S', attributes: '{not json' }] });
     await expect(handleProductChanged(envelopeOf('product.changed', payload), new RecordingWriter())).rejects.toMatchObject({ retryable: false });
   });
+
+  it.each(['', '   '])('should treat empty attributes %j as an empty object', async (attributes) => {
+    const writer = new RecordingWriter();
+    const payload = productChanged({ variants: [{ variant_id: IDS.variant, sku: 'S', attributes }] });
+    await handleProductChanged(envelopeOf('product.changed', payload), writer);
+    const doc = writer.calls[0]?.args[0] as { variants: Array<{ attributes: unknown }> };
+    expect(doc.variants[0]?.attributes).toEqual({});
+  });
+
+  it.each(['[1,2]', '"text"', '42', 'null'])('should dead-letter attributes %s that are not an object', async (attributes) => {
+    const payload = productChanged({ variants: [{ variant_id: IDS.variant, sku: 'S', attributes }] });
+    await expect(handleProductChanged(envelopeOf('product.changed', payload), new RecordingWriter())).rejects.toMatchObject({ retryable: false });
+  });
 });

@@ -4,6 +4,9 @@ import type { ProductDocument, ProductIndexWriter } from '../product-index-write
 import { SearchIndexingError } from '../search-indexing.error';
 
 function parseAttributes(raw: string, eventId: string): Record<string, unknown> {
+  if (raw.trim() === '') {
+    return {}; // a variant with no attributes
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {

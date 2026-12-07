@@ -25,6 +25,31 @@ describe('resolveEffectivePrice', () => {
     expect(resolveEffectivePrice([list, sale], NOW).priceType).toBe('LIST');
   });
 
+  it('should treat a SALE row that starts exactly now as live and one that ends exactly now as not live', () => {
+    const startsNow = { amount: '15.0000', price_type: 'SALE', starts_at: '2026-12-07T12:00:00.000Z', ends_at: null };
+    expect(resolveEffectivePrice([list, startsNow], NOW).priceType).toBe('SALE');
+    const endsNow = { amount: '15.0000', price_type: 'SALE', starts_at: null, ends_at: '2026-12-07T12:00:00.000Z' };
+    expect(resolveEffectivePrice([list, endsNow], NOW).priceType).toBe('LIST');
+  });
+
+  it.each([
+    ['starts_at', 'not-a-date', null],
+    ['ends_at', null, 'not-a-date'],
+  ])('should dead-letter a SALE row with a malformed %s', (_name, startsAt, endsAt) => {
+    const sale = { amount: '15.0000', price_type: 'SALE', starts_at: startsAt, ends_at: endsAt };
+    expect(() => resolveEffectivePrice([list, sale], NOW)).toThrow(SearchIndexingError);
+    expect(() => resolveEffectivePrice([list, sale], NOW)).toThrow(/unparseable/);
+    const thrown = (() => {
+      try {
+        resolveEffectivePrice([list, sale], NOW);
+      } catch (error) {
+        return error;
+      }
+      return undefined;
+    })();
+    expect(thrown).toMatchObject({ retryable: false });
+  });
+
   it('should dead-letter a payload with no LIST row', () => {
     expect(() => resolveEffectivePrice([], NOW)).toThrow(SearchIndexingError);
     expect(() => resolveEffectivePrice([], NOW)).toThrow(/no LIST price row/);

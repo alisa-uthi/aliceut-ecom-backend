@@ -10,10 +10,22 @@ export interface EffectivePrice {
   compareAtAmount: string | null;
 }
 
+/** A bound that is present but unparseable would make every comparison false, so it is a dead letter, not a silent "not live". */
+function parseBound(value: string | null, fallback: number, name: string): number {
+  if (value === null) {
+    return fallback;
+  }
+  const parsed = Date.parse(value);
+  if (Number.isNaN(parsed)) {
+    throw new SearchIndexingError(`offer.changed price row carries an unparseable ${name} "${value}"`, false);
+  }
+  return parsed;
+}
+
 function isLive(price: OfferPriceRef, now: Date): boolean {
   const at = now.getTime();
-  const from = price.starts_at === null ? Number.NEGATIVE_INFINITY : Date.parse(price.starts_at);
-  const to = price.ends_at === null ? Number.POSITIVE_INFINITY : Date.parse(price.ends_at);
+  const from = parseBound(price.starts_at, Number.NEGATIVE_INFINITY, 'starts_at');
+  const to = parseBound(price.ends_at, Number.POSITIVE_INFINITY, 'ends_at');
   return from <= at && at < to;
 }
 
