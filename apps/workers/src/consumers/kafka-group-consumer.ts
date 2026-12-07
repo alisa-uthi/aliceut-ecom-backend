@@ -24,6 +24,7 @@ export class KafkaGroupConsumer implements StartableConsumer {
   private assigned = 0;
   private lastEvent: Date | undefined;
   private stopped = false;
+  private readonly heartbeatIntervalMs: number;
 
   constructor(
     private readonly kafka: Kafka,
@@ -32,6 +33,7 @@ export class KafkaGroupConsumer implements StartableConsumer {
     private readonly sessionTimeoutMs: number,
   ) {
     this.group = definition.group;
+    this.heartbeatIntervalMs = Math.max(1000, Math.floor(sessionTimeoutMs / 6));
     this.logger = new Logger(`${KafkaGroupConsumer.name}:${definition.group}`);
   }
 
@@ -50,6 +52,7 @@ export class KafkaGroupConsumer implements StartableConsumer {
     const consumer = this.kafka.consumer({
       groupId: this.definition.group,
       sessionTimeout: this.sessionTimeoutMs,
+      heartbeatInterval: this.heartbeatIntervalMs,
       allowAutoTopicCreation: false,
     });
     this.consumer = consumer;
@@ -73,7 +76,16 @@ export class KafkaGroupConsumer implements StartableConsumer {
       await consumer.run({
         eachMessage: async (payload) => {
           const { topic, partition, message } = payload;
-          await this.processor.process({ topic, partition, offset: message.offset, key: message.key, value: message.value }, () => payload.heartbeat());
+          // kafkajs heartbeats only between messages; one message can make two Elasticsearch calls of up
+          // to 10 s each, so keep the session alive while it is being processed
+          const timer = setInterval(() => {
+            payload.heartbeat().catch(() => undefined);
+          }, this.heartbeatIntervalMs);
+          try {
+            await this.processor.process({ topic, partition, offset: message.offset, key: message.key, value: message.value }, () => payload.heartbeat());
+          } finally {
+            clearInterval(timer);
+          }
           this.lastEvent = new Date();
         },
       });

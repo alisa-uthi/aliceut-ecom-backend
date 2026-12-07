@@ -97,7 +97,8 @@ describe('KafkaGroupConsumer', () => {
     await expect(starting).resolves.toBeUndefined();
     await stopping;
 
-    expect(fake.count('disconnect')).toBeGreaterThanOrEqual(1);
+    // stop's own disconnect plus the start-side abort after run returns
+    expect(fake.count('disconnect')).toBe(2);
   });
 
   it('should do nothing when start is called after stop', async () => {
@@ -161,5 +162,62 @@ describe('KafkaGroupConsumer', () => {
     await expect(consumer.start()).rejects.toBe(failure);
 
     expect(fake.count('disconnect')).toBeGreaterThanOrEqual(1);
+  });
+
+  describe('heartbeat while a message is processed', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    async function startHeld(heartbeat: jest.Mock) {
+      const gate = deferred();
+      const built = build();
+      built.processor.process.mockImplementation(async () => {
+        await gate.promise;
+        return 'PROCESSED';
+      });
+      await built.consumer.start();
+      const handling = built.kafkaConsumer.runConfig?.eachMessage({
+        topic: 'offer.changed',
+        partition: 0,
+        message: { offset: '1', key: null, value: Buffer.from('x') },
+        heartbeat,
+      });
+      return { gate, handling: handling as Promise<void>, ...built };
+    }
+
+    it('should heartbeat at the interval while a message is held open and stop afterwards', async () => {
+      jest.useFakeTimers();
+      const heartbeat = jest.fn((): Promise<void> => Promise.resolve());
+      const { gate, handling } = await startHeld(heartbeat);
+
+      expect(heartbeat).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(5000); // 30000 / 6
+      expect(heartbeat).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(10_000);
+      expect(heartbeat).toHaveBeenCalledTimes(3);
+
+      gate.resolve();
+      await handling;
+      jest.advanceTimersByTime(60_000);
+      expect(heartbeat).toHaveBeenCalledTimes(3);
+    });
+
+    it('should pass the same interval to kafkajs', async () => {
+      const { consumer, consumerFactory } = build();
+      await consumer.start();
+      expect(consumerFactory.mock.calls[0]).toEqual([expect.objectContaining({ heartbeatInterval: 5000 })]);
+    });
+
+    it('should not fail the message when a heartbeat rejects', async () => {
+      jest.useFakeTimers();
+      const heartbeat = jest.fn((): Promise<void> => Promise.reject(new Error('rebalancing')));
+      const { gate, handling } = await startHeld(heartbeat);
+
+      jest.advanceTimersByTime(5000);
+      expect(heartbeat).toHaveBeenCalledTimes(1);
+      gate.resolve();
+      await expect(handling).resolves.toBeUndefined();
+    });
   });
 });
