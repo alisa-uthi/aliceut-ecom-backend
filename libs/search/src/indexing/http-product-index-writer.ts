@@ -16,12 +16,24 @@ import { SearchIndexingError } from './search-indexing.error';
 
 const RETRY_ON_CONFLICT = 3;
 const BY_QUERY_TERMS_CHUNK = 5000;
+const DEFAULT_BY_QUERY_TIMEOUT_MS = 60_000;
+
+export interface HttpProductIndexWriterOptions {
+  /**
+   * Timeout of the `_update_by_query` request only. A client timeout shorter than the server-side run
+   * abandons a still-running by-query, and the retry would launch an overlapping pass.
+   */
+  byQueryTimeoutMs?: number;
+}
 
 export class HttpProductIndexWriter implements ProductIndexWriter {
   private readonly http: ElasticsearchHttp;
 
-  constructor(node: string, timeoutMs?: number, fetchFn?: FetchLike) {
+  private readonly byQueryTimeoutMs: number;
+
+  constructor(node: string, timeoutMs?: number, fetchFn?: FetchLike, options: HttpProductIndexWriterOptions = {}) {
     this.http = new ElasticsearchHttp(node, timeoutMs, fetchFn);
+    this.byQueryTimeoutMs = options.byQueryTimeoutMs ?? DEFAULT_BY_QUERY_TIMEOUT_MS;
   }
 
   async upsertProduct(doc: ProductDocument): Promise<void> {
@@ -136,10 +148,12 @@ export class HttpProductIndexWriter implements ProductIndexWriter {
         throw indexingErrorFor('POST _refresh', refreshed);
       }
     }
-    const response: EsResponse = await this.http.request('POST', `/${PRODUCTS_INDEX}/_update_by_query?conflicts=proceed`, {
-      query,
-      script: { ...script, params },
-    });
+    const response: EsResponse = await this.http.request(
+      'POST',
+      `/${PRODUCTS_INDEX}/_update_by_query?conflicts=proceed`,
+      { query, script: { ...script, params } },
+      this.byQueryTimeoutMs,
+    );
     if (!isSuccess(response)) {
       throw indexingErrorFor('POST _update_by_query', response);
     }

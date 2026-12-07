@@ -199,4 +199,65 @@ describe('HttpProductIndexWriter', () => {
     const sizes = byQuery.map((c) => (c.body as { script: { params: { offer_ids: string[] } } }).script.params.offer_ids.length);
     expect(sizes).toEqual(expected);
   });
+
+  describe('timeouts', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    function hanging(): { writer: HttpProductIndexWriter; signals: Map<string, AbortSignal> } {
+      const signals = new Map<string, AbortSignal>();
+      const fetchFn: FetchLike = (url, init) => {
+        if (url.endsWith('/_refresh')) {
+          return Promise.resolve({ status: 200, ok: true, text: () => Promise.resolve('') });
+        }
+        const key = url.includes('_update_by_query') ? 'by_query' : 'by_id';
+        signals.set(key, init.signal);
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        });
+      };
+      return { writer: new HttpProductIndexWriter('http://es:9200', 1000, fetchFn, { byQueryTimeoutMs: 20 }), signals };
+    }
+
+    it('should abort a by-query request at byQueryTimeoutMs while a by-id update keeps the default timeout', async () => {
+      jest.useFakeTimers();
+      const { writer, signals } = hanging();
+      const byQuery = writer.renameSeller('s1', 'N');
+      const byQueryOutcome = expect(byQuery).rejects.toMatchObject({ retryable: true });
+      const byId = writer.upsertProduct(doc);
+      const byIdOutcome = expect(byId).rejects.toMatchObject({ retryable: true });
+      await jest.advanceTimersByTimeAsync(0);
+
+      await jest.advanceTimersByTimeAsync(20);
+      expect(signals.get('by_query')?.aborted).toBe(true);
+      expect(signals.get('by_id')?.aborted).toBe(false);
+
+      await jest.advanceTimersByTimeAsync(980);
+      expect(signals.get('by_id')?.aborted).toBe(true);
+      await byQueryOutcome;
+      await byIdOutcome;
+    });
+
+    it('should default the by-query timeout to 60 seconds', async () => {
+      jest.useFakeTimers();
+      const signals: AbortSignal[] = [];
+      const fetchFn: FetchLike = (url, init) => {
+        if (url.endsWith('/_refresh')) {
+          return Promise.resolve({ status: 200, ok: true, text: () => Promise.resolve('') });
+        }
+        signals.push(init.signal);
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+        });
+      };
+      const writer = new HttpProductIndexWriter('http://es:9200', 1000, fetchFn);
+      const outcome = expect(writer.renameSeller('s1', 'N')).rejects.toMatchObject({ retryable: true });
+      await jest.advanceTimersByTimeAsync(59_999);
+      expect(signals[0]?.aborted).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(signals[0]?.aborted).toBe(true);
+      await outcome;
+    });
+  });
 });

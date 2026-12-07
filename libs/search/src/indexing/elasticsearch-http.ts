@@ -56,9 +56,10 @@ export class ElasticsearchHttp {
     private readonly fetchFn: FetchLike = (url, init) => fetch(url, init),
   ) {}
 
-  async request(method: string, path: string, body?: unknown): Promise<EsResponse> {
+  /** `timeoutMs` overrides the constructor default for this one call (a by-query update outlives a by-id one). */
+  async request(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<EsResponse> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs ?? this.timeoutMs);
     try {
       const response = await this.fetchFn(`${this.node.replace(/\/+$/, '')}${path}`, {
         method,
