@@ -11,8 +11,8 @@ import { AvroEnvelopeDecoder, type EnvelopeDecoder } from './envelope-decoder';
 import { KafkaGroupConsumer, type StartableConsumer } from './kafka-group-consumer';
 import { MessageProcessor } from './message-processor';
 import { SearchConsumersService } from './search-consumers.service';
-import { KafkajsEventPublisher } from '../outbox/kafkajs-event-publisher';
-import type { EventPublisher } from '../outbox/outbox-relay.ports';
+import type { EventPublisher } from '../kafka/event-publisher.port';
+import { KafkajsEventPublisher } from '../kafka/kafkajs-event-publisher';
 
 const RESTART_DELAY_MS = 5000;
 

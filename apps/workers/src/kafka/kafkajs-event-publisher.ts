@@ -1,6 +1,6 @@
 import { Kafka, logLevel, type Producer } from 'kafkajs';
 
-import type { EventPublisher, OutboundMessage } from './outbox-relay.ports';
+import type { EventPublisher, OutboundMessage } from './event-publisher.port';
 
 export interface KafkaPublisherOptions {
   /** KAFKA_PRODUCER_RETRIES: kafkajs-internal retries per send; the relay's own backoff does the rest. */

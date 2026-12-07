@@ -4,9 +4,10 @@ import { ConfigService } from '@nestjs/config';
 import { PlatformModule } from '@lib/platform';
 
 import { AvroEventSerializer } from './avro-event-serializer';
-import { KafkajsEventPublisher } from './kafkajs-event-publisher';
 import { OutboxRelay } from './outbox-relay';
-import { EVENT_PUBLISHER, EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRelaySettings } from './outbox-relay.ports';
+import { EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRelaySettings } from './outbox-relay.ports';
+import { EVENT_PUBLISHER } from '../kafka/event-publisher.port';
+import { KafkajsEventPublisher } from '../kafka/kafkajs-event-publisher';
 
 /**
  * Wires the relay with its real adapters. Needs a TypeORM DataSource from the composition root

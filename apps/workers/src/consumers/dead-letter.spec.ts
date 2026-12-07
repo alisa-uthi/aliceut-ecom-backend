@@ -1,5 +1,5 @@
 import { KafkaDeadLetterSink, type DeadLetter } from './dead-letter';
-import type { EventPublisher } from '../outbox/outbox-relay.ports';
+import type { EventPublisher } from '../kafka/event-publisher.port';
 
 type Published = Parameters<EventPublisher['publish']>[0];
 

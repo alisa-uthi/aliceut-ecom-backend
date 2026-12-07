@@ -3,8 +3,8 @@ import { SchemaRegistry } from '@kafkajs/confluent-schema-registry';
 import type { EventEnvelope } from '@lib/contracts';
 import { EventInfrastructureError, EventSchemaMissingError, EventSerializationError } from '@lib/platform';
 
-import { isInfrastructureError, isSchemaMissingError } from './infrastructure-error';
 import type { EventSerializer } from './outbox-relay.ports';
+import { isInfrastructureError, isSchemaMissingError } from '../kafka/infrastructure-error';
 
 /** The subject a topic's schema is registered under (kafka-events.md 2: one `<topic>-value` per topic). */
 export function subjectForTopic(topic: string): string {
