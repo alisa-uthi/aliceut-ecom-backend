@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { PricingJobsModule } from '@lib/pricing';
 
 import { FxRateMetricsModule } from './fx-rate-metrics.module';
+import { FxRateScheduler } from './fx-rate.scheduler';
 import { JobLock } from './job-lock';
 import { JobRegistry } from './job-registry';
 
@@ -17,6 +18,7 @@ import { JobRegistry } from './job-registry';
   providers: [
     JobRegistry,
     JobLock,
+    FxRateScheduler,
   ],
 })
 export class SchedulersModule implements OnApplicationBootstrap {

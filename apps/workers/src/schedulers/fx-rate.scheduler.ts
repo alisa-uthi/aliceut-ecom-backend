@@ -1,0 +1,107 @@
+import { Inject, Injectable, Logger, Optional, type OnApplicationBootstrap, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { SchedulerRegistry } from '@nestjs/schedule';
+import { CronJob, validateCronExpression } from 'cron';
+
+import { PricingApplicationService } from '@lib/pricing';
+import { runWithCorrelation, uuidv7 } from '@lib/shared';
+
+import { JobLock } from './job-lock';
+import { JobRegistry } from './job-registry';
+
+export const FX_REFRESH_JOB = 'refresh-fx-rates';
+export const FX_SCHEDULER_LOGGER = Symbol('FxSchedulerLogger');
+
+export interface FxSchedulerLogger {
+  log(entry: Record<string, unknown>): void;
+  warn(entry: Record<string, unknown>): void;
+  error(entry: Record<string, unknown>): void;
+}
+
+/**
+ * The cron method of the FX refresh (US-P-19): takes the advisory lock and calls
+ * `PricingApplicationService.refreshRates()`. The schedule is `FX_RATE_REFRESH_CRON` (UTC), read through
+ * ConfigService with the schema's default, so the job is registered on the library's `SchedulerRegistry`
+ * from `onModuleInit` instead of with `@Cron(...)`: a decorator argument is fixed when the class is loaded,
+ * before ConfigModule has validated and defaulted the environment. The library still owns the timer and
+ * stops it on shutdown.
+ *
+ * Nothing escapes the tick: a thrown error is logged with its stack and swallowed so the next tick fires.
+ */
+@Injectable()
+export class FxRateScheduler implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger: FxSchedulerLogger;
+  private running = false;
+  private job: CronJob | undefined;
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly schedulerRegistry: SchedulerRegistry,
+    private readonly jobs: JobRegistry,
+    private readonly lock: JobLock,
+    private readonly pricing: PricingApplicationService,
+    @Optional() @Inject(FX_SCHEDULER_LOGGER) logger?: FxSchedulerLogger,
+  ) {
+    this.logger = logger ?? new Logger(FxRateScheduler.name);
+  }
+
+  onModuleInit(): void {
+    const expression = this.config.getOrThrow<string>('FX_RATE_REFRESH_CRON');
+    const validation = validateCronExpression(expression);
+    if (!validation.valid) {
+      throw new Error(`FX_RATE_REFRESH_CRON is not a valid cron expression: ${String(validation.error)}`);
+    }
+    this.jobs.register(FX_REFRESH_JOB);
+    this.job = CronJob.from({ cronTime: expression, onTick: () => {
+        void this.tick();
+      }, start: false, timeZone: 'UTC' });
+    this.schedulerRegistry.addCronJob(FX_REFRESH_JOB, this.job);
+  }
+
+  /** Started once every module is initialised, so no tick can fire into a half-built process. */
+  onApplicationBootstrap(): void {
+    this.job?.start();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.job?.stop();
+  }
+
+  /** One tick. Public for the unit spec; the cron callback is this method. Never rejects. */
+  async tick(): Promise<void> {
+    const correlationId = uuidv7();
+    const startedAt = Date.now();
+    try {
+      await runWithCorrelation(correlationId, async () => {
+        this.jobs.recordTick(FX_REFRESH_JOB);
+        if (this.running) {
+          this.logger.warn({ message: 'FX refresh skipped', job: FX_REFRESH_JOB, correlationId, skipped: 'still_running' });
+          return;
+        }
+        this.running = true;
+        try {
+          const outcome = await this.lock.run(FX_REFRESH_JOB, () => this.pricing.refreshRates());
+          const durationMs = Date.now() - startedAt;
+          if (!outcome.acquired) {
+            this.logger.warn({ message: 'FX refresh skipped', job: FX_REFRESH_JOB, correlationId, skipped: 'lock_held' });
+            return;
+          }
+          const { outcome: result, pairs, staleHours } = outcome.result;
+          const entry = { message: 'FX refresh finished', job: FX_REFRESH_JOB, correlationId, outcome: result, pairs, staleHours, durationMs };
+          if (result === 'PROVIDER_FAILED') this.logger.error(entry);
+          else this.logger.log(entry);
+        } finally {
+          this.running = false;
+        }
+      });
+    } catch (error) {
+      this.logger.error({
+        message: 'FX refresh failed',
+        job: FX_REFRESH_JOB,
+        correlationId,
+        durationMs: Date.now() - startedAt,
+        context: { error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined },
+      });
+    }
+  }
+}
