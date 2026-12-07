@@ -1,6 +1,6 @@
 import type { EventEnvelope, FxRateUpdatedPayload } from '@lib/contracts';
 
-import { isV1Currency } from '../../products-index.mapping';
+import { isV1Currency } from '../../products-index/products-index.mapping';
 import type { FxRate, ProductIndexWriter } from '../writer/product-index-writer';
 
 /** fx_rate.updated: display prices only, never order repricing. Only V1 currencies are indexed. */

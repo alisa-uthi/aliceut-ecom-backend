@@ -2,8 +2,8 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
 
 import { HttpProductIndexWriter } from './http-product-index-writer';
 import type { OfferEntry, ProductDocument } from './product-index-writer';
-import { HttpIndexAdmin } from '../../elasticsearch-index-admin';
-import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../../products-index.mapping';
+import { HttpIndexAdmin } from '../../products-index/elasticsearch-index-admin';
+import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../../products-index/products-index.mapping';
 
 const P = 'p-1';
 const T1 = '2026-12-07T01:00:00.000Z';

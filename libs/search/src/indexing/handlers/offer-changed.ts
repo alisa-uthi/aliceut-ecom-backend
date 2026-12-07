@@ -1,6 +1,6 @@
 import type { EventEnvelope, OfferChangedPayload, OfferPriceRef } from '@lib/contracts';
 
-import { isV1Currency, V1_CURRENCIES } from '../../products-index.mapping';
+import { isV1Currency, V1_CURRENCIES } from '../../products-index/products-index.mapping';
 import type { OfferEntry, ProductIndexWriter } from '../writer/product-index-writer';
 import { SearchIndexingError } from '../writer/search-indexing.error';
 

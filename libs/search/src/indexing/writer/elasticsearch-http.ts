@@ -1,5 +1,5 @@
 import { SearchIndexingError } from './search-indexing.error';
-import type { FetchLike } from '../../elasticsearch-index-admin';
+import type { FetchLike } from '../../products-index/elasticsearch-index-admin';
 
 export interface EsResponse {
   status: number;

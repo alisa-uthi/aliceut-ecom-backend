@@ -1,8 +1,8 @@
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 
-import { HttpIndexAdmin } from '../elasticsearch-index-admin';
-import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../products-index.mapping';
 import { SEARCH_CONSUMER_GROUPS } from './search-consumer-groups';
+import { HttpIndexAdmin } from '../products-index/elasticsearch-index-admin';
+import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../products-index/products-index.mapping';
 import {
   envelopeOf,
   fxRateUpdated,

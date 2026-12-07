@@ -3,9 +3,9 @@ import { ConfigService } from '@nestjs/config';
 
 import { PricingModule } from '@lib/pricing';
 
-import { SearchController } from './http/search.controller';
-import { HttpProductSearchClient, PRODUCT_SEARCH_CLIENT, SEARCH_CLIENT_OPTIONS, SEARCH_FETCH, searchClientOptions } from './product-search.client';
-import { ProductSearchService } from './product-search.service';
+import { SearchController } from './query/http/search.controller';
+import { HttpProductSearchClient, PRODUCT_SEARCH_CLIENT, SEARCH_CLIENT_OPTIONS, SEARCH_FETCH, searchClientOptions } from './query/product-search.client';
+import { ProductSearchService } from './query/product-search.service';
 
 /**
  * The API side of search: a read-only query service over the `products` index. It owns no
