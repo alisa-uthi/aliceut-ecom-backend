@@ -54,7 +54,7 @@ export class KafkajsEventPublisher implements EventPublisher {
     await this.producer.send({
       topic: message.topic,
       acks: -1,
-      messages: [{ key: message.key, value: message.value }],
+      messages: [{ key: message.key, value: message.value, ...(message.headers === undefined ? {} : { headers: message.headers }) }],
     });
   }
 

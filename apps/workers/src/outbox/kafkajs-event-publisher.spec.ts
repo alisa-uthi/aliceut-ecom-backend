@@ -41,6 +41,16 @@ describe('KafkajsEventPublisher', () => {
     expect(send).toHaveBeenLastCalledWith({ topic: 't', acks: -1, messages: [{ key: 'k2', value: Buffer.from('v2') }] });
   });
 
+  it('should forward message headers when given and add none otherwise', async () => {
+    const publisher = new KafkajsEventPublisher(['a:1'], 'c');
+    await publisher.publish({ topic: 't', key: 'k', value: Buffer.from('v'), headers: { 'x-dlq-reason': 'NON_RETRYABLE' } });
+    expect(send).toHaveBeenLastCalledWith({
+      topic: 't',
+      acks: -1,
+      messages: [{ key: 'k', value: Buffer.from('v'), headers: { 'x-dlq-reason': 'NON_RETRYABLE' } }],
+    });
+  });
+
   it('should reconnect on the next publish after a failed connect', async () => {
     connect.mockRejectedValueOnce(new Error('broker down'));
     const publisher = new KafkajsEventPublisher(['a:1'], 'c');
