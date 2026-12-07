@@ -39,18 +39,22 @@ Expect `title` "Seed Headphones", two entries in `offers`, `in_stock: true`, and
 
 ## 3. Walk the other behaviours
 
+The index mapping lives in the workers image. After pulling this change, rebuild it with `docker compose up -d --build workers`, delete the old local index once with `curl -s -X DELETE localhost:9200/products`, and the new image's start-up recreates it. A bare `docker compose restart workers` does not pick up code changes (see Reset).
+
 | Command | Expect in the document |
 |---|---|
 | `--scenario suspend` | seller B's entry has `seller_active: false`; `lowest_offer_id` moves to `...0011`; B no longer drives the price |
 | `--scenario reinstate` | B is the lowest offer again |
-| `--scenario deactivate` | offer A's entry remains with `status: INACTIVE` and `available_qty` 10, and drops out of the rollups: `lowest_offer_id` moves to `...0012` (B) |
-| `--scenario reactivate` (run it as a separate command, after `deactivate`) | A is `ACTIVE` again and `in_stock` is true with `available_qty` 10, without any inventory event |
+| `--scenario deactivate` | offer A's entry stays with `status: INACTIVE` and `available_qty` 10 and is excluded from the rollups (after `basic`, B is already the lowest, so `lowest_offer_id` stays B) |
+| `--scenario reactivate` (run it as a separate command, after `deactivate`) | A is `ACTIVE` again and `in_stock` is true with `available_qty` 10, without any inventory event; if B is still suspended, A is the lowest offer |
 | `--scenario rename` | seller A's `seller_name` is "Seed Seller A (renamed)" on every entry of A |
 | `--scenario fx` | USD offers gain `display_prices.THB`, `JPY`, `SGD` (amount x rate, 4 decimals, half-up) |
 | `--scenario remove-offer` | offer A's entry is gone and the rollups recompute; the document stays |
 | `--scenario remove-product` | the document is deleted (the only event that deletes one) |
 
-Offers that are deactivated (`offer.changed` with a status other than ACTIVE) or flagged (`listing.flagged`) keep their entry and its stock; only `remove-offer` (a soft delete, and likewise `moderation.listing.removed`) removes the entry.
+To see a visible rollup effect, run `suspend` first (B leaves the rollups and A becomes the lowest offer), then `deactivate` (A leaves too): the product now has no `lowest_offer_id` or `display_prices` and `in_stock` is false, while both entries remain in `offers[]` with their stock. Then `reinstate` and `reactivate` bring them back.
+
+Offers that are deactivated (`offer.changed` with a status other than ACTIVE) or flagged (`listing.flagged`) keep their entry and its stock; only `remove-offer` (a soft delete, and likewise `moderation.listing.removed`) removes the entry. Deactivated and flagged entries are kept indefinitely, so `offers[]` can hold inactive entries; this is by design.
 
 Writes to a field with several writers (`seller_active`, `available_qty`, `status`) carry the event's `occurred_at` and are ignored when older than what the entry already holds. Run the scenarios one command at a time so each gets a later `occurred_at` than the one before.
 
@@ -126,14 +130,15 @@ Once Elasticsearch is healthy the message is applied without being dead-lettered
 
 ## Reset
 
-After the ordering-guard change the `products` mapping gained `seller_active_at`, `available_qty_at` and `status_at`. An index created before that fails the workers' start-up drift check, by design (the bootstrap never edits a live mapping). Once, delete the old index and restart:
+The mapping lives in the workers image, so a change to it needs a rebuild: a bare `docker compose restart workers` does NOT pick up code changes. After the ordering-guard change the `products` mapping gained `seller_active_at`, `available_qty_at` and `status_at`, and an index created before that fails the workers' start-up drift check, by design (the bootstrap never edits a live mapping). Once, rebuild the image, delete the old index, and the new image's start-up recreates it:
 
 ```bash
+docker compose up -d --build workers
 curl -s -X DELETE localhost:9200/products
 docker compose restart workers
 ```
 
-The general reset is the same two commands:
+The general reset (no code change) is the same delete followed by a restart:
 
 ```bash
 curl -s -X DELETE localhost:9200/products   # workers recreate it on next start
