@@ -1,0 +1,75 @@
+import type { EventEnvelope, OfferChangedPayload, OfferPriceRef } from '@lib/contracts';
+
+import { isV1Currency, V1_CURRENCIES } from '../../products-index.mapping';
+import type { OfferEntry, ProductIndexWriter } from '../product-index-writer';
+import { SearchIndexingError } from '../search-indexing.error';
+
+export interface EffectivePrice {
+  amount: string;
+  priceType: 'LIST' | 'SALE';
+  compareAtAmount: string | null;
+}
+
+function isLive(price: OfferPriceRef, now: Date): boolean {
+  const at = now.getTime();
+  const from = price.starts_at === null ? Number.NEGATIVE_INFINITY : Date.parse(price.starts_at);
+  const to = price.ends_at === null ? Number.POSITIVE_INFINITY : Date.parse(price.ends_at);
+  return from <= at && at < to;
+}
+
+/**
+ * Effective price by price type and current time only (BRD FR-P-06b): a live SALE row, else the
+ * LIST row. Amounts stay decimal strings; nothing here parses or adds them.
+ */
+export function resolveEffectivePrice(prices: readonly OfferPriceRef[], now: Date): EffectivePrice {
+  const list = prices.find((price) => price.price_type === 'LIST');
+  if (list === undefined) {
+    throw new SearchIndexingError('offer.changed carries no LIST price row, so there is no effective price', false);
+  }
+  const sale = prices.find((price) => price.price_type === 'SALE' && isLive(price, now));
+  return sale === undefined
+    ? { amount: list.amount, priceType: 'LIST', compareAtAmount: null }
+    : { amount: sale.amount, priceType: 'SALE', compareAtAmount: list.amount };
+}
+
+/** V1 currencies only (the mapping is strict), plus the offer's own currency at its effective price. */
+function buildDisplayPrices(supplied: Record<string, string>, nativeCurrency: string, amount: string): Record<string, string> {
+  const prices: Record<string, string> = {};
+  for (const currency of V1_CURRENCIES) {
+    const value = supplied[currency];
+    if (value !== undefined) {
+      prices[currency] = value;
+    }
+  }
+  if (isV1Currency(nativeCurrency)) {
+    prices[nativeCurrency] = amount;
+  }
+  return prices;
+}
+
+/** offer.changed: one offers[] entry, replaced or removed by the offer's status. */
+export async function handleOfferChanged(
+  event: EventEnvelope<OfferChangedPayload>,
+  writer: ProductIndexWriter,
+  now: () => Date = () => new Date(),
+): Promise<void> {
+  const p = event.payload;
+  if (p.status !== 'ACTIVE') {
+    await writer.removeOffer(p.product_id, p.offer_id);
+    return;
+  }
+  const price = resolveEffectivePrice(p.prices, now());
+  const entry: OfferEntry = {
+    offer_id: p.offer_id,
+    seller_profile_id: p.seller_id,
+    seller_name: p.seller_name,
+    seller_active: p.seller_active,
+    status: p.status,
+    native_currency_code: p.currency_code,
+    amount: price.amount,
+    price_type: price.priceType,
+    compare_at_amount: price.compareAtAmount,
+    display_prices: buildDisplayPrices(p.display_prices, p.currency_code, price.amount),
+  };
+  await writer.mergeOffer(p.product_id, entry);
+}
