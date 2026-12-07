@@ -1,0 +1,95 @@
+# Trying the search index consumers locally
+
+Nothing in the API writes `product.changed` or `offer.changed` yet, so this walkthrough seeds fixture events straight into the outbox. The relay in `workers` publishes them to Kafka, the twelve `search.*` consumer groups apply them, and you read the result in Elasticsearch.
+
+## 1. Start the stack
+
+```bash
+docker compose up -d --build
+docker compose logs -f workers
+```
+
+Wait for `products index created` (or `verified`) and then twelve `search consumer started` lines. Press Ctrl+C to leave the log. `docker compose ps` should show `kafka-init` and `schema-init` as exited 0: they provision the topics (including every `<group>.dlq`) and register the Avro schemas.
+
+Set the database URL once for the seed tool (use your `.env` values; these are the compose defaults):
+
+```bash
+export DATABASE_URL=postgresql://aliceut_app:change_me_postgres@localhost:5432/aliceut
+```
+
+PowerShell: `$env:DATABASE_URL = "postgresql://aliceut_app:change_me_postgres@localhost:5432/aliceut"`.
+
+## 2. Build a product from four domains
+
+```bash
+npm run search:seed-events -- --scenario basic
+```
+
+Within a couple of seconds:
+
+```bash
+curl -s localhost:9200/products/_doc/0192b3c4-0000-7000-8000-000000000001?pretty
+```
+
+Expect `title` "Seed Headphones", two entries in `offers`, `in_stock: true`, and `lowest_offer_id` `...0012` (seller B, 15.0000 beats 20.0000). The same document is browsable in Elasticvue at http://localhost:9280. Run the Bruno request `Search/Search Product` with `q=Seed` and the product appears.
+
+## 3. Walk the other behaviours
+
+| Command | Expect in the document |
+|---|---|
+| `--scenario suspend` | seller B's entry has `seller_active: false`; `lowest_offer_id` moves to `...0011`; B no longer drives the price |
+| `--scenario reinstate` | B is the lowest offer again |
+| `--scenario rename` | seller A's `seller_name` is "Seed Seller A (renamed)" on every entry of A |
+| `--scenario fx` | USD offers gain `display_prices.THB`, `JPY`, `SGD` (amount x rate, 4 decimals, half-up) |
+| `--scenario remove-offer` | offer A's entry is gone and the rollups recompute; the document stays |
+| `--scenario remove-product` | the document is deleted (the only event that deletes one) |
+
+## 4. See the dedupe
+
+```bash
+npm run search:seed-events -- --replay
+```
+
+The relay republishes the same event ids. The workers log shows each group answering `DUPLICATE`, the document does not change (its `_version` stays put), and the row count of `platform.processed_event` does not grow:
+
+```bash
+docker compose exec postgres psql -U aliceut_app -d aliceut -c "select consumer_group, count(*) from platform.processed_event group by 1 order by 1"
+```
+
+## 5. See a dead letter
+
+```bash
+npm run search:seed-events -- --scenario poison
+```
+
+The payload satisfies the Avro schema (so the relay publishes it) but has no `LIST` price, so the consumer cannot index it. The workers log shows `search consumer dead-lettered a message`, and the original bytes are on the group's DLQ with the reason in headers:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 \
+  --topic search.offer-changed.dlq --from-beginning --max-messages 1 \
+  --property print.headers=true --property print.key=true
+```
+
+Look for `x-dlq-reason:NON_RETRYABLE`. The `search.offer-changed` group keeps consuming; one bad message does not stall it. No `processed_event` row exists for it, so a replay after a fix is not skipped.
+
+## 6. See a retry
+
+Stop Elasticsearch, seed, then start it again:
+
+```bash
+docker compose stop elasticsearch
+npm run search:seed-events -- --scenario suspend
+docker compose logs -f workers   # "search consumer attempt failed; retrying" with growing waits
+docker compose start elasticsearch
+```
+
+Once Elasticsearch is healthy the message is applied without being dead-lettered. After `SEARCH_CONSUMER_RETRY_WINDOW_MS` (default 10 minutes) of continuous failure it would go to the DLQ instead.
+
+## Reset
+
+```bash
+curl -s -X DELETE localhost:9200/products   # workers recreate it on next start
+docker compose restart workers
+```
+
+To replay everything into a fresh index, also delete the group offsets: stop `workers`, then `docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --delete --group search.product-changed` (repeat per group), and delete the group's rows from `platform.processed_event`.

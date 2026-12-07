@@ -17,6 +17,7 @@
     "schemas:register": "node tools/avro/register-schemas.js",
     "avro:types": "node tools/avro/generate-types.js",
     "avro:types:check": "node tools/avro/generate-types.js --check",
+    "search:seed-events": "ts-node --transpile-only -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/search/seed-events.ts",
     "mongo:bootstrap": "node tools/mongo/bootstrap.js",
     "openapi:generate": "ts-node --transpile-only -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/openapi/openapi-cli.ts generate",
     "openapi:check": "ts-node --transpile-only -r tsconfig-paths/register -P apps/api/tsconfig.app.json tools/openapi/openapi-cli.ts check",
