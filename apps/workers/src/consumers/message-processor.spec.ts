@@ -61,6 +61,17 @@ function build(handle: (event: EventEnvelope) => Promise<void>, decoder?: Envelo
 }
 
 describe('MessageProcessor', () => {
+  it('should never sleep past the retry window and then dead-letter with RETRY_WINDOW_EXHAUSTED', async () => {
+    const { processor, sink, sleeps } = build(() => Promise.reject(retryable()));
+
+    await expect(processor.process(message, noop)).resolves.toBe('DEAD_LETTERED');
+
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(5000);
+    expect(sleeps.every((ms) => ms <= 1000)).toBe(true);
+    expect(sink.letters).toHaveLength(1);
+    expect(sink.letters[0]?.reason).toBe('RETRY_WINDOW_EXHAUSTED');
+  });
+
   it('should run the side effect once and record the event as processed', async () => {
     const handle = jest.fn(noop);
     const { processor, store, sink } = build(handle);

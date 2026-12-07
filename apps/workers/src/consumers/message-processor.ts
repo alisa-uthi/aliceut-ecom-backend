@@ -116,7 +116,8 @@ export class MessageProcessor {
         if (this.stopping) {
           throw error;
         }
-        if (now() - startedAt >= settings.retryWindowMs) {
+        const remainingWindow = settings.retryWindowMs - (now() - startedAt);
+        if (remainingWindow <= 0) {
           await this.deadLetter(message, 'RETRY_WINDOW_EXHAUSTED', describe(error), failures);
           return 'DEAD_LETTERED';
         }
@@ -125,7 +126,8 @@ export class MessageProcessor {
           context: { group, topic: message.topic, partition: message.partition, offset: message.offset, failures, error: describe(error) },
         });
         await heartbeat();
-        await sleep(backoffDelayMs(failures, settings.retryBaseMs, settings.retryMaxMs));
+        // never sleep past the window: the next attempt is the last one
+        await sleep(Math.min(backoffDelayMs(failures, settings.retryBaseMs, settings.retryMaxMs), remainingWindow));
       }
     }
   }
