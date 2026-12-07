@@ -37,6 +37,9 @@ class FakeRepository implements IPricingRepository {
     this.fxCalls.push([base, quote]);
     return Promise.resolve(this.fx);
   });
+  findOldestFxAsOf = jest.fn((): Promise<Date | null> => Promise.reject(new Error('not used by this handler')));
+  findNewestFxAsOf = jest.fn((): Promise<Date | null> => Promise.reject(new Error('not used by this handler')));
+  replaceFxRates = jest.fn((): Promise<void> => Promise.reject(new Error('not used by this handler')));
 }
 
 function build(repo = new FakeRepository(), staleAfterHours = 24): { handler: GetEffectivePriceHandler; repo: FakeRepository } {

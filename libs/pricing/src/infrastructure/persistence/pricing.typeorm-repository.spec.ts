@@ -6,7 +6,7 @@ const OFFER_ID = '019b0000-0000-7000-8000-000000000001';
 
 function repositoryReturning(rows: unknown[]): { repository: PricingTypeOrmRepository; query: jest.Mock } {
   const query = jest.fn().mockResolvedValue(rows);
-  return { repository: new PricingTypeOrmRepository({ query } as unknown as DataSource), query };
+  return { repository: new PricingTypeOrmRepository({ query } as unknown as DataSource, { append: jest.fn() }), query };
 }
 
 /** The SQL is exercised against real Postgres in pricing.integration.spec.ts; these pin the row mapping and the bound parameters. */

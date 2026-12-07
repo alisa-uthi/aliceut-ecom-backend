@@ -1,9 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { Inject, Injectable } from '@nestjs/common';
+import { DataSource, type EntityManager } from 'typeorm';
+
+import { OUTBOX_SERVICE, type DomainEvent, type IOutboxService } from '@lib/platform';
 
 import type {
   CurrencyRecord,
   FxRateRecord,
+  FxRateWrite,
   IPricingRepository,
   OfferPricingRecord,
 } from '../../domain/repositories/pricing.repository.interface';
@@ -16,7 +19,10 @@ import type { LivePrice } from '../../domain/services/price-resolver';
  */
 @Injectable()
 export class PricingTypeOrmRepository implements IPricingRepository {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Inject(OUTBOX_SERVICE) private readonly outbox: IOutboxService,
+  ) {}
 
   async findOffer(offerId: string): Promise<OfferPricingRecord | null> {
     const rows = await this.dataSource.query<Array<{ id: string; status: string; native_currency_code: string }>>(
@@ -51,4 +57,32 @@ export class PricingTypeOrmRepository implements IPricingRepository {
     const row = rows[0];
     return row === undefined ? null : { rate: row.rate, asOf: row.as_of };
   }
+
+  async findOldestFxAsOf(): Promise<Date | null> {
+    const rows = await this.dataSource.query<Array<{ as_of: Date | null }>>('SELECT MIN(as_of) AS as_of FROM pricing.fx_rate');
+    return rows[0]?.as_of ?? null;
+  }
+
+  async findNewestFxAsOf(): Promise<Date | null> {
+    const rows = await this.dataSource.query<Array<{ as_of: Date | null }>>('SELECT MAX(as_of) AS as_of FROM pricing.fx_rate');
+    return rows[0]?.as_of ?? null;
+  }
+
+  async replaceFxRates(pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<void> {
+    await this.dataSource.transaction(async (manager: EntityManager) => {
+      for (const pair of pairs) {
+        await manager.query(UPSERT_FX_RATE, [pair.base, pair.quote, pair.rate, asOf, provider]);
+      }
+      for (const event of events) {
+        await this.outbox.append(event, manager);
+      }
+    });
+  }
 }
+
+/** `created_at` is written on insert only; the conflict branch never names it. */
+const UPSERT_FX_RATE = `
+  INSERT INTO pricing.fx_rate (base_currency_code, quote_currency_code, rate, as_of, provider, created_at, updated_at)
+  VALUES ($1, $2, $3::numeric, $4, $5, now(), now())
+  ON CONFLICT (base_currency_code, quote_currency_code) DO UPDATE
+    SET rate = EXCLUDED.rate, as_of = EXCLUDED.as_of, provider = EXCLUDED.provider, updated_at = now()`;

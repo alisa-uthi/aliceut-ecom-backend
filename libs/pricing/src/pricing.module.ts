@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { PlatformModule } from '@lib/platform';
+
 import { PricingApplicationService } from './application/pricing.application-service';
 import { PRICING_CLOCK, PRICING_OPTIONS, type PricingOptions } from './application/pricing.options';
 import { GetDisplayRateHandler } from './application/queries/get-display-rate.handler';
@@ -14,6 +16,7 @@ import { PricingTypeOrmRepository } from './infrastructure/persistence/pricing.t
  * repository, handler or table name leaves the module (module-architecture 7).
  */
 @Module({
+  imports: [PlatformModule],
   controllers: [PricingController],
   providers: [
     { provide: PRICING_REPOSITORY, useClass: PricingTypeOrmRepository },
