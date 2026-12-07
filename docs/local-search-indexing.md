@@ -43,10 +43,16 @@ Expect `title` "Seed Headphones", two entries in `offers`, `in_stock: true`, and
 |---|---|
 | `--scenario suspend` | seller B's entry has `seller_active: false`; `lowest_offer_id` moves to `...0011`; B no longer drives the price |
 | `--scenario reinstate` | B is the lowest offer again |
+| `--scenario deactivate` | offer A's entry remains with `status: INACTIVE` and `available_qty` 10, and drops out of the rollups: `lowest_offer_id` moves to `...0012` (B) |
+| `--scenario reactivate` (run it as a separate command, after `deactivate`) | A is `ACTIVE` again and `in_stock` is true with `available_qty` 10, without any inventory event |
 | `--scenario rename` | seller A's `seller_name` is "Seed Seller A (renamed)" on every entry of A |
 | `--scenario fx` | USD offers gain `display_prices.THB`, `JPY`, `SGD` (amount x rate, 4 decimals, half-up) |
 | `--scenario remove-offer` | offer A's entry is gone and the rollups recompute; the document stays |
 | `--scenario remove-product` | the document is deleted (the only event that deletes one) |
+
+Offers that are deactivated (`offer.changed` with a status other than ACTIVE) or flagged (`listing.flagged`) keep their entry and its stock; only `remove-offer` (a soft delete, and likewise `moderation.listing.removed`) removes the entry.
+
+Writes to a field with several writers (`seller_active`, `available_qty`, `status`) carry the event's `occurred_at` and are ignored when older than what the entry already holds. Run the scenarios one command at a time so each gets a later `occurred_at` than the one before.
 
 ## 4. See the dedupe
 
@@ -119,6 +125,15 @@ docker compose start elasticsearch
 Once Elasticsearch is healthy the message is applied without being dead-lettered. After `SEARCH_CONSUMER_RETRY_WINDOW_MS` (default 10 minutes) of continuous failure it would go to the DLQ instead.
 
 ## Reset
+
+After the ordering-guard change the `products` mapping gained `seller_active_at`, `available_qty_at` and `status_at`. An index created before that fails the workers' start-up drift check, by design (the bootstrap never edits a live mapping). Once, delete the old index and restart:
+
+```bash
+curl -s -X DELETE localhost:9200/products
+docker compose restart workers
+```
+
+The general reset is the same two commands:
 
 ```bash
 curl -s -X DELETE localhost:9200/products   # workers recreate it on next start

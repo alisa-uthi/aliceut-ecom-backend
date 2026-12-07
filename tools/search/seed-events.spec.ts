@@ -21,7 +21,7 @@ describe('seed scenarios', () => {
   const cases = Object.entries(SCENARIOS).flatMap(([name, build]) => build().map((event, index) => ({ name, index, event })));
 
   it('should cover the scenarios the walkthrough names', () => {
-    expect(Object.keys(SCENARIOS).sort()).toEqual(['basic', 'fx', 'poison', 'reinstate', 'remove-offer', 'remove-product', 'rename', 'suspend']);
+    expect(Object.keys(SCENARIOS).sort()).toEqual(['basic', 'deactivate', 'fx', 'poison', 'reactivate', 'reinstate', 'remove-offer', 'remove-product', 'rename', 'suspend']);
   });
 
   it.each(cases.map((c) => [`${c.name}#${c.index} ${c.event.topic}`, c.event] as const))('%s should satisfy its Avro schema', (_label, event) => {

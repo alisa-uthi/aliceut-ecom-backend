@@ -60,13 +60,13 @@ const productCreated = (): ProductChangedPayload => ({
   images: [{ storage_key: 'products/seed/1.jpg', position: 0 }],
 });
 
-const offer = (offerId: string, sellerId: string, sellerName: string, usd: string): OfferChangedPayload => ({
+const offer = (offerId: string, sellerId: string, sellerName: string, usd: string, status = 'ACTIVE'): OfferChangedPayload => ({
   offer_id: offerId,
   product_id: PRODUCT,
   seller_id: sellerId,
   variant_id: VARIANT,
   change_type: 'CREATED',
-  status: 'ACTIVE',
+  status,
   seller_name: sellerName,
   seller_active: true,
   currency_code: 'USD',
@@ -141,6 +141,10 @@ export const SCENARIOS: Record<string, () => DomainEvent[]> = {
   ],
   suspend: () => [event('seller', SELLER_B, 'seller.suspended', suspended())],
   reinstate: () => [event('seller', SELLER_B, 'seller.reinstated', reinstated())],
+  // offer.changed for A with status INACTIVE: the entry stays (with its stock), the rollups drop it
+  deactivate: () => [event('offer', PRODUCT, 'offer.changed', offer(OFFER_A, SELLER_A, 'Seed Seller A', '20.0000', 'INACTIVE'))],
+  // seeded in a separate invocation so the outbox stamps a LATER occurred_at than deactivate
+  reactivate: () => [event('offer', PRODUCT, 'offer.changed', offer(OFFER_A, SELLER_A, 'Seed Seller A', '20.0000'))],
   rename: () => [event('seller', SELLER_A, 'seller.profile_changed', renamed())],
   'remove-offer': () => [event('offer', PRODUCT, 'listing.soft_deleted', softDeleted())],
   'remove-product': () => [event('product', PRODUCT, 'product.changed', { ...productCreated(), change_type: 'REMOVED' })],
