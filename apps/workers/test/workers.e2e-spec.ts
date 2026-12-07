@@ -26,6 +26,7 @@ import {
   WORKERS_REQUIRED_VARS,
   workersEnvSchema,
 } from '../src/config/env.validation';
+import { SEARCH_CONSUMERS } from '../src/consumers/consumers.tokens';
 
 const up = (name: string, fatal: boolean): DependencyProbe => ({ name, fatal, check: () => Promise.resolve(undefined) });
 const down = (name: string, fatal: boolean): DependencyProbe => ({
@@ -73,6 +74,9 @@ describe('workers health (integration, fake probes)', () => {
       // The products-index bootstrap needs Elasticsearch and Postgres; it is covered in its own spec.
       .overrideProvider(ProductsIndexBootstrap)
       .useValue({ run: jest.fn().mockResolvedValue('verified') })
+      // The search consumers need a broker; their lifecycle is covered in search-consumers.service.spec.ts.
+      .overrideProvider(SEARCH_CONSUMERS)
+      .useValue([])
       .overrideProvider(HEALTH_PROBES)
       .useFactory({ factory: build, inject: [WorkerStateRegistry] })
       .compile();

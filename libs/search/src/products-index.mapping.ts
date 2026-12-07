@@ -2,7 +2,12 @@
 export const PRODUCTS_INDEX = 'products';
 
 /** The four V1 seller-price currencies: one explicitly typed `display_prices` key each. */
-const V1_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
+export const V1_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
+export type V1Currency = (typeof V1_CURRENCIES)[number];
+
+export function isV1Currency(code: string): code is V1Currency {
+  return (V1_CURRENCIES as readonly string[]).includes(code);
+}
 
 /**
  * Money is a `scaled_float` with factor 10000: a `long` of ten-thousandths, which holds
@@ -63,12 +68,17 @@ export const PRODUCTS_INDEX_DEFINITION: ProductsIndexDefinition = {
           seller_profile_id: { type: 'keyword' },
           seller_name: textWithRaw,
           seller_active: { type: 'boolean' },
+          // the envelope occurred_at of the event that last wrote the field beside it; a write older
+          // than this is ignored (api-design/search.md, "Ordering guard")
+          seller_active_at: { type: 'date' },
           status: { type: 'keyword' },
+          status_at: { type: 'date' },
           native_currency_code: { type: 'keyword' },
           amount: money,
           price_type: { type: 'keyword' },
           compare_at_amount: money,
           available_qty: { type: 'integer' },
+          available_qty_at: { type: 'date' },
           display_prices: displayPrices,
         },
       },

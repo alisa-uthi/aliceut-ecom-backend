@@ -55,8 +55,14 @@ export const workersEnvSchema = Joi.object({
   KAFKA_PRODUCER_RETRIES: Joi.number().integer().min(1).max(10).default(2),
   KAFKA_REQUEST_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
   KAFKA_CONNECTION_TIMEOUT_MS: Joi.number().integer().min(500).default(3000),
+  // Search consumers (US-P-11): backoff between attempts of one message, how long a message may keep
+  // retrying before it is dead-lettered, and the group session timeout.
+  SEARCH_CONSUMER_RETRY_BASE_MS: Joi.number().integer().min(1).default(200),
+  SEARCH_CONSUMER_RETRY_MAX_MS: Joi.number().integer().min(1).default(5000),
+  SEARCH_CONSUMER_RETRY_WINDOW_MS: Joi.number().integer().min(1000).default(600000),
+  SEARCH_CONSUMER_SESSION_TIMEOUT_MS: Joi.number().integer().min(6000).default(30000),
   // Workers DataSource: pool and server-side time limits (hung statements must not hold locks).
-  DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(10),
+  DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(16),
   DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
   DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
   DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
@@ -78,6 +84,17 @@ export const workersEnvSchema = Joi.object({
         custom:
           `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS (${env['DB_IDLE_IN_TRANSACTION_TIMEOUT_MS']}) must exceed OUTBOX_PASS_DEADLINE_MS + ` +
           `(KAFKA_PRODUCER_RETRIES + 1) * KAFKA_REQUEST_TIMEOUT_MS (${worstPassMs}), the longest a relay pass can hold its transaction`,
+      });
+    }
+    if (env['SEARCH_CONSUMER_RETRY_BASE_MS']! > env['SEARCH_CONSUMER_RETRY_MAX_MS']!) {
+      return helpers.message({
+        custom: `SEARCH_CONSUMER_RETRY_BASE_MS (${env['SEARCH_CONSUMER_RETRY_BASE_MS']}) must not exceed SEARCH_CONSUMER_RETRY_MAX_MS (${env['SEARCH_CONSUMER_RETRY_MAX_MS']})`,
+      });
+    }
+    // A consumer heartbeats between attempts; one wait plus one Elasticsearch call must fit well inside the session.
+    if (env['SEARCH_CONSUMER_RETRY_MAX_MS']! * 3 > env['SEARCH_CONSUMER_SESSION_TIMEOUT_MS']!) {
+      return helpers.message({
+        custom: `SEARCH_CONSUMER_SESSION_TIMEOUT_MS (${env['SEARCH_CONSUMER_SESSION_TIMEOUT_MS']}) must be at least 3 x SEARCH_CONSUMER_RETRY_MAX_MS (${env['SEARCH_CONSUMER_RETRY_MAX_MS']}) so a retrying consumer is not evicted from its group`,
       });
     }
     return env;
