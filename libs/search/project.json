@@ -30,6 +30,16 @@
       "outputs": [
         "{workspaceRoot}/coverage/libs/search"
       ]
+    },
+    "test:integration": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "jest -c libs/search/jest.config.js --runInBand",
+        "env": {
+          "JEST_INTEGRATION": "1"
+        }
+      },
+      "cache": false
     }
   }
 }

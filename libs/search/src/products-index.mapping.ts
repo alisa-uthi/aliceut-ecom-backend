@@ -2,7 +2,12 @@
 export const PRODUCTS_INDEX = 'products';
 
 /** The four V1 seller-price currencies: one explicitly typed `display_prices` key each. */
-const V1_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
+export const V1_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
+export type V1Currency = (typeof V1_CURRENCIES)[number];
+
+export function isV1Currency(code: string): code is V1Currency {
+  return (V1_CURRENCIES as readonly string[]).includes(code);
+}
 
 /**
  * Money is a `scaled_float` with factor 10000: a `long` of ten-thousandths, which holds
