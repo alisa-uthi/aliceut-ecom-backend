@@ -318,6 +318,44 @@ describe('timestamp-guarded writes', () => {
     expect(offersOf(await source())[0]).toMatchObject({ available_qty: 7 });
   });
 
+  it('should ignore a stale status write after a newer merge and leave the document untouched', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T2);
+    const before = await fetchDoc();
+
+    await writer.setOfferStatus(P, 'o1', 'FLAGGED', T1);
+
+    const after = await fetchDoc();
+    expect(offersOf(after?._source ?? {})[0]).toMatchObject({ status: 'ACTIVE' });
+    expect(after?._version).toBe(before?._version);
+  });
+
+  it('should ignore a stale status write after a newer status write', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setOfferStatus(P, 'o1', 'FLAGGED', T2);
+
+    await writer.setOfferStatus(P, 'o1', 'INACTIVE', T1);
+
+    expect(offersOf(await source())[0]).toMatchObject({ status: 'FLAGGED' });
+  });
+
+  it('should apply a status write carrying the same time as the stored one', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setOfferStatus(P, 'o1', 'INACTIVE', T2);
+
+    await writer.setOfferStatus(P, 'o1', 'FLAGGED', T2);
+
+    expect(offersOf(await source())[0]).toMatchObject({ status: 'FLAGGED' });
+  });
+
+  it('should apply a seller event carrying the same time as the stored one', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setSellerActive(['o1'], false, T2);
+
+    await writer.setSellerActive(['o1'], true, T2);
+
+    expect(offersOf(await source())[0]).toMatchObject({ seller_active: true });
+  });
+
   it('should leave an identical document when the same event is applied twice', async () => {
     await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T2);
     await writer.setAvailability(P, 'o1', 4, T2);
