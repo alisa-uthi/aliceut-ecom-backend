@@ -46,8 +46,8 @@ not retryable, publish the original bytes to `<group>.dlq` and commit the offset
   rollups recomputed from the merged array. A co-seller's entry is never dropped.
 - `inventory.changed`: `change_reason = SHIPMENT` writes nothing; otherwise the absolute `available_qty`.
   `inventory.reservation_expired` writes the absolute `available_qty`.
-- `listing.flagged`, `moderation.listing.removed`, `listing.soft_deleted`: remove the entry and recompute rollups.
-  They create no document and delete none. A missing document or entry is a no-op.
+- `listing.flagged` keeps the entry with `status = FLAGGED`; `moderation.listing.removed` and `listing.soft_deleted`
+  remove the entry. All three recompute rollups. They create no document and delete none. A missing document or entry is a no-op.
 - `seller.suspended`, `seller.reinstated`, `seller.suspension_expired`, `seller.profile_changed`, `fx_rate.updated`:
   scripted `_update_by_query`. They cannot create a document.
 - Money stays a string end to end. `display_prices` keys are the four V1 currencies.
