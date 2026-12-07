@@ -1,6 +1,6 @@
 import type { EventEnvelope, OfferChangedPayload, OfferPriceRef } from '@lib/contracts';
 
-import { isV1Currency, V1_CURRENCIES } from '../../products-index/products-index.mapping';
+import { isSupportedCurrency, SUPPORTED_CURRENCIES } from '../../products-index/products-index.mapping';
 import type { OfferEntry, ProductIndexWriter } from '../writer/product-index-writer';
 import { SearchIndexingError } from '../writer/search-indexing.error';
 
@@ -47,13 +47,13 @@ export function resolveEffectivePrice(prices: readonly OfferPriceRef[], now: Dat
 /** V1 currencies only (the mapping is strict), plus the offer's own currency at its effective price. */
 function buildDisplayPrices(supplied: Record<string, string>, nativeCurrency: string, amount: string): Record<string, string> {
   const prices: Record<string, string> = {};
-  for (const currency of V1_CURRENCIES) {
+  for (const currency of SUPPORTED_CURRENCIES) {
     const value = supplied[currency];
     if (value !== undefined) {
       prices[currency] = value;
     }
   }
-  if (isV1Currency(nativeCurrency)) {
+  if (isSupportedCurrency(nativeCurrency)) {
     prices[nativeCurrency] = amount;
   }
   return prices;

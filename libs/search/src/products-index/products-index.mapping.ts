@@ -1,12 +1,12 @@
 /** Name of the product read model (api-design/search.md, Index Mapping). */
 export const PRODUCTS_INDEX = 'products';
 
-/** The four V1 seller-price currencies: one explicitly typed `display_prices` key each. */
-export const V1_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
-export type V1Currency = (typeof V1_CURRENCIES)[number];
+/** The seller-price currencies: one explicitly typed `display_prices` key each. */
+export const SUPPORTED_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
+export type V1Currency = (typeof SUPPORTED_CURRENCIES)[number];
 
-export function isV1Currency(code: string): code is V1Currency {
-  return (V1_CURRENCIES as readonly string[]).includes(code);
+export function isSupportedCurrency(code: string): code is V1Currency {
+  return (SUPPORTED_CURRENCIES as readonly string[]).includes(code);
 }
 
 /**
@@ -16,7 +16,7 @@ export function isV1Currency(code: string): code is V1Currency {
 const money = { type: 'scaled_float', scaling_factor: 10000 } as const;
 
 const displayPrices = {
-  properties: Object.fromEntries(V1_CURRENCIES.map((code) => [code, money])),
+  properties: Object.fromEntries(SUPPORTED_CURRENCIES.map((code) => [code, money])),
 };
 
 /** Free text that also sorts and aggregates on its exact value. */
