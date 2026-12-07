@@ -91,6 +91,12 @@ describe('PricingTypeOrmRepository', () => {
       await expect(repositoryReturning([]).repository.findOldestFxAsOf()).resolves.toBeNull();
     });
 
+    it('should read the stored USD-based rates as write records', async () => {
+      const { repository } = repositoryReturning([{ base_currency_code: 'USD', quote_currency_code: 'THB', rate: '33.99427900' }]);
+
+      await expect(repository.findStoredRates()).resolves.toEqual([{ base: 'USD', quote: 'THB', rate: '33.99427900' }]);
+    });
+
     function transactional(stored: Date | null) {
       const manager = {
         query: jest.fn<Promise<unknown>, [string, unknown[]?]>((sql) => Promise.resolve(sql.includes('MAX(as_of)') ? [{ as_of: stored }] : [])),

@@ -38,6 +38,8 @@ export interface IPricingRepository {
   findOldestFxAsOf(): Promise<Date | null>;
   /** The newest `as_of` over every stored pair, or null when the table is empty (unchanged check). */
   findNewestFxAsOf(): Promise<Date | null>;
+  /** The stored USD-based rows, for the plausibility check of a new quote. Empty on a first run. */
+  findStoredRates(): Promise<FxRateWrite[]>;
   /**
    * ONE transaction: under a transaction-scoped advisory lock, re-read the newest stored `as_of`; if it is
    * already at or after `asOf` write nothing and return false. Otherwise upsert every pair (never over a

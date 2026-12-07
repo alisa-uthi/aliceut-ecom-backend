@@ -16,4 +16,6 @@ export interface PricingJobsOptions extends PricingOptions {
   fxProviderUrl: string;
   /** `FX_PROVIDER_TIMEOUT_MS`. */
   fxProviderTimeoutMs: number;
+  /** `FX_MAX_MOVE_FACTOR` (default 1.5): a quote moving any stored USD rate by more than this factor is rejected. */
+  fxMaxMoveFactor: number;
 }

@@ -17,7 +17,7 @@ import { OpenErApiProvider } from './infrastructure/provider/open-er-api.provide
 /**
  * What `apps/workers` imports: the same application service as the API but with the FX refresh wired and
  * no controller. Needs a global `DataSource`, ConfigService (FX_STALE_AFTER_HOURS, FX_PROVIDER_URL,
- * FX_PROVIDER_TIMEOUT_MS) and the importing app's `FX_RATE_METRICS` provider, which this module does not own.
+ * FX_PROVIDER_TIMEOUT_MS, FX_MAX_MOVE_FACTOR) and the importing app's `FX_RATE_METRICS` provider, which this module does not own.
  */
 @Module({
   imports: [PlatformModule, HttpLoggingModule.register()],
@@ -30,6 +30,7 @@ import { OpenErApiProvider } from './infrastructure/provider/open-er-api.provide
         fxStaleAfterHours: config.getOrThrow<number>('FX_STALE_AFTER_HOURS'),
         fxProviderUrl: config.getOrThrow<string>('FX_PROVIDER_URL'),
         fxProviderTimeoutMs: config.getOrThrow<number>('FX_PROVIDER_TIMEOUT_MS'),
+        fxMaxMoveFactor: config.getOrThrow<number>('FX_MAX_MOVE_FACTOR'),
       }),
     },
     { provide: PRICING_CLOCK, useValue: (): Date => new Date() },

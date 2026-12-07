@@ -79,6 +79,8 @@ export const workersEnvSchema = Joi.object({
   FX_PROVIDER_TIMEOUT_MS: Joi.number().integer().min(1000).default(10000),
   // Whole hours, the same schema as the api's value.
   FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(24),
+  // A provider update moving a stored USD rate by more than this factor (1.5 = 50%) is rejected whole.
+  FX_MAX_MOVE_FACTOR: Joi.number().greater(1).default(1.5),
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),

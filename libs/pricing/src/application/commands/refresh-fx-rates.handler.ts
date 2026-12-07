@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import Decimal from 'decimal.js';
 import { v5 } from 'uuid';
 
 import type { DomainEvent } from '@lib/platform';
@@ -10,7 +11,7 @@ import { FX_RATE_METRICS, type FxRateMetrics } from '../../domain/ports/fx-rate-
 import { FX_RATE_PROVIDER, type FxRateProvider, type UsdQuote } from '../../domain/ports/fx-rate-provider.port';
 import { PRICING_REPOSITORY, type IPricingRepository } from '../../domain/repositories/pricing.repository.interface';
 import { deriveFxPairs, FX_CURRENCIES, type DerivedPair } from '../../domain/services/fx-pair-deriver';
-import { PRICING_CLOCK, PRICING_OPTIONS, type PricingClock, type PricingOptions } from '../pricing.options';
+import { PRICING_CLOCK, PRICING_OPTIONS, type PricingClock, type PricingJobsOptions } from '../pricing.options';
 
 export type RefreshOutcome = 'UPDATED' | 'UNCHANGED' | 'PROVIDER_FAILED';
 
@@ -44,7 +45,7 @@ export class RefreshFxRatesHandler {
   constructor(
     @Inject(PRICING_REPOSITORY) private readonly repository: IPricingRepository,
     @Inject(FX_RATE_PROVIDER) private readonly provider: FxRateProvider,
-    @Inject(PRICING_OPTIONS) private readonly options: PricingOptions,
+    @Inject(PRICING_OPTIONS) private readonly options: PricingJobsOptions,
     @Inject(PRICING_CLOCK) private readonly clock: PricingClock,
     @Inject(FX_RATE_METRICS) private readonly metrics: FxRateMetrics,
     @Optional() @Inject(REFRESH_FX_RATES_LOGGER) logger?: RefreshFxRatesLogger,
@@ -81,6 +82,7 @@ export class RefreshFxRatesHandler {
       }
       return { outcome: 'UNCHANGED', pairs: 0 };
     }
+    if (await this.isImplausible(quote)) return { outcome: 'PROVIDER_FAILED', pairs: 0 };
     const pairs = await this.write(quote);
     return pairs === 0 ? { outcome: 'UNCHANGED', pairs: 0 } : { outcome: 'UPDATED', pairs };
   }
@@ -109,6 +111,30 @@ export class RefreshFxRatesHandler {
       this.logger.error({ message: 'FX provider failed', job: JOB, correlationId: getCorrelationId(), context: { reason: error.reason, status: error.status } });
       return undefined;
     }
+  }
+
+  /** One implausible move rejects the whole quote: a provider glitch must not reach prices, and half a quote is worse. */
+  private async isImplausible(quote: UsdQuote): Promise<boolean> {
+    const stored = new Map((await this.repository.findStoredRates()).map((r) => [r.quote, r.rate]));
+    if (stored.size === 0) return false;
+    const limit = new Decimal(this.options.fxMaxMoveFactor);
+    for (const [code, raw] of Object.entries(quote.rates)) {
+      const old = stored.get(code);
+      if (old === undefined) continue;
+      const next = new Decimal(raw);
+      const prev = new Decimal(old);
+      if (prev.lte(0) || next.lte(0)) continue;
+      if (Decimal.max(next, prev).div(Decimal.min(next, prev)).gt(limit)) {
+        this.logger.error({
+          message: 'implausible_rate_move',
+          job: JOB,
+          correlationId: getCorrelationId(),
+          context: { reason: 'implausible_move', currency: code, stored: old, provider: raw, maxMoveFactor: this.options.fxMaxMoveFactor },
+        });
+        return true;
+      }
+    }
+    return false;
   }
 
   private async write(quote: UsdQuote): Promise<number> {

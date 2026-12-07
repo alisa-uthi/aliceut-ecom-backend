@@ -68,6 +68,13 @@ export class PricingTypeOrmRepository implements IPricingRepository {
     return rows[0]?.as_of ?? null;
   }
 
+  async findStoredRates(): Promise<FxRateWrite[]> {
+    const rows = await this.dataSource.query<Array<{ base_currency_code: string; quote_currency_code: string; rate: string }>>(
+      "SELECT base_currency_code, quote_currency_code, rate FROM pricing.fx_rate WHERE base_currency_code = 'USD'",
+    );
+    return rows.map((r) => ({ base: r.base_currency_code, quote: r.quote_currency_code, rate: r.rate }));
+  }
+
   async replaceFxRates(pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<boolean> {
     return this.dataSource.transaction(async (manager: EntityManager) => {
       // ADR-0029: the job lock is not the only guard. The advisory lock serialises writers even on an empty table

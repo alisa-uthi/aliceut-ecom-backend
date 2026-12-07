@@ -19,7 +19,7 @@ interface Written {
   events: readonly DomainEvent[];
 }
 
-function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: Date | null; staleAfterHours?: number; writeError?: Error; wrote?: boolean; oldestError?: Error } = {}) {
+function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: Date | null; staleAfterHours?: number; writeError?: Error; wrote?: boolean; oldestError?: Error; stored?: FxRateWrite[]; maxMove?: number } = {}) {
   const quote = opts.quote ?? { asOf: NEW_AS_OF, provider: 'exchangerate-api', rates: { THB: '33.994279', JPY: '160.72343', SGD: '1.295633' } };
   const written: Written[] = [];
   const gauge: Array<number | null> = [];
@@ -28,6 +28,7 @@ function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: 
   const oldest = opts.oldest === undefined ? OLD_AS_OF : opts.oldest;
   const repository = {
     findNewestFxAsOf: jest.fn((): Promise<Date | null> => Promise.resolve(newest)),
+    findStoredRates: jest.fn((): Promise<FxRateWrite[]> => Promise.resolve(opts.stored ?? [])),
     findOldestFxAsOf: jest.fn((): Promise<Date | null> => (opts.oldestError ? Promise.reject(opts.oldestError) : Promise.resolve(oldest))),
     replaceFxRates: jest.fn((pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<boolean> => {
       if (opts.writeError) return Promise.reject(opts.writeError);
@@ -46,7 +47,7 @@ function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: 
   const handler = new RefreshFxRatesHandler(
     repository,
     provider,
-    { fxStaleAfterHours: opts.staleAfterHours ?? 24 },
+    { fxStaleAfterHours: opts.staleAfterHours ?? 24, fxProviderUrl: 'https://x', fxProviderTimeoutMs: 5000, fxMaxMoveFactor: opts.maxMove ?? 1.5 },
     () => NOW,
     { setAgeSeconds: (n) => gauge.push(n) },
     logger,
@@ -147,6 +148,60 @@ describe('RefreshFxRatesHandler', () => {
       const { handler } = build({ oldestError: new Error('db down') });
 
       await expect(handler.execute()).rejects.toThrow('db down');
+    });
+  });
+
+  describe('plausibility bound on a rate move', () => {
+    const stored = (thb: string): FxRateWrite[] => [
+      { base: 'USD', quote: 'THB', rate: thb },
+      { base: 'USD', quote: 'JPY', rate: '160.72343000' },
+      { base: 'USD', quote: 'SGD', rate: '1.29563300' },
+    ];
+
+    it('should reject the whole quote when one rate moved tenfold: nothing written, error logged, PROVIDER_FAILED', async () => {
+      const { handler, written, repository, logs } = build({ stored: stored('3.3994279') });
+
+      const result = await handler.execute();
+
+      expect(result).toMatchObject({ outcome: 'PROVIDER_FAILED', pairs: 0 });
+      expect(written).toHaveLength(0);
+      expect(repository.replaceFxRates).not.toHaveBeenCalled();
+      const error = logs.find((l) => l.level === 'error' && l.entry['message'] === 'implausible_rate_move');
+      expect(error?.entry).toMatchObject({ job: 'refresh-fx-rates', context: { reason: 'implausible_move', currency: 'THB', stored: '3.3994279', provider: '33.994279' } });
+    });
+
+    it('should reject a collapse as well as a spike', async () => {
+      const { handler } = build({ stored: stored('339.94279') });
+
+      await expect(handler.execute()).resolves.toMatchObject({ outcome: 'PROVIDER_FAILED' });
+    });
+
+    it('should accept a twenty percent move', async () => {
+      const { handler, written } = build({ stored: stored('28.328566') });
+
+      await expect(handler.execute()).resolves.toMatchObject({ outcome: 'UPDATED', pairs: 12 });
+      expect(written).toHaveLength(1);
+    });
+
+    it('should accept anything on a first run, when no row is stored', async () => {
+      const { handler } = build({ stored: [], newest: null, oldest: null });
+
+      await expect(handler.execute()).resolves.toMatchObject({ outcome: 'UPDATED' });
+    });
+
+    it('should honour the configured factor', async () => {
+      const { handler } = build({ stored: stored('28.328566'), maxMove: 1.1 });
+
+      await expect(handler.execute()).resolves.toMatchObject({ outcome: 'PROVIDER_FAILED' });
+    });
+
+    it('should still check staleness and set the gauge after a rejected quote', async () => {
+      const { handler, gauge, logs } = build({ stored: stored('3.3994279'), oldest: new Date('2026-12-05T12:00:00.000Z') });
+
+      await handler.execute();
+
+      expect(gauge).toEqual([48 * 3600]);
+      expect(logs.some((l) => l.entry['message'] === 'FX rates are stale')).toBe(true);
     });
   });
 

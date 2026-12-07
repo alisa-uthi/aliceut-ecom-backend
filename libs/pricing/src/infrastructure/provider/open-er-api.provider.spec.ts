@@ -21,7 +21,7 @@ type Get = (url: string, config?: AxiosRequestConfig) => Observable<AxiosRespons
 function build(get: Get): { provider: OpenErApiProvider; get: jest.Mock<Observable<AxiosResponse<string>>, [string, AxiosRequestConfig?]> } {
   const fn = jest.fn<Observable<AxiosResponse<string>>, [string, AxiosRequestConfig?]>(get);
   const http = { get: fn } as unknown as HttpService;
-  return { provider: new OpenErApiProvider(http, { fxStaleAfterHours: 24, fxProviderUrl: URL, fxProviderTimeoutMs: 5000 }, () => NOW), get: fn };
+  return { provider: new OpenErApiProvider(http, { fxStaleAfterHours: 24, fxProviderUrl: URL, fxProviderTimeoutMs: 5000, fxMaxMoveFactor: 1.5 }, () => NOW), get: fn };
 }
 
 const ok = (data: string, status = 200): Observable<AxiosResponse<string>> =>
