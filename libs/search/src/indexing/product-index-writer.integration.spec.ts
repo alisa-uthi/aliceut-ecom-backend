@@ -205,6 +205,17 @@ describe('products index writer against Elasticsearch', () => {
     expect(offers.find((o) => o['offer_id'] === 'o2')).toMatchObject({ display_prices: { USD: '0.0001', THB: '0.0001' } });
   });
 
+  it('should move lowest_offer_id when an FX update reprices the cheaper offer above the other', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o-thb', native_currency_code: 'THB', amount: '100.0000', display_prices: { THB: '100.0000', USD: '3.0000' } }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o-usd', seller_profile_id: 'seller-b', native_currency_code: 'USD', amount: '5.0000', display_prices: { USD: '5.0000' } }));
+    expect(await source()).toMatchObject({ lowest_offer_id: 'o-thb', lowest_offer_amount: '100.0000', lowest_offer_currency_code: 'THB' });
+
+    // 100 THB x 0.1 = 10.0000 USD, now dearer than the 5.0000 USD offer
+    await writer.applyFxRates('THB', [{ currency_code: 'USD', rate: '0.10000000' }]);
+
+    expect(await source()).toMatchObject({ lowest_offer_id: 'o-usd', lowest_offer_amount: '5.0000', lowest_offer_currency_code: 'USD', display_prices: { USD: '5.0000' } });
+  });
+
   it('should be idempotent when the same write is applied twice', async () => {
     await writer.mergeOffer(P, offer({ offer_id: 'o1' }));
     await writer.mergeOffer(P, offer({ offer_id: 'o1' }));
