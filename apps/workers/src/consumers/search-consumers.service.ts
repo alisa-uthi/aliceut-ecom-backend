@@ -24,6 +24,7 @@ export class SearchConsumersService implements OnApplicationBootstrap, OnApplica
   private readonly logger = new Logger(SearchConsumersService.name);
   private readonly starting: Array<Promise<void>> = [];
   private stopping = false;
+  private readonly shutdown = new AbortController();
 
   constructor(
     private readonly consumers: readonly StartableConsumer[],
@@ -45,6 +46,7 @@ export class SearchConsumersService implements OnApplicationBootstrap, OnApplica
 
   async onApplicationShutdown(): Promise<void> {
     this.stopping = true;
+    this.shutdown.abort();
     const results = await Promise.allSettled(this.consumers.map((consumer) => consumer.stop()));
     for (const result of results) {
       if (result.status === 'rejected') {
@@ -66,11 +68,18 @@ export class SearchConsumersService implements OnApplicationBootstrap, OnApplica
         this.logger.log({ message: 'search consumer started', context: { group: consumer.group } });
         return;
       } catch (error) {
+        if (this.stopping) {
+          return;
+        }
         this.logger.warn({
           message: 'search consumer failed to start; will retry',
           context: { group: consumer.group, error: error instanceof Error ? error.message : String(error), retryInMs: this.options.restartDelayMs },
         });
-        await sleepFor(this.options.restartDelayMs);
+        try {
+          await sleepFor(this.options.restartDelayMs, undefined, { signal: this.shutdown.signal });
+        } catch {
+          return; // aborted by shutdown: a clean exit
+        }
       }
     }
   }

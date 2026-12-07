@@ -100,4 +100,16 @@ describe('SearchConsumersService', () => {
 
     expect(stuck.starts).toBe(0);
   });
+
+  it('should finish shutdown quickly when a consumer is stuck in its restart sleep', async () => {
+    const stuck = new FakeConsumer('search.stuck', 1_000);
+    const service = new SearchConsumersService([stuck], new WorkerStateRegistry(), { restartDelayMs: 10_000 });
+
+    service.onApplicationBootstrap();
+    await new Promise((resolve) => setImmediate(resolve));
+    const began = Date.now();
+    await service.onApplicationShutdown();
+
+    expect(Date.now() - began).toBeLessThan(1000);
+  });
 });
