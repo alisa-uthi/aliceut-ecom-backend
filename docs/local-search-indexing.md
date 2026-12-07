@@ -46,15 +46,34 @@ Expect `title` "Seed Headphones", two entries in `offers`, `in_stock: true`, and
 
 ## 4. See the dedupe
 
+Note the document's `_version` BEFORE running `--replay`:
+
+```bash
+curl -s localhost:9200/products/_doc/0192b3c4-0000-7000-8000-000000000001 | grep -o '"_version":[0-9]*'
+```
+
+Then replay:
+
 ```bash
 npm run search:seed-events -- --replay
 ```
 
-The relay republishes the same event ids. The workers log shows each group answering `DUPLICATE`, the document does not change (its `_version` stays put), and the row count of `platform.processed_event` does not grow:
+The relay republishes the same event ids. Every group finds its `event_id` in `platform.processed_event` and skips the side effect; nothing is logged for a skipped duplicate. Evidence that dedupe worked:
 
-```bash
-docker compose exec postgres psql -U aliceut_app -d aliceut -c "select consumer_group, count(*) from platform.processed_event group by 1 order by 1"
-```
+- The `_version` is unchanged (run the `curl` above again).
+- The `processed_event` row counts per group do not grow:
+
+  ```bash
+  docker compose exec postgres psql -U aliceut_app -d aliceut -c "select consumer_group, count(*) from platform.processed_event group by 1 order by 1"
+  ```
+
+- The outbox rows return to `PUBLISHED`:
+
+  ```bash
+  docker compose exec postgres psql -U aliceut_app -d aliceut -c "select publication_status, count(*) from platform.outbox_event where correlation_id = '0192b3c4-0000-7000-8000-5eed00000001' group by 1"
+  ```
+
+If the `poison` scenario was seeded earlier, `--replay` resets that row too and it dead-letters a second time (it is not a duplicate, because a failed event never gets a `processed_event` row), so a second message on `search.offer-changed.dlq` is expected.
 
 ## 5. See a dead letter
 
@@ -79,7 +98,17 @@ Stop Elasticsearch, seed, then start it again:
 ```bash
 docker compose stop elasticsearch
 npm run search:seed-events -- --scenario suspend
-docker compose logs -f workers   # "search consumer attempt failed; retrying" with growing waits
+```
+
+In a second terminal (or after pressing Ctrl+C), follow the logs. Expect `search consumer attempt failed; retrying` with growing waits:
+
+```bash
+docker compose logs -f workers
+```
+
+Start Elasticsearch again:
+
+```bash
 docker compose start elasticsearch
 ```
 
