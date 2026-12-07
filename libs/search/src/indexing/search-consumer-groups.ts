@@ -20,7 +20,7 @@ import { handleListingFlagged, handleListingRemoval } from './handlers/listing-r
 import { handleOfferChanged } from './handlers/offer-changed';
 import { handleProductChanged } from './handlers/product-changed';
 import { handleSellerProfileChanged, handleSellerReinstated, handleSellerSuspended, handleSuspensionExpired } from './handlers/seller';
-import type { ProductIndexWriter } from './product-index-writer';
+import type { ProductIndexWriter } from './writer/product-index-writer';
 
 /** One Kafka consumer group: what it reads and what it does to the index. Pure: no Kafka, no Nest. */
 export interface SearchConsumerGroup {

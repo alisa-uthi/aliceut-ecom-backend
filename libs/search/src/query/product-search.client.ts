@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { ServiceUnavailableError } from '@lib/shared';
 
 import type { ProductSearchRequest } from './product-search.query';
-import { PRODUCTS_INDEX } from './products-index.mapping';
+import { PRODUCTS_INDEX } from '../products-index/products-index.mapping';
 
 export interface ProductHit {
   _source: Record<string, unknown>;

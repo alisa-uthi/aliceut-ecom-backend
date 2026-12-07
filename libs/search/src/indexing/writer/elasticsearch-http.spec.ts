@@ -1,5 +1,5 @@
 import { ElasticsearchHttp, esErrorType, indexingErrorFor, isSuccess } from './elasticsearch-http';
-import type { FetchLike } from '../elasticsearch-index-admin';
+import type { FetchLike } from '../../products-index/elasticsearch-index-admin';
 
 function fetchReturning(status: number, body?: unknown): { fetchFn: FetchLike; urls: string[] } {
   const urls: string[] = [];

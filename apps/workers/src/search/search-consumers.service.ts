@@ -4,7 +4,7 @@ import { Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from 
 
 import type { WorkerStateRegistry } from '@lib/platform';
 
-import type { StartableConsumer } from './kafka-group-consumer';
+import type { StartableConsumer } from '../consumers/kafka-group-consumer';
 
 export interface SearchConsumersOptions {
   /** Pause before a consumer that failed to start (broker down at boot) tries again. */

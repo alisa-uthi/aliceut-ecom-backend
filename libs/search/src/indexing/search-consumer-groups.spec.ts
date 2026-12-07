@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { SEARCH_CONSUMER_GROUPS } from './search-consumer-groups';
 import {
   envelopeOf,
   fxRateUpdated,
@@ -15,9 +16,8 @@ import {
   sellerReinstated,
   sellerSuspended,
   suspensionExpired,
-} from './event-fixtures.testing';
-import { RecordingWriter } from './fake-writer.testing';
-import { SEARCH_CONSUMER_GROUPS } from './search-consumer-groups';
+} from './testing/event-fixtures.testing';
+import { RecordingWriter } from './testing/fake-writer.testing';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 

@@ -11,7 +11,8 @@ import type {
   OutboxClaim,
 } from '@lib/platform';
 
-import type { EventPublisher, EventSerializer, OutboundMessage } from './outbox-relay.ports';
+import type { EventSerializer } from './outbox-relay.ports';
+import type { EventPublisher, OutboundMessage } from '../kafka/event-publisher.port';
 
 export type FakeStatus = 'PENDING' | 'PUBLISHED' | 'FAILED';
 

@@ -1,6 +1,6 @@
-import { envelopeOf, IDS, inventoryChanged, reservationExpired } from '../event-fixtures.testing';
-import { RecordingWriter } from '../fake-writer.testing';
 import { handleInventoryChanged, handleReservationExpired } from './inventory';
+import { envelopeOf, IDS, inventoryChanged, reservationExpired } from '../testing/event-fixtures.testing';
+import { RecordingWriter } from '../testing/fake-writer.testing';
 
 describe('handleInventoryChanged', () => {
   it('should write the absolute available quantity', async () => {

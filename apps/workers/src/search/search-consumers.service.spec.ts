@@ -1,7 +1,7 @@
 import { WorkerStateRegistry } from '@lib/platform';
 
-import type { StartableConsumer } from './kafka-group-consumer';
 import { SearchConsumersService } from './search-consumers.service';
+import type { StartableConsumer } from '../consumers/kafka-group-consumer';
 
 class FakeConsumer implements StartableConsumer {
   starts = 0;

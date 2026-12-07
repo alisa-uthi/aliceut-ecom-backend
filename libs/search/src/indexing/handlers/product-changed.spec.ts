@@ -1,6 +1,6 @@
-import { envelopeOf, IDS, productChanged } from '../event-fixtures.testing';
-import { RecordingWriter } from '../fake-writer.testing';
 import { handleProductChanged } from './product-changed';
+import { envelopeOf, IDS, productChanged } from '../testing/event-fixtures.testing';
+import { RecordingWriter } from '../testing/fake-writer.testing';
 
 describe('handleProductChanged', () => {
   it('should upsert only the fields Catalog owns and parse variant attributes', async () => {

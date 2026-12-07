@@ -1,4 +1,4 @@
-import type { EventPublisher } from '../outbox/outbox-relay.ports';
+import type { EventPublisher } from '../kafka/event-publisher.port';
 
 export type DeadLetterReason = 'EMPTY_MESSAGE' | 'NON_RETRYABLE' | 'RETRY_WINDOW_EXHAUSTED';
 

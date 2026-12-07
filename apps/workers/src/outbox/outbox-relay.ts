@@ -13,17 +13,16 @@ import {
 } from '@lib/platform';
 import { buildSanitizer, DEFAULT_MAX_BODY_BYTES, DEFAULT_SENSITIVE_KEYS, runWithCorrelation } from '@lib/shared';
 
-import { isInfrastructureError, isSchemaMissingError } from './infrastructure-error';
 import { OnceEvery } from './once-every';
 import {
-  EVENT_PUBLISHER,
   EVENT_SERIALIZER,
   OUTBOX_RELAY_SETTINGS,
-  type EventPublisher,
   type EventSerializer,
   type OutboxRelaySettings,
 } from './outbox-relay.ports';
-import { backoffDelayMs } from './retry-backoff';
+import { EVENT_PUBLISHER, type EventPublisher } from '../kafka/event-publisher.port';
+import { isInfrastructureError, isSchemaMissingError } from '../kafka/infrastructure-error';
+import { backoffDelayMs } from '../kafka/retry-backoff';
 
 export interface RelayPassResult {
   /** False when another relay held the advisory lock and nothing was attempted. */

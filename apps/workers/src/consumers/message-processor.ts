@@ -7,8 +7,8 @@ import { handleOnce, type HandleOutcome, type IProcessedEventStore } from '@lib/
 
 import type { DeadLetterReason, DeadLetterSink } from './dead-letter';
 import type { EnvelopeDecoder } from './envelope-decoder';
-import { isInfrastructureError } from '../outbox/infrastructure-error';
-import { backoffDelayMs } from '../outbox/retry-backoff';
+import { isInfrastructureError } from '../kafka/infrastructure-error';
+import { backoffDelayMs } from '../kafka/retry-backoff';
 
 export type ProcessOutcome = HandleOutcome | 'DEAD_LETTERED';
 

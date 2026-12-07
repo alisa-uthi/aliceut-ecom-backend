@@ -1,6 +1,6 @@
-import { envelopeOf, IDS, listingFlagged, listingRemoved, listingSoftDeleted } from '../event-fixtures.testing';
-import { RecordingWriter } from '../fake-writer.testing';
 import { handleListingFlagged, handleListingRemoval } from './listing-removal';
+import { envelopeOf, IDS, listingFlagged, listingRemoved, listingSoftDeleted } from '../testing/event-fixtures.testing';
+import { RecordingWriter } from '../testing/fake-writer.testing';
 
 describe('handleListingRemoval', () => {
   it.each([
