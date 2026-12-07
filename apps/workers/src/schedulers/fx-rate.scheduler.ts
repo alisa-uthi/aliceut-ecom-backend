@@ -10,6 +10,9 @@ import { JobLock } from './job-lock';
 import { JobRegistry } from './job-registry';
 
 export const FX_REFRESH_JOB = 'refresh-fx-rates';
+const SHUTDOWN_WAIT_MS = 10_000;
+const BOOT_REFRESH_AFTER_MS = 3_600_000;
+
 export const FX_SCHEDULER_LOGGER = Symbol('FxSchedulerLogger');
 
 export interface FxSchedulerLogger {
@@ -33,6 +36,7 @@ export class FxRateScheduler implements OnModuleInit, OnApplicationBootstrap, On
   private readonly logger: FxSchedulerLogger;
   private running = false;
   private job: CronJob | undefined;
+  private readonly inFlight = new Set<Promise<void>>();
 
   constructor(
     private readonly config: ConfigService,
@@ -61,14 +65,55 @@ export class FxRateScheduler implements OnModuleInit, OnApplicationBootstrap, On
   /** Started once every module is initialised, so no tick can fire into a half-built process. */
   onApplicationBootstrap(): void {
     this.job?.start();
+    // Fired, not awaited: a slow provider or database must not hold start-up, and nothing may escape.
+    void this.bootRun();
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.job?.stop();
+    if (this.inFlight.size === 0) return;
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), SHUTDOWN_WAIT_MS);
+    });
+    try {
+      const result = await Promise.race([Promise.all([...this.inFlight]).then(() => 'done' as const), timedOut]);
+      if (result === 'timeout') {
+        this.logger.warn({ message: 'FX refresh still running at shutdown', job: FX_REFRESH_JOB, context: { waitedMs: SHUTDOWN_WAIT_MS } });
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * One refresh right after start-up when the stored rates are missing or older than an hour, so a fresh
+   * environment does not wait for the next scheduled hour. Same lock, correlation id and error swallowing as a tick.
+   * The read also publishes the stored as_of to the gauges.
+   */
+  private async bootRun(): Promise<void> {
+    try {
+      const oldest = await this.pricing.getOldestFxAsOf();
+      if (!this.config.get<boolean>('FX_RATE_REFRESH_ON_START', true)) return;
+      if (oldest === null || Date.now() - oldest.getTime() > BOOT_REFRESH_AFTER_MS) await this.tick();
+    } catch (error) {
+      this.logger.error({
+        message: 'FX boot check failed',
+        job: FX_REFRESH_JOB,
+        context: { error: error instanceof Error ? error.message : String(error) },
+      });
+    }
   }
 
   /** One tick. Public for the unit spec; the cron callback is this method. Never rejects. */
-  async tick(): Promise<void> {
+  tick(): Promise<void> {
+    const run = this.runTick();
+    this.inFlight.add(run);
+    void run.finally(() => this.inFlight.delete(run));
+    return run;
+  }
+
+  private async runTick(): Promise<void> {
     const correlationId = uuidv7();
     const startedAt = Date.now();
     try {

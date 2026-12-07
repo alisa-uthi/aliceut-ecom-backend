@@ -45,7 +45,7 @@ describe('FX refresh (real Postgres, real migrations)', () => {
     const repository = new PricingTypeOrmRepository(dataSource, outbox);
     repo = repository;
     const provider: FxRateProvider = { fetchUsdQuote: () => Promise.resolve(quote) };
-    const inner = new RefreshFxRatesHandler(repository, provider, { fxStaleAfterHours: 24, fxProviderUrl: 'https://x', fxProviderTimeoutMs: 5000, fxMaxMoveFactor: 1.5 }, () => new Date('2026-12-08T06:00:00.000Z'), { setAgeSeconds: () => undefined }, silent);
+    const inner = new RefreshFxRatesHandler(repository, provider, { fxStaleAfterHours: 24, fxProviderUrl: 'https://x', fxProviderTimeoutMs: 5000, fxMaxMoveFactor: 1.5 }, () => new Date('2026-12-08T06:00:00.000Z'), { setOldestAsOf: () => undefined }, silent);
     handler = new Proxy(inner, {
       get: (target, prop, receiver) => {
         if (prop === 'execute') {

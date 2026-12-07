@@ -9,10 +9,11 @@ interface FakeRunner {
   releasePostgresConnection: jest.Mock<Promise<void>, [Error?]>;
 }
 
-function build(opts: { acquire?: boolean; unlockFails?: boolean } = {}): { lock: JobLock; runner: FakeRunner; errors: Array<Record<string, unknown>> } {
+function build(opts: { acquire?: boolean; unlockFails?: boolean; lockFails?: boolean } = {}): { lock: JobLock; runner: FakeRunner; errors: Array<Record<string, unknown>> } {
   const runner: FakeRunner = {
     connect: jest.fn(() => Promise.resolve()),
     query: jest.fn((sql: string): Promise<unknown> => {
+      if (sql.includes('pg_try_advisory_lock') && opts.lockFails === true) return Promise.reject(new Error('reply lost'));
       if (sql.includes('pg_try_advisory_lock')) return Promise.resolve([{ locked: opts.acquire ?? true }]);
       if (sql.includes('pg_advisory_unlock') && opts.unlockFails === true) return Promise.reject(new Error('connection reset'));
       return Promise.resolve([{ unlocked: true }]);
@@ -69,5 +70,16 @@ describe('JobLock', () => {
 
     await expect(lock.run('job', () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
     expect(runner.releasePostgresConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it('should destroy the connection and rethrow when the lock query throws, since the server may hold the lock', async () => {
+    const { lock, runner } = build({ lockFails: true });
+    const work = jest.fn(() => Promise.resolve(1));
+
+    await expect(lock.run('job', work)).rejects.toThrow('reply lost');
+
+    expect(work).not.toHaveBeenCalled();
+    expect(runner.releasePostgresConnection).toHaveBeenCalledTimes(1);
+    expect(runner.release).not.toHaveBeenCalled();
   });
 });

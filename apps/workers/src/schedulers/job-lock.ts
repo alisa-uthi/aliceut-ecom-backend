@@ -34,7 +34,14 @@ export class JobLock {
     let poisoned: Error | undefined;
     try {
       await runner.connect();
-      const rows = (await runner.query('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [name])) as Array<{ locked: boolean }>;
+      let rows: Array<{ locked: boolean }>;
+      try {
+        rows = (await runner.query('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [name])) as Array<{ locked: boolean }>;
+      } catch (error) {
+        // The server may have taken the lock and the reply been lost: the session must not go back to the pool.
+        poisoned = error instanceof Error ? error : new Error(String(error));
+        throw error;
+      }
       if (rows[0]?.locked !== true) return { acquired: false };
       try {
         return { acquired: true, result: await work() };

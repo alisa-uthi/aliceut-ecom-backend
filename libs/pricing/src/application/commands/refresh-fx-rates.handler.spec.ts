@@ -22,7 +22,7 @@ interface Written {
 function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: Date | null; staleAfterHours?: number; writeError?: Error; wrote?: boolean; oldestError?: Error; stored?: FxRateWrite[]; maxMove?: number } = {}) {
   const quote = opts.quote ?? { asOf: NEW_AS_OF, provider: 'exchangerate-api', rates: { THB: '33.994279', JPY: '160.72343', SGD: '1.295633' } };
   const written: Written[] = [];
-  const gauge: Array<number | null> = [];
+  const gauge: Array<number | null> = [];  // age in seconds at NOW, derived from the as_of the handler publishes
   const logs: Array<{ level: string; entry: Record<string, unknown> }> = [];
   const newest = opts.newest === undefined ? OLD_AS_OF : opts.newest;
   const oldest = opts.oldest === undefined ? OLD_AS_OF : opts.oldest;
@@ -49,7 +49,7 @@ function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: 
     provider,
     { fxStaleAfterHours: opts.staleAfterHours ?? 24, fxProviderUrl: 'https://x', fxProviderTimeoutMs: 5000, fxMaxMoveFactor: opts.maxMove ?? 1.5 },
     () => NOW,
-    { setAgeSeconds: (n) => gauge.push(n) },
+    { setOldestAsOf: (d) => gauge.push(d === null ? null : Math.floor((NOW.getTime() - d.getTime()) / 1000)) },
     logger,
   );
   return { handler, repository, written, gauge, logs };

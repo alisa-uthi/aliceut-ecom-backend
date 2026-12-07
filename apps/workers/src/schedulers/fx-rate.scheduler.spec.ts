@@ -9,18 +9,27 @@ import { JobRegistry } from './job-registry';
 
 type Entry = Record<string, unknown>;
 
-function build(opts: { cron?: string; lock?: (work: () => Promise<unknown>) => Promise<JobLockResult<unknown>>; refresh?: () => Promise<RefreshFxRatesResult> } = {}) {
+function build(opts: { cron?: string; onStart?: boolean; oldest?: Date | null | Error; lock?: (work: () => Promise<unknown>) => Promise<JobLockResult<unknown>>; refresh?: () => Promise<RefreshFxRatesResult> } = {}) {
   const logs: Array<{ level: string; entry: Entry }> = [];
-  const added: Array<{ name: string; job: { cronTime: { source: unknown }; stop(): void } }> = [];
+  const added: Array<{ name: string; job: { cronTime: { source: unknown }; stop(): void; isActive: boolean } }> = [];
   const registry = new JobRegistry({ registerScheduler: () => undefined } as never);
   const refresh = jest.fn(opts.refresh ?? ((): Promise<RefreshFxRatesResult> => Promise.resolve({ outcome: 'UPDATED', pairs: 12, staleHours: 3 })));
   const run = jest.fn((_name: string, work: () => Promise<unknown>) => (opts.lock ?? (async (w) => ({ acquired: true as const, result: await w() })))(work));
   const scheduler = new FxRateScheduler(
-    { getOrThrow: () => opts.cron ?? '0 * * * *' } as unknown as ConfigService,
+    {
+      getOrThrow: () => opts.cron ?? '0 * * * *',
+      get: (key: string, fallback?: unknown) => (key === 'FX_RATE_REFRESH_ON_START' ? (opts.onStart ?? fallback) : undefined),
+    } as unknown as ConfigService,
     { addCronJob: (name: string, job: never) => added.push({ name, job }) } as unknown as SchedulerRegistry,
     registry,
     { run } as unknown as JobLock,
-    { refreshRates: refresh } as unknown as PricingApplicationService,
+    {
+      refreshRates: refresh,
+      getOldestFxAsOf: jest.fn((): Promise<Date | null> => {
+        const o = opts.oldest === undefined ? new Date() : opts.oldest;
+        return o instanceof Error ? Promise.reject(o) : Promise.resolve(o);
+      }),
+    } as unknown as PricingApplicationService,
     {
       log: (entry) => logs.push({ level: 'log', entry }),
       warn: (entry) => logs.push({ level: 'warn', entry }),
@@ -146,5 +155,120 @@ describe('FxRateScheduler', () => {
 
     expect(seen).toBe(logs.find((l) => l.level === 'log')?.entry['correlationId']);
     await scheduler.onModuleDestroy();
+  });
+
+  describe('boot-time run', () => {
+    const flush = async (): Promise<void> => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    };
+    const hoursAgo = (h: number): Date => new Date(Date.now() - h * 3_600_000);
+
+    it.each([
+      ['the table is empty', null],
+      ['the oldest as_of is older than one hour', hoursAgo(2)],
+    ])('should run one refresh at bootstrap when %s', async (_n, oldest) => {
+      const { scheduler, refresh } = build({ oldest });
+      scheduler.onModuleInit();
+
+      scheduler.onApplicationBootstrap();
+      await flush();
+
+      expect(refresh).toHaveBeenCalledTimes(1);
+      await scheduler.onModuleDestroy();
+    });
+
+    it('should not run when the rates are fresh', async () => {
+      const { scheduler, refresh } = build({ oldest: hoursAgo(0.5) });
+      scheduler.onModuleInit();
+
+      scheduler.onApplicationBootstrap();
+      await flush();
+
+      expect(refresh).not.toHaveBeenCalled();
+      await scheduler.onModuleDestroy();
+    });
+
+    it('should not run when FX_RATE_REFRESH_ON_START is false', async () => {
+      const { scheduler, refresh } = build({ oldest: null, onStart: false });
+      scheduler.onModuleInit();
+
+      scheduler.onApplicationBootstrap();
+      await flush();
+
+      expect(refresh).not.toHaveBeenCalled();
+      await scheduler.onModuleDestroy();
+    });
+
+    it('should not block bootstrap and should swallow and log a failure of the boot check', async () => {
+      const { scheduler, refresh, logs } = build({ oldest: new Error('db down') });
+      scheduler.onModuleInit();
+
+      expect(scheduler.onApplicationBootstrap()).toBeUndefined();
+      await flush();
+
+      expect(refresh).not.toHaveBeenCalled();
+      expect(logs.find((l) => l.level === 'error')?.entry).toMatchObject({ job: 'refresh-fx-rates', message: 'FX boot check failed' });
+      await scheduler.onModuleDestroy();
+    });
+
+    it('should go through the lock and swallow a failing refresh at boot', async () => {
+      const { scheduler, run, logs } = build({ oldest: null, refresh: () => Promise.reject(new Error('provider bug')) });
+      scheduler.onModuleInit();
+
+      scheduler.onApplicationBootstrap();
+      await flush();
+
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(logs.some((l) => l.level === 'error' && l.entry['message'] === 'FX refresh failed')).toBe(true);
+      await scheduler.onModuleDestroy();
+    });
+  });
+
+  describe('shutdown', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('should stop the cron job and wait for the tick in flight', async () => {
+      let finish: () => void = () => undefined;
+      const pending = new Promise<RefreshFxRatesResult>((resolve) => {
+        finish = () => resolve({ outcome: 'UPDATED', pairs: 12, staleHours: 0 });
+      });
+      const { scheduler, added, logs } = build({ refresh: () => pending });
+      scheduler.onModuleInit();
+      scheduler.onApplicationBootstrap();
+      const stop = jest.spyOn(added[0]!.job, 'stop');
+      void scheduler.tick();
+
+      let destroyed = false;
+      const destroying = scheduler.onModuleDestroy().then(() => {
+        destroyed = true;
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(stop).toHaveBeenCalled();
+      expect(destroyed).toBe(false);
+
+      finish();
+      await destroying;
+      expect(destroyed).toBe(true);
+      expect(logs.some((l) => l.level === 'warn' && l.entry['message'] === 'FX refresh still running at shutdown')).toBe(false);
+    });
+
+    it('should give up after ten seconds and warn when the tick does not finish', async () => {
+      jest.useFakeTimers();
+      const never = new Promise<RefreshFxRatesResult>(() => undefined);
+      const { scheduler, logs } = build({ refresh: () => never });
+      scheduler.onModuleInit();
+      void scheduler.tick();
+
+      const destroying = scheduler.onModuleDestroy();
+      await jest.advanceTimersByTimeAsync(9_999);
+      expect(logs.some((l) => l.level === 'warn' && l.entry['message'] === 'FX refresh still running at shutdown')).toBe(false);
+      await jest.advanceTimersByTimeAsync(2);
+      await destroying;
+
+      expect(logs.find((l) => l.entry['message'] === 'FX refresh still running at shutdown')?.level).toBe('warn');
+    });
   });
 });

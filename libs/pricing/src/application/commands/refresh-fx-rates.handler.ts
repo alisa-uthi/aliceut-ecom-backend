@@ -150,14 +150,17 @@ export class RefreshFxRatesHandler {
     return written ? pairs.length : 0;
   }
 
-  private async checkStaleness(): Promise<number | null> {
+  /** Reads the oldest stored `as_of` and publishes it to the gauges; also used once at boot. */
+  async oldestAsOf(): Promise<Date | null> {
     const oldest = await this.repository.findOldestFxAsOf();
-    if (oldest === null) {
-      this.metrics.setAgeSeconds(null);
-      return null;
-    }
+    this.metrics.setOldestAsOf(oldest);
+    return oldest;
+  }
+
+  private async checkStaleness(): Promise<number | null> {
+    const oldest = await this.oldestAsOf();
+    if (oldest === null) return null;
     const ageMs = this.clock().getTime() - oldest.getTime();
-    this.metrics.setAgeSeconds(Math.floor(ageMs / 1000));
     const ageHours = Math.floor(ageMs / MS_PER_HOUR);
     if (ageMs > this.options.fxStaleAfterHours * MS_PER_HOUR) {
       this.logger.error({

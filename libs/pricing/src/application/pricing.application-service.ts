@@ -33,4 +33,12 @@ export class PricingApplicationService {
     }
     return this.refreshFxRatesHandler.execute();
   }
+
+  /** The oldest stored FX `as_of` (null when none), also published to the gauges. For the boot-time decision. */
+  async getOldestFxAsOf(): Promise<Date | null> {
+    if (this.refreshFxRatesHandler === undefined) {
+      throw new Error('getOldestFxAsOf is only available where PricingJobsModule is imported');
+    }
+    return this.refreshFxRatesHandler.oldestAsOf();
+  }
 }
