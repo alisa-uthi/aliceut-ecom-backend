@@ -9,7 +9,11 @@ docker compose up -d --build
 docker compose logs -f workers
 ```
 
-Wait for `products index created` (or `verified`) and then twelve `search consumer started` lines. Press Ctrl+C to leave the log. `docker compose ps` should show `kafka-init` and `schema-init` as exited 0: they provision the topics (including every `<group>.dlq`) and register the Avro schemas.
+Wait for `products index created` (or `verified`) and then twelve `search consumer started` lines. Press Ctrl+C to leave the log. After a restart the first group can start within seconds while the other eleven take up to about 20 seconds to join, so wait for all twelve. `docker compose ps` should show `kafka-init` and `schema-init` as exited 0: they provision the topics (including every `<group>.dlq`) and register the Avro schemas.
+
+`workers` publishes no host port, so read its health from inside the container: `docker exec aliceut_workers node -e "require('http').get('http://localhost:3001/api/v1/health', r => { let b=''; r.on('data', c => b += c); r.on('end', () => console.log(r.statusCode, b)) })"`. The `consumers` check lists the twelve groups with `assignedPartitions`. The container may show `unhealthy` for reasons outside this walkthrough (the `scheduler` check is fatal and reports `not started` until a job is registered); the consumers still run.
+
+Git Bash on Windows rewrites paths that start with `/`, so put `MSYS_NO_PATHCONV=1` before any `docker compose exec ... /opt/kafka/bin/...` command below (for example `MSYS_NO_PATHCONV=1 docker compose exec kafka /opt/kafka/bin/kafka-topics.sh ...`); otherwise the path becomes `C:/Program Files/Git/opt/...`.
 
 Set the database URL once for the seed tool (use your `.env` values; these are the compose defaults):
 
@@ -25,7 +29,7 @@ PowerShell: `$env:DATABASE_URL = "postgresql://aliceut_app:change_me_postgres@lo
 npm run search:seed-events -- --scenario basic
 ```
 
-Within a couple of seconds:
+Within a couple of seconds (about 0.3 s after the seed command returned in a local run; the command itself takes a few seconds to start up):
 
 ```bash
 curl -s localhost:9200/products/_doc/0192b3c4-0000-7000-8000-000000000001?pretty
