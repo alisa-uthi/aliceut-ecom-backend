@@ -381,3 +381,55 @@ describe('timestamp-guarded writes', () => {
     expect(await source()).toMatchObject({ in_stock: true, lowest_offer_id: 'o1' });
   });
 });
+
+describe('by-query scripts that change nothing', () => {
+  async function version(): Promise<number> {
+    const doc = await fetchDoc();
+    if (doc === undefined) {
+      throw new Error('document does not exist');
+    }
+    return doc._version;
+  }
+
+  it('should leave the document version unchanged when the same FX rates are applied twice', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', native_currency_code: 'THB', amount: '100.0000', display_prices: { THB: '100.0000' } }), T1);
+    const rates = [{ currency_code: 'USD', rate: '0.02857143' }];
+
+    await writer.applyFxRates('THB', rates);
+    const afterFirst = await version();
+    expect(offersOf(await source())[0]).toMatchObject({ display_prices: { THB: '100.0000', USD: '2.8571' } });
+
+    await writer.applyFxRates('THB', rates);
+    expect(await version()).toBe(afterFirst);
+  });
+
+  it('should write again when an FX rate changes the converted value', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', native_currency_code: 'THB', amount: '100.0000', display_prices: { THB: '100.0000' } }), T1);
+    await writer.applyFxRates('THB', [{ currency_code: 'USD', rate: '0.02857143' }]);
+    const afterFirst = await version();
+
+    await writer.applyFxRates('THB', [{ currency_code: 'USD', rate: '0.03000000' }]);
+
+    expect(await version()).toBeGreaterThan(afterFirst);
+    expect(offersOf(await source())[0]).toMatchObject({ display_prices: { THB: '100.0000', USD: '3.0000' } });
+  });
+
+  it('should leave the document version unchanged when a seller is renamed to the name the entry already has', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', seller_name: 'Same' }), T1);
+    const before = await version();
+
+    await writer.renameSeller('seller-a', 'Same');
+
+    expect(await version()).toBe(before);
+  });
+
+  it('should change the document version when a seller is renamed to a new name', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', seller_name: 'Old' }), T1);
+    const before = await version();
+
+    await writer.renameSeller('seller-a', 'New');
+
+    expect(await version()).toBeGreaterThan(before);
+    expect(offersOf(await source())[0]).toMatchObject({ seller_name: 'New' });
+  });
+});

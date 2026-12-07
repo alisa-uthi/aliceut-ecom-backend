@@ -90,10 +90,12 @@ export class HttpProductIndexWriter implements ProductIndexWriter {
     // index.max_terms_count is 65536 and a longer terms list is an HTTP 400, so a large seller event goes in chunks
     for (let from = 0; from < offerIds.length; from += BY_QUERY_TERMS_CHUNK) {
       const chunk = offerIds.slice(from, from + BY_QUERY_TERMS_CHUNK);
+      // a map, built once per request: the script then tests membership instead of building a set per document
+      const offerSet = Object.fromEntries(chunk.map((id) => [id, true] as const));
       await this.updateByQuery(
         { nested: { path: 'offers', query: { terms: { 'offers.offer_id': chunk } } } },
         SET_SELLER_ACTIVE_SCRIPT,
-        { offer_ids: chunk, active, occurred_at: occurredAt },
+        { offer_set: offerSet, active, occurred_at: occurredAt },
         from === 0,
       );
     }

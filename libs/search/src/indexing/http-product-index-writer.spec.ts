@@ -134,7 +134,17 @@ describe('HttpProductIndexWriter', () => {
     ]);
     const body = calls[1]?.body as { query: unknown; script: { params: Record<string, unknown> } };
     expect(body.query).toEqual({ nested: { path: 'offers', query: { terms: { 'offers.offer_id': ['o1', 'o2'] } } } });
-    expect(body.script.params).toEqual({ offer_ids: ['o1', 'o2'], active: false, occurred_at: '2026-12-07T01:00:00.000Z' });
+    expect(body.script.params).toEqual({ offer_set: { o1: true, o2: true }, active: false, occurred_at: '2026-12-07T01:00:00.000Z' });
+  });
+
+  it('should send a chunk of 3 ids as an offer_set map of exactly those 3 keys and no offer_ids param', async () => {
+    const { writer, calls } = harness();
+    await writer.setSellerActive(['a', 'b', 'c'], true, '2026-12-07T01:00:00.000Z');
+
+    const params = (calls[1]?.body as { script: { params: Record<string, unknown> } }).script.params;
+    expect(Object.keys(params['offer_set'] as object).sort()).toEqual(['a', 'b', 'c']);
+    expect(Object.values(params['offer_set'] as object)).toEqual([true, true, true]);
+    expect(params).not.toHaveProperty('offer_ids');
   });
 
   it('should match renames on the seller profile id', async () => {
@@ -182,7 +192,7 @@ describe('HttpProductIndexWriter', () => {
     expect(calls[0]?.url).toBe('http://es:9200/products/_refresh');
     const byQuery = calls.filter((c) => c.url.includes('_update_by_query'));
     expect(byQuery).toHaveLength(3);
-    const sizes = byQuery.map((c) => (c.body as { script: { params: { offer_ids: string[] } } }).script.params.offer_ids.length);
+    const sizes = byQuery.map((c) => Object.keys((c.body as { script: { params: { offer_set: Record<string, true> } } }).script.params.offer_set).length);
     expect(sizes).toEqual([5000, 5000, 2000]);
   });
 
@@ -196,7 +206,7 @@ describe('HttpProductIndexWriter', () => {
 
     expect(calls.filter((c) => c.url.endsWith('/_refresh'))).toHaveLength(1);
     const byQuery = calls.filter((c) => c.url.includes('_update_by_query'));
-    const sizes = byQuery.map((c) => (c.body as { script: { params: { offer_ids: string[] } } }).script.params.offer_ids.length);
+    const sizes = byQuery.map((c) => Object.keys((c.body as { script: { params: { offer_set: Record<string, true> } } }).script.params.offer_set).length);
     expect(sizes).toEqual(expected);
   });
 
