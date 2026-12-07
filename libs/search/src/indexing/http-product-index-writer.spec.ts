@@ -119,7 +119,7 @@ describe('HttpProductIndexWriter', () => {
 
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       'POST http://es:9200/products/_refresh',
-      'POST http://es:9200/products/_update_by_query',
+      'POST http://es:9200/products/_update_by_query?conflicts=proceed',
     ]);
     const body = calls[1]?.body as { query: unknown; script: { params: Record<string, unknown> } };
     expect(body.query).toEqual({ nested: { path: 'offers', query: { terms: { 'offers.offer_id': ['o1', 'o2'] } } } });
@@ -145,5 +145,33 @@ describe('HttpProductIndexWriter', () => {
   it('should fail a by-query update that reports per-document failures, retryably', async () => {
     const { writer } = harness([{ status: 200 }, { status: 200, body: { failures: [{ cause: { type: 'script_exception' } }] } }]);
     await expect(writer.setSellerActive(['o1'], true)).rejects.toMatchObject({ retryable: true });
+  });
+
+  it('should treat version conflicts as retryable', async () => {
+    const { writer } = harness([{ status: 200 }, { status: 200, body: { version_conflicts: 2, failures: [] } }]);
+    await expect(writer.renameSeller('s1', 'N')).rejects.toMatchObject({ retryable: true });
+  });
+
+  it('should classify by-query failures by their status', async () => {
+    const run = (failures: unknown[]) =>
+      harness([{ status: 200 }, { status: 200, body: { failures } }]).writer.renameSeller('s1', 'N');
+    await expect(run([{ status: 400 }])).rejects.toMatchObject({ retryable: false });
+    await expect(run([{ status: 429 }])).rejects.toMatchObject({ retryable: true });
+    await expect(run([{ status: 503 }])).rejects.toMatchObject({ retryable: true });
+    await expect(run([{ status: 408 }, { status: 409 }])).rejects.toMatchObject({ retryable: true });
+    await expect(run([{ status: 503 }, { status: 400 }])).rejects.toMatchObject({ retryable: false });
+  });
+
+  it('should chunk a large seller event into by-query calls of at most 5000 ids with one refresh', async () => {
+    const { writer, calls } = harness();
+    const ids = Array.from({ length: 12000 }, (_, i) => `o${i}`);
+    await writer.setSellerActive(ids, false);
+
+    expect(calls.filter((c) => c.url.endsWith('/_refresh'))).toHaveLength(1);
+    expect(calls[0]?.url).toBe('http://es:9200/products/_refresh');
+    const byQuery = calls.filter((c) => c.url.includes('_update_by_query'));
+    expect(byQuery).toHaveLength(3);
+    const sizes = byQuery.map((c) => (c.body as { script: { params: { offer_ids: string[] } } }).script.params.offer_ids.length);
+    expect(sizes).toEqual([5000, 5000, 2000]);
   });
 });

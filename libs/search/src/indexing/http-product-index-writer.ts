@@ -14,6 +14,7 @@ import type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from './
 import { SearchIndexingError } from './search-indexing.error';
 
 const RETRY_ON_CONFLICT = 3;
+const BY_QUERY_TERMS_CHUNK = 5000;
 
 export class HttpProductIndexWriter implements ProductIndexWriter {
   private readonly http: ElasticsearchHttp;
@@ -61,14 +62,16 @@ export class HttpProductIndexWriter implements ProductIndexWriter {
   }
 
   async setSellerActive(offerIds: readonly string[], active: boolean): Promise<void> {
-    if (offerIds.length === 0) {
-      return;
+    // index.max_terms_count is 65536 and a longer terms list is an HTTP 400, so a large seller event goes in chunks
+    for (let from = 0; from < offerIds.length; from += BY_QUERY_TERMS_CHUNK) {
+      const chunk = offerIds.slice(from, from + BY_QUERY_TERMS_CHUNK);
+      await this.updateByQuery(
+        { nested: { path: 'offers', query: { terms: { 'offers.offer_id': chunk } } } },
+        SET_SELLER_ACTIVE_SCRIPT,
+        { offer_ids: chunk, active },
+        from === 0,
+      );
     }
-    await this.updateByQuery(
-      { nested: { path: 'offers', query: { terms: { 'offers.offer_id': offerIds } } } },
-      SET_SELLER_ACTIVE_SCRIPT,
-      { offer_ids: offerIds, active },
-    );
   }
 
   async renameSeller(sellerProfileId: string, sellerName: string): Promise<void> {
@@ -106,22 +109,38 @@ export class HttpProductIndexWriter implements ProductIndexWriter {
    * A by-query update searches the index, and a search cannot see documents that are not refreshed
    * yet, so a seller event arriving within the refresh interval of the offer write would miss it.
    * Refreshing first closes that window; these events are rare enough for the cost not to matter.
+   * The scripts are idempotent absolute writes, so `conflicts=proceed` plus a retry converges.
    */
-  private async updateByQuery(query: unknown, script: PainlessScript, params: Record<string, unknown>): Promise<void> {
-    const refreshed = await this.http.request('POST', `/${PRODUCTS_INDEX}/_refresh`);
-    if (!isSuccess(refreshed)) {
-      throw indexingErrorFor('POST _refresh', refreshed);
+  private async updateByQuery(
+    query: unknown,
+    script: PainlessScript,
+    params: Record<string, unknown>,
+    refresh = true,
+  ): Promise<void> {
+    if (refresh) {
+      const refreshed = await this.http.request('POST', `/${PRODUCTS_INDEX}/_refresh`);
+      if (!isSuccess(refreshed)) {
+        throw indexingErrorFor('POST _refresh', refreshed);
+      }
     }
-    const response: EsResponse = await this.http.request('POST', `/${PRODUCTS_INDEX}/_update_by_query`, {
+    const response: EsResponse = await this.http.request('POST', `/${PRODUCTS_INDEX}/_update_by_query?conflicts=proceed`, {
       query,
       script: { ...script, params },
     });
     if (!isSuccess(response)) {
       throw indexingErrorFor('POST _update_by_query', response);
     }
-    const failures = (response.body as { failures?: unknown[] } | undefined)?.failures ?? [];
+    const body = response.body as { version_conflicts?: number; failures?: Array<{ status?: unknown }> } | undefined;
+    const failures = body?.failures ?? [];
     if (failures.length > 0) {
-      throw new SearchIndexingError(`Elasticsearch _update_by_query reported ${failures.length} failed document(s)`, true);
+      const permanent = failures.some((f) => typeof f.status === 'number' && f.status >= 400 && f.status < 500 && ![408, 409, 429].includes(f.status));
+      throw new SearchIndexingError(
+        `Elasticsearch _update_by_query reported ${failures.length} failed document(s)`,
+        !permanent,
+      );
+    }
+    if ((body?.version_conflicts ?? 0) > 0) {
+      throw new SearchIndexingError(`Elasticsearch _update_by_query hit ${body?.version_conflicts} version conflict(s)`, true);
     }
   }
 }
