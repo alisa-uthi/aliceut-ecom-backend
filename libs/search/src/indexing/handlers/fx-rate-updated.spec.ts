@@ -1,6 +1,6 @@
-import { envelopeOf, fxRateUpdated } from '../event-fixtures.testing';
-import { RecordingWriter } from '../fake-writer.testing';
 import { handleFxRateUpdated } from './fx-rate-updated';
+import { envelopeOf, fxRateUpdated } from '../testing/event-fixtures.testing';
+import { RecordingWriter } from '../testing/fake-writer.testing';
 
 describe('handleFxRateUpdated', () => {
   it('should pass the base currency and its rates, without the as_of timestamps', async () => {

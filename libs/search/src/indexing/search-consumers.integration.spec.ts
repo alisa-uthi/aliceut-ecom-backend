@@ -2,6 +2,7 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
 
 import { HttpIndexAdmin } from '../elasticsearch-index-admin';
 import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../products-index.mapping';
+import { SEARCH_CONSUMER_GROUPS } from './search-consumer-groups';
 import {
   envelopeOf,
   fxRateUpdated,
@@ -12,9 +13,8 @@ import {
   productChanged,
   sellerProfileChanged,
   sellerSuspended,
-} from './event-fixtures.testing';
-import { HttpProductIndexWriter } from './http-product-index-writer';
-import { SEARCH_CONSUMER_GROUPS } from './search-consumer-groups';
+} from './testing/event-fixtures.testing';
+import { HttpProductIndexWriter } from './writer/http-product-index-writer';
 
 let container: StartedTestContainer;
 let node: string;

@@ -1,6 +1,6 @@
-import { envelopeOf, IDS, sellerProfileChanged, sellerReinstated, sellerSuspended, suspensionExpired } from '../event-fixtures.testing';
-import { RecordingWriter } from '../fake-writer.testing';
 import { handleSellerProfileChanged, handleSellerReinstated, handleSellerSuspended, handleSuspensionExpired } from './seller';
+import { envelopeOf, IDS, sellerProfileChanged, sellerReinstated, sellerSuspended, suspensionExpired } from '../testing/event-fixtures.testing';
+import { RecordingWriter } from '../testing/fake-writer.testing';
 
 describe('seller handlers', () => {
   it('should deactivate the seller offers on seller.suspended', async () => {

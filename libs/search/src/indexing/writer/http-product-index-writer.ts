@@ -1,5 +1,3 @@
-import type { FetchLike } from '../elasticsearch-index-admin';
-import { PRODUCTS_INDEX } from '../products-index.mapping';
 import { ElasticsearchHttp, esErrorType, indexingErrorFor, isSuccess, type EsResponse } from './elasticsearch-http';
 import {
   APPLY_FX_SCRIPT,
@@ -13,6 +11,8 @@ import {
 } from './painless';
 import type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from './product-index-writer';
 import { SearchIndexingError } from './search-indexing.error';
+import type { FetchLike } from '../../elasticsearch-index-admin';
+import { PRODUCTS_INDEX } from '../../products-index.mapping';
 
 const RETRY_ON_CONFLICT = 3;
 const BY_QUERY_TERMS_CHUNK = 5000;

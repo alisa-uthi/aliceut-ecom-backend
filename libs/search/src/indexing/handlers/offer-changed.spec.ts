@@ -1,7 +1,7 @@
-import { envelopeOf, IDS, offerChanged } from '../event-fixtures.testing';
-import { RecordingWriter } from '../fake-writer.testing';
-import { SearchIndexingError } from '../search-indexing.error';
 import { handleOfferChanged, resolveEffectivePrice } from './offer-changed';
+import { envelopeOf, IDS, offerChanged } from '../testing/event-fixtures.testing';
+import { RecordingWriter } from '../testing/fake-writer.testing';
+import { SearchIndexingError } from '../writer/search-indexing.error';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');
 
