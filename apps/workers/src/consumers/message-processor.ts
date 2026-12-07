@@ -42,9 +42,25 @@ export interface ProcessorDeps {
 /** A SearchIndexingError says so itself; anything else counts when it is an infrastructure failure. */
 function isRetryable(error: unknown): boolean {
   if (typeof error === 'object' && error !== null && 'retryable' in error) {
-    return (error).retryable === true;
+    return error.retryable === true;
   }
   return isInfrastructureError(error);
+}
+
+/** Errors from the dedupe store are outages of Postgres, never faults of the message, so they always retry. */
+class StoreUnavailableError extends Error {
+  readonly retryable = true;
+  constructor(operation: string, cause: unknown) {
+    super(`processed_event store ${operation} failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = 'StoreUnavailableError';
+  }
+}
+
+function retryingStore(store: IProcessedEventStore): IProcessedEventStore {
+  return {
+    has: (key) => store.has(key).catch((error: unknown) => Promise.reject(new StoreUnavailableError('has', error))),
+    markProcessed: (key) => store.markProcessed(key).catch((error: unknown) => Promise.reject(new StoreUnavailableError('markProcessed', error))),
+  };
 }
 
 function describe(error: unknown): string {
@@ -61,8 +77,10 @@ function describe(error: unknown): string {
 export class MessageProcessor {
   private readonly logger: Logger;
   private stopping = false;
+  private readonly store: IProcessedEventStore;
 
   constructor(private readonly deps: ProcessorDeps) {
+    this.store = retryingStore(deps.store);
     this.logger = new Logger(`${MessageProcessor.name}:${deps.group}`);
   }
 
@@ -72,7 +90,8 @@ export class MessageProcessor {
   }
 
   async process(message: RawMessage, heartbeat: () => Promise<void>): Promise<ProcessOutcome> {
-    const { group, decoder, store, settings } = this.deps;
+    const { group, decoder, settings } = this.deps;
+    const store = this.store;
     const sleep = this.deps.sleep ?? (async (ms: number) => void (await sleepFor(ms)));
     const now = this.deps.now ?? Date.now;
 

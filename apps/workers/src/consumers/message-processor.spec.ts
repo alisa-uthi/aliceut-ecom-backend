@@ -37,7 +37,7 @@ const retryable = (text = 'es down'): Error => Object.assign(new Error(text), { 
 const fatal = (text = 'bad payload'): Error => Object.assign(new Error(text), { retryable: false });
 const noop = (): Promise<void> => Promise.resolve();
 
-function build(handle: (event: EventEnvelope) => Promise<void>, decoder?: EnvelopeDecoder) {
+function build(handle: (event: EventEnvelope) => Promise<void>, decoder?: EnvelopeDecoder, storeOverride?: IProcessedEventStore) {
   const store = new MemoryStore();
   const sink = new RecordingSink();
   const sleeps: number[] = [];
@@ -45,7 +45,7 @@ function build(handle: (event: EventEnvelope) => Promise<void>, decoder?: Envelo
   const processor = new MessageProcessor({
     group: GROUP,
     decoder: decoder ?? { decode: () => Promise.resolve(envelope) },
-    store,
+    store: storeOverride ?? store,
     handle,
     deadLetter: sink,
     settings: { retryBaseMs: 100, retryMaxMs: 1000, retryWindowMs: 5000 },
@@ -143,6 +143,64 @@ describe('MessageProcessor', () => {
     await expect(processor.process(message, noop)).resolves.toBe('PROCESSED');
     expect(decodes).toBe(2);
     expect(sink.letters).toEqual([]);
+  });
+
+  it('should retry when the dedupe store is unavailable, then process the event', async () => {
+    const handle = jest.fn(noop);
+    const inner = new MemoryStore();
+    let hasCalls = 0;
+    const flaky: IProcessedEventStore = {
+      has: (key) => {
+        hasCalls += 1;
+        return hasCalls === 1 ? Promise.reject(new Error('Connection terminated unexpectedly')) : inner.has(key);
+      },
+      markProcessed: (key) => inner.markProcessed(key),
+    };
+    const { processor, sink } = build(handle, undefined, flaky);
+
+    await expect(processor.process(message, noop)).resolves.toBe('PROCESSED');
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(sink.letters).toEqual([]);
+  });
+
+  it('should retry when recording the processed event fails', async () => {
+    const handle = jest.fn(noop);
+    const inner = new MemoryStore();
+    let markCalls = 0;
+    const flaky: IProcessedEventStore = {
+      has: (key) => inner.has(key),
+      markProcessed: (key) => {
+        markCalls += 1;
+        return markCalls === 1 ? Promise.reject(new Error('timeout exceeded when trying to connect')) : inner.markProcessed(key);
+      },
+    };
+    const { processor, sink } = build(handle, undefined, flaky);
+
+    await expect(processor.process(message, noop)).resolves.toBe('PROCESSED');
+    expect(handle).toHaveBeenCalledTimes(2);
+    expect(sink.letters).toEqual([]);
+  });
+
+  it('should dead-letter with RETRY_WINDOW_EXHAUSTED when the store stays unavailable', async () => {
+    const handle = jest.fn(noop);
+    const down: IProcessedEventStore = {
+      has: () => Promise.reject(new Error('Connection terminated unexpectedly')),
+      markProcessed: () => Promise.resolve(),
+    };
+    const { processor, sink } = build(handle, undefined, down);
+
+    await expect(processor.process(message, noop)).resolves.toBe('DEAD_LETTERED');
+    expect(handle).not.toHaveBeenCalled();
+    expect(sink.letters).toEqual([expect.objectContaining({ reason: 'RETRY_WINDOW_EXHAUSTED' })]);
+  });
+
+  it('should dead-letter a handler TypeError at once', async () => {
+    const handle = jest.fn(() => Promise.reject(new TypeError('x is undefined')));
+    const { processor, sink } = build(handle);
+
+    await expect(processor.process(message, noop)).resolves.toBe('DEAD_LETTERED');
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(sink.letters).toEqual([expect.objectContaining({ reason: 'NON_RETRYABLE' })]);
   });
 
   it('should dead-letter an empty message', async () => {
