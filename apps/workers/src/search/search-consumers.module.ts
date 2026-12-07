@@ -5,12 +5,13 @@ import { Kafka, logLevel } from 'kafkajs';
 import { PlatformModule, PROCESSED_EVENT_STORE, WorkerStateRegistry, type IProcessedEventStore } from '@lib/platform';
 import { HttpProductIndexWriter, SEARCH_CONSUMER_GROUPS, type ProductIndexWriter } from '@lib/search';
 
-import { DEAD_LETTER_PUBLISHER, ENVELOPE_DECODER, PRODUCT_INDEX_WRITER, SEARCH_CONSUMERS } from './consumers.tokens';
-import { KafkaDeadLetterSink } from './dead-letter';
-import { AvroEnvelopeDecoder, type EnvelopeDecoder } from './envelope-decoder';
-import { KafkaGroupConsumer, type StartableConsumer } from './kafka-group-consumer';
-import { MessageProcessor } from './message-processor';
 import { SearchConsumersService } from './search-consumers.service';
+import { PRODUCT_INDEX_WRITER, SEARCH_CONSUMERS } from './search-consumers.tokens';
+import { DEAD_LETTER_PUBLISHER, ENVELOPE_DECODER } from '../consumers/consumers.tokens';
+import { KafkaDeadLetterSink } from '../consumers/dead-letter';
+import { AvroEnvelopeDecoder, type EnvelopeDecoder } from '../consumers/envelope-decoder';
+import { KafkaGroupConsumer, type StartableConsumer } from '../consumers/kafka-group-consumer';
+import { MessageProcessor } from '../consumers/message-processor';
 import type { EventPublisher } from '../kafka/event-publisher.port';
 import { KafkajsEventPublisher } from '../kafka/kafkajs-event-publisher';
 

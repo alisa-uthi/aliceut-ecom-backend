@@ -26,7 +26,7 @@ import {
   WORKERS_REQUIRED_VARS,
   workersEnvSchema,
 } from '../src/config/env.validation';
-import { SEARCH_CONSUMERS } from '../src/consumers/consumers.tokens';
+import { SEARCH_CONSUMERS } from '../src/search/search-consumers.tokens';
 
 const up = (name: string, fatal: boolean): DependencyProbe => ({ name, fatal, check: () => Promise.resolve(undefined) });
 const down = (name: string, fatal: boolean): DependencyProbe => ({
