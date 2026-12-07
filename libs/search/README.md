@@ -18,7 +18,7 @@ Other modules import only the public barrel, [index.ts](index.ts). Nothing under
 
 ## Where to add
 
-- New consumer group: follow the checklist in the doc comment on `SEARCH_CONSUMER_GROUPS` in [search-consumer-groups.ts](src/indexing/search-consumer-groups.ts), and add its handler under `indexing/handlers/`.
+- New consumer group: follow the checklist in the doc comment on `SEARCH_CONSUMER_GROUPS` in [search-consumer-groups.ts](src/indexing/search-consumer-groups.ts), and add its handler under `indexing/handlers/`. Two steps are easy to forget, and `indexing/search-consumer-groups.spec.ts` fails if you do: the group and its topic must be in `docker/kafka/create-topics.sh`, and the topic needs an `.avsc` in `libs/contracts/avro/`. The same spec also compares the list with `consumer-field-matrix.md` section 3, but only when the sibling `aliceut-ecom-document` checkout is present, so CI skips that part.
 - New search filter or sort: `query/` (the DTO in `query/http/dto/`, the clause in `product-search.query.ts`).
 - New kind of index write: `indexing/writer/` (extend the `ProductIndexWriter` port and its HTTP adapter).
 - Index mapping: `products-index/products-index.mapping.ts`. A mapping change makes an existing local index fail the start-up drift check, so delete the local index once after changing it.

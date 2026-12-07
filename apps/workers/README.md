@@ -14,10 +14,10 @@ One container, one Nest process, hosting the outbox relay and the Kafka consumer
 | `database/` | stable | The Postgres connection module. |
 | `health/` | stable | The health controller. |
 | `metrics/` | stable | Prometheus metrics. |
-| `workers.module.ts` | stable | The composition root: imports every module above. |
+| `workers.module.ts` | stable | The composition root. It imports the Nest modules: `DatabaseModule`, `OutboxRelayModule`, `SearchIndexModule`, `SearchConsumersModule`, `WorkersMetricsModule`, and `HealthModule.forWorkers()` from `@lib/platform`. `kafka/`, `consumers/` and `config/` are not modules it imports; they are code the modules use. |
 
 ## Add a new consumer family (for example notifications)
 
-1. Create a sibling folder like `search/` (for example `notifications/`) with its own module, service and tokens file.
+1. Create a sibling folder like `search/` (for example `notifications/`) with its own module, service and tokens file. [search/search-consumers.module.ts](src/search/search-consumers.module.ts) is the template: it builds the decoder, the dead-letter sink, a `MessageProcessor` and a `KafkaGroupConsumer` per group from `consumers/` and `kafka/`, and the family defines its own tokens (see `search/search-consumers.tokens.ts`) for the providers that are its own.
 2. Reuse `consumers/` and `kafka/` without editing them.
 3. Import the module in `workers.module.ts`, after any module whose `onModuleInit` it depends on (the search consumers come after the index bootstrap for this reason).
