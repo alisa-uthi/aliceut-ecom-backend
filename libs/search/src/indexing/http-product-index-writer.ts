@@ -28,8 +28,10 @@ export class HttpProductIndexWriter implements ProductIndexWriter {
 
   async deleteProduct(productId: string): Promise<void> {
     const response = await this.http.request('DELETE', `/${PRODUCTS_INDEX}/_doc/${encodeURIComponent(productId)}`);
-    if (isSuccess(response) || response.status === 404) {
-      return; // removing a document that does not exist is not an error (US-P-11)
+    // removing a document that does not exist is not an error (US-P-11); a 404 that carries an
+    // error object (e.g. index_not_found_exception) is a missing index, not a missing document
+    if (isSuccess(response) || (response.status === 404 && esErrorType(response.body) === undefined)) {
+      return;
     }
     throw indexingErrorFor('DELETE document', response);
   }

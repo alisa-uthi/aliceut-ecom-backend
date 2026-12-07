@@ -62,6 +62,11 @@ describe('HttpProductIndexWriter', () => {
     expect(calls[0]).toMatchObject({ method: 'DELETE', url: 'http://es:9200/products/_doc/p1' });
   });
 
+  it('should not treat a missing index as a deleted document', async () => {
+    const { writer } = harness([{ status: 404, body: { error: { type: 'index_not_found_exception' } } }]);
+    await expect(writer.deleteProduct('p1')).rejects.toMatchObject({ retryable: false });
+  });
+
   it('should script the offer merge with scripted_upsert and an empty upsert document', async () => {
     const { writer, calls } = harness();
     await writer.mergeOffer('p1', entry);
