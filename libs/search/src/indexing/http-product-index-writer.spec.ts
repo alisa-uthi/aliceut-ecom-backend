@@ -185,4 +185,18 @@ describe('HttpProductIndexWriter', () => {
     const sizes = byQuery.map((c) => (c.body as { script: { params: { offer_ids: string[] } } }).script.params.offer_ids.length);
     expect(sizes).toEqual([5000, 5000, 2000]);
   });
+
+  it.each([
+    [5000, [5000]],
+    [5001, [5000, 1]],
+  ])('should send %i offer ids as by-query calls of sizes %j with one refresh', async (count, expected) => {
+    const { writer, calls } = harness();
+    const ids = Array.from({ length: count }, (_, i) => `o${i}`);
+    await writer.setSellerActive(ids, true, '2026-12-07T01:00:00.000Z');
+
+    expect(calls.filter((c) => c.url.endsWith('/_refresh'))).toHaveLength(1);
+    const byQuery = calls.filter((c) => c.url.includes('_update_by_query'));
+    const sizes = byQuery.map((c) => (c.body as { script: { params: { offer_ids: string[] } } }).script.params.offer_ids.length);
+    expect(sizes).toEqual(expected);
+  });
 });
