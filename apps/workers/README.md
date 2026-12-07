@@ -17,6 +17,8 @@ One container, one Nest process, hosting the outbox relay, the Kafka consumers a
 | `metrics/` | stable | Prometheus metrics. |
 | `workers.module.ts` | stable | The composition root. It imports the Nest modules: `DatabaseModule`, `OutboxRelayModule`, `SearchIndexModule`, `SearchConsumersModule`, `SchedulersModule`, `WorkersMetricsModule`, and `HealthModule.forWorkers()` from `@lib/platform`. `kafka/`, `consumers/` and `config/` are not modules it imports; they are code the modules use. |
 
+The scheduler needs Node 22.12 or newer: `@nestjs/schedule` 12 is ESM-only and is loaded with `require`, which Node supports without a flag from 22.12. The Dockerfile pins exactly 22.12.0, which is the floor.
+
 ## Add a new consumer family (for example notifications)
 
 1. Create a sibling folder like `search/` (for example `notifications/`) with its own module, service and tokens file. [search/search-consumers.module.ts](src/search/search-consumers.module.ts) is the template: it builds the decoder, the dead-letter sink, a `MessageProcessor` and a `KafkaGroupConsumer` per group from `consumers/` and `kafka/`, and the family defines its own tokens (see `search/search-consumers.tokens.ts`) for the providers that are its own.

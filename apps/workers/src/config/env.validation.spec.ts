@@ -129,3 +129,48 @@ describe('workers env: FX rate refresh', () => {
     expect(validate({ FX_RATE_REFRESH_CRON: 'nope' }).error?.message).toContain('FX_RATE_REFRESH_CRON');
   });
 });
+
+describe('workers env: FX refresh bounds', () => {
+  const rejects = (overrides: Record<string, string>, name: string): void => {
+    expect(validate(overrides).error?.details.map((d) => d.path[0])).toContain(name);
+  };
+
+  it('should default the move factor to 1.5 and the boot-time refresh to on', () => {
+    expect(validate({}).value).toMatchObject({ FX_MAX_MOVE_FACTOR: 1.5, FX_RATE_REFRESH_ON_START: true });
+  });
+
+  it.each([['1'], ['0.5'], ['abc']])('should reject FX_MAX_MOVE_FACTOR=%s (must be a number above 1)', (value) => {
+    rejects({ FX_MAX_MOVE_FACTOR: value }, 'FX_MAX_MOVE_FACTOR');
+  });
+
+  it('should accept a move factor above 1 and the boot-time refresh switched off', () => {
+    expect(validate({ FX_MAX_MOVE_FACTOR: '2', FX_RATE_REFRESH_ON_START: 'false' }).value).toMatchObject({ FX_MAX_MOVE_FACTOR: 2, FX_RATE_REFRESH_ON_START: false });
+  });
+
+  it.each([['999'], ['60001']])('should reject FX_PROVIDER_TIMEOUT_MS=%s outside 1000..60000', (value) => {
+    rejects({ FX_PROVIDER_TIMEOUT_MS: value }, 'FX_PROVIDER_TIMEOUT_MS');
+  });
+
+  it.each([['1000'], ['60000']])('should accept FX_PROVIDER_TIMEOUT_MS=%s', (value) => {
+    expect(validate({ FX_PROVIDER_TIMEOUT_MS: value }).error).toBeUndefined();
+  });
+
+  it('should reject a plain-http provider URL in production, and accept https', () => {
+    rejects({ NODE_ENV: 'production', FX_PROVIDER_URL: 'http://rates.example.com/v1' }, 'FX_PROVIDER_URL');
+    rejects({ NODE_ENV: 'production', FX_PROVIDER_URL: 'http://localhost:4010/usd' }, 'FX_PROVIDER_URL');
+    expect(validate({ NODE_ENV: 'production', FX_PROVIDER_URL: 'https://rates.example.com/v1' }).error).toBeUndefined();
+  });
+
+  it.each([['development'], ['test']])('should accept a localhost http stub in %s but not another http host', (env) => {
+    expect(validate({ NODE_ENV: env, FX_PROVIDER_URL: 'http://localhost:4010/usd' }).error).toBeUndefined();
+    expect(validate({ NODE_ENV: env, FX_PROVIDER_URL: 'http://127.0.0.1:4010/usd' }).error).toBeUndefined();
+    rejects({ NODE_ENV: env, FX_PROVIDER_URL: 'http://rates.example.com/v1' }, 'FX_PROVIDER_URL');
+  });
+
+  it('should reject a cron that fires more often than once a minute, and accept every minute', () => {
+    rejects({ FX_RATE_REFRESH_CRON: '* * * * * *' }, 'FX_RATE_REFRESH_CRON');
+    rejects({ FX_RATE_REFRESH_CRON: '*/30 * * * * *' }, 'FX_RATE_REFRESH_CRON');
+    expect(validate({ FX_RATE_REFRESH_CRON: '* * * * *' }).error).toBeUndefined();
+    expect(validate({ FX_RATE_REFRESH_CRON: '0 */6 * * *' }).error).toBeUndefined();
+  });
+});
