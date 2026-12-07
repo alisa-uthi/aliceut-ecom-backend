@@ -6,6 +6,9 @@ import { HttpProductIndexWriter } from './http-product-index-writer';
 import type { OfferEntry, ProductDocument } from './product-index-writer';
 
 const P = 'p-1';
+const T1 = '2026-12-07T01:00:00.000Z';
+const T2 = '2026-12-07T02:00:00.000Z';
+const T3 = '2026-12-07T03:00:00.000Z';
 const ELASTICSEARCH_IMAGE = 'docker.elastic.co/elasticsearch/elasticsearch:8.14.0'; // same as docker-compose.yml
 
 let container: StartedTestContainer;
@@ -86,8 +89,8 @@ beforeEach(async () => {
 
 describe('products index writer against Elasticsearch', () => {
   it('should assemble one document from three domains arriving in any order', async () => {
-    await writer.setAvailability(P, 'o1', 5);
-    await writer.mergeOffer(P, offer({ offer_id: 'o1' }));
+    await writer.setAvailability(P, 'o1', 5, T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
     await writer.upsertProduct(product());
 
     expect(await source()).toMatchObject({
@@ -105,11 +108,11 @@ describe('products index writer against Elasticsearch', () => {
   });
 
   it('should keep a co-seller entry and the inventory-owned quantity when one offer is replaced', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a' }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', amount: '8.0000', display_prices: { USD: '8.0000' } }));
-    await writer.setAvailability(P, 'o1', 3);
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a' }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', amount: '8.0000', display_prices: { USD: '8.0000' } }), T1);
+    await writer.setAvailability(P, 'o1', 3, T1);
 
-    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', amount: '12.0000', display_prices: { USD: '12.0000' } }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', amount: '12.0000', display_prices: { USD: '12.0000' } }), T1);
 
     const offers = offersOf(await source());
     expect(offers).toHaveLength(2);
@@ -117,44 +120,45 @@ describe('products index writer against Elasticsearch', () => {
   });
 
   it('should pick the lowest USD display price, lose to a priced entry when a price is missing, and break ties on offer_id', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o-b', display_prices: { USD: '9.0000' }, amount: '9.0000' }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o-a', display_prices: { USD: '9.0000' }, amount: '9.0000' }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o-none', display_prices: {}, amount: '1.0000' }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o-b', display_prices: { USD: '9.0000' }, amount: '9.0000' }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o-a', display_prices: { USD: '9.0000' }, amount: '9.0000' }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o-none', display_prices: {}, amount: '1.0000' }), T1);
 
     expect(await source()).toMatchObject({ lowest_offer_id: 'o-a', lowest_offer_amount: '9.0000' });
   });
 
   it('should recompute the rollups when a seller is suspended and again when reinstated', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', amount: '10.0000', display_prices: { USD: '10.0000' } }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', amount: '10.0000', display_prices: { USD: '10.0000' } }), T1);
     await writer.mergeOffer(
       P,
       offer({ offer_id: 'o2', seller_profile_id: 'seller-b', amount: '8.0000', display_prices: { USD: '8.0000' }, compare_at_amount: '12.0000', price_type: 'SALE' }),
+      T1,
     );
-    await writer.setAvailability(P, 'o2', 4);
+    await writer.setAvailability(P, 'o2', 4, T1);
     expect(await source()).toMatchObject({ lowest_offer_id: 'o2', lowest_offer_price_type: 'SALE', lowest_offer_compare_at_amount: '12.0000', in_stock: true });
 
-    await writer.setSellerActive(['o2'], false);
+    await writer.setSellerActive(['o2'], false, T1);
     expect(await source()).toMatchObject({ lowest_offer_id: 'o1', in_stock: false, display_prices: { USD: '10.0000' } });
 
-    await writer.setSellerActive(['o2'], true);
+    await writer.setSellerActive(['o2'], true, T1);
     expect(await source()).toMatchObject({ lowest_offer_id: 'o2', in_stock: true });
   });
 
   it('should write absolute quantities and flip in_stock from the whole array, not from one offer', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o1' }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b' }));
-    await writer.setAvailability(P, 'o1', 2);
-    await writer.setAvailability(P, 'o2', 6);
-    await writer.setAvailability(P, 'o1', 0);
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b' }), T1);
+    await writer.setAvailability(P, 'o1', 2, T1);
+    await writer.setAvailability(P, 'o2', 6, T1);
+    await writer.setAvailability(P, 'o1', 0, T1);
     expect(await source()).toMatchObject({ in_stock: true });
 
-    await writer.setAvailability(P, 'o2', 0);
+    await writer.setAvailability(P, 'o2', 0, T1);
     expect(await source()).toMatchObject({ in_stock: false });
   });
 
   it('should remove an entry and recompute, keeping the document when the last entry goes', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o1' }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', amount: '20.0000', display_prices: { USD: '20.0000' } }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', amount: '20.0000', display_prices: { USD: '20.0000' } }), T1);
 
     await writer.removeOffer(P, 'o1');
     expect(await source()).toMatchObject({ lowest_offer_id: 'o2' });
@@ -180,8 +184,8 @@ describe('products index writer against Elasticsearch', () => {
   });
 
   it('should rename a seller only on its own entries', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', seller_name: 'Old' }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', seller_name: 'Other' }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_profile_id: 'seller-a', seller_name: 'Old' }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', seller_name: 'Other' }), T1);
 
     await writer.renameSeller('seller-a', 'New Name');
 
@@ -191,8 +195,8 @@ describe('products index writer against Elasticsearch', () => {
   });
 
   it('should convert display prices half-up at four decimals and leave other currencies alone', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o1', native_currency_code: 'THB', amount: '100.0000', display_prices: { THB: '100.0000' } }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', native_currency_code: 'USD', amount: '0.0001', display_prices: { USD: '0.0001' } }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', native_currency_code: 'THB', amount: '100.0000', display_prices: { THB: '100.0000' } }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o2', seller_profile_id: 'seller-b', native_currency_code: 'USD', amount: '0.0001', display_prices: { USD: '0.0001' } }), T1);
 
     await writer.applyFxRates('THB', [{ currency_code: 'USD', rate: '0.02857143' }]);
     let offers = offersOf(await source());
@@ -206,8 +210,8 @@ describe('products index writer against Elasticsearch', () => {
   });
 
   it('should move lowest_offer_id when an FX update reprices the cheaper offer above the other', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o-thb', native_currency_code: 'THB', amount: '100.0000', display_prices: { THB: '100.0000', USD: '3.0000' } }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o-usd', seller_profile_id: 'seller-b', native_currency_code: 'USD', amount: '5.0000', display_prices: { USD: '5.0000' } }));
+    await writer.mergeOffer(P, offer({ offer_id: 'o-thb', native_currency_code: 'THB', amount: '100.0000', display_prices: { THB: '100.0000', USD: '3.0000' } }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o-usd', seller_profile_id: 'seller-b', native_currency_code: 'USD', amount: '5.0000', display_prices: { USD: '5.0000' } }), T1);
     expect(await source()).toMatchObject({ lowest_offer_id: 'o-thb', lowest_offer_amount: '100.0000', lowest_offer_currency_code: 'THB' });
 
     // 100 THB x 0.1 = 10.0000 USD, now dearer than the 5.0000 USD offer
@@ -217,14 +221,125 @@ describe('products index writer against Elasticsearch', () => {
   });
 
   it('should be idempotent when the same write is applied twice', async () => {
-    await writer.mergeOffer(P, offer({ offer_id: 'o1' }));
-    await writer.mergeOffer(P, offer({ offer_id: 'o1' }));
-    await writer.setAvailability(P, 'o1', 4);
-    await writer.setAvailability(P, 'o1', 4);
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setAvailability(P, 'o1', 4, T1);
+    await writer.setAvailability(P, 'o1', 4, T1);
     expect(offersOf(await source())).toHaveLength(1);
   });
 
   it('should reject a field the mapping does not know with a non-retryable error', async () => {
     await expect(writer.upsertProduct({ ...product(), surprise: 1 } as ProductDocument)).rejects.toMatchObject({ retryable: false });
+  });
+});
+
+describe('keeping the entry on deactivation and flagging', () => {
+  it('should keep the stock of a deactivated offer so reactivating it needs no inventory event', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setAvailability(P, 'o1', 5, T1);
+    expect(await source()).toMatchObject({ in_stock: true });
+
+    await writer.setOfferStatus(P, 'o1', 'INACTIVE', T2);
+    const inactive = await source();
+    expect(inactive).toMatchObject({ in_stock: false });
+    expect(inactive['lowest_offer_id']).toBeUndefined();
+    expect(offersOf(inactive)).toEqual([expect.objectContaining({ offer_id: 'o1', status: 'INACTIVE', available_qty: 5 })]);
+
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T3);
+    const active = await source();
+    expect(active).toMatchObject({ in_stock: true, lowest_offer_id: 'o1' });
+    expect(offersOf(active)).toEqual([expect.objectContaining({ status: 'ACTIVE', available_qty: 5 })]);
+  });
+
+  it('should keep a flagged entry out of the lowest-offer rollup', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o-cheap', amount: '5.0000', display_prices: { USD: '5.0000' } }), T1);
+    await writer.mergeOffer(P, offer({ offer_id: 'o-dear', seller_profile_id: 'seller-b', amount: '9.0000', display_prices: { USD: '9.0000' } }), T1);
+    expect(await source()).toMatchObject({ lowest_offer_id: 'o-cheap' });
+
+    await writer.setOfferStatus(P, 'o-cheap', 'FLAGGED', T2);
+
+    const after = await source();
+    expect(after).toMatchObject({ lowest_offer_id: 'o-dear' });
+    expect(offersOf(after).find((o) => o['offer_id'] === 'o-cheap')).toMatchObject({ status: 'FLAGGED' });
+  });
+
+  it('should do nothing when the status change names a missing document or entry', async () => {
+    await expect(writer.setOfferStatus('ghost', 'o1', 'INACTIVE', T1)).resolves.toBeUndefined();
+    expect(await fetchDoc('ghost')).toBeUndefined();
+
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    const before = await fetchDoc();
+    await expect(writer.setOfferStatus(P, 'missing', 'INACTIVE', T2)).resolves.toBeUndefined();
+    expect((await fetchDoc())?._version).toBe(before?._version);
+  });
+});
+
+describe('timestamp-guarded writes', () => {
+  it('should not let a stale offer.changed re-enable a suspended seller', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setSellerActive(['o1'], false, T2);
+
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', amount: '11.0000', seller_active: true }), T1);
+
+    const entry = offersOf(await source())[0];
+    expect(entry).toMatchObject({ seller_active: false, amount: '11.0000' });
+  });
+
+  it('should not let a stale offer.changed un-flag an offer, and let a newer one restore it', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setOfferStatus(P, 'o1', 'FLAGGED', T2);
+
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    expect(offersOf(await source())[0]).toMatchObject({ status: 'FLAGGED' });
+
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T3);
+    expect(offersOf(await source())[0]).toMatchObject({ status: 'ACTIVE' });
+  });
+
+  it('should ignore a stale seller event and apply a newer one', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T1);
+    await writer.setSellerActive(['o1'], false, T2);
+    await writer.setSellerActive(['o1'], true, T1);
+    expect(offersOf(await source())[0]).toMatchObject({ seller_active: false });
+
+    await writer.setSellerActive(['o1'], true, T3);
+    expect(offersOf(await source())[0]).toMatchObject({ seller_active: true });
+  });
+
+  it('should ignore stale inventory, apply an equal-time write and a newer one', async () => {
+    await writer.setAvailability(P, 'o1', 9, T2);
+    await writer.setAvailability(P, 'o1', 3, T1);
+    expect(offersOf(await source())[0]).toMatchObject({ available_qty: 9 });
+
+    await writer.setAvailability(P, 'o1', 4, T2);
+    expect(offersOf(await source())[0]).toMatchObject({ available_qty: 4 });
+
+    await writer.setAvailability(P, 'o1', 7, T3);
+    expect(offersOf(await source())[0]).toMatchObject({ available_qty: 7 });
+  });
+
+  it('should leave an identical document when the same event is applied twice', async () => {
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T2);
+    await writer.setAvailability(P, 'o1', 4, T2);
+    await writer.setSellerActive(['o1'], false, T3);
+    await writer.setOfferStatus(P, 'o1', 'FLAGGED', T3);
+    const first = await source();
+
+    await writer.mergeOffer(P, offer({ offer_id: 'o1' }), T2);
+    await writer.setAvailability(P, 'o1', 4, T2);
+    await writer.setSellerActive(['o1'], false, T3);
+    await writer.setOfferStatus(P, 'o1', 'FLAGGED', T3);
+
+    expect(await source()).toEqual(first);
+  });
+
+  it('should complete a stub entry created by an early inventory event when offer.changed arrives', async () => {
+    await writer.setAvailability(P, 'o1', 6, T2);
+    await writer.mergeOffer(P, offer({ offer_id: 'o1', seller_name: 'Seller A' }), T1);
+
+    expect(offersOf(await source())).toEqual([
+      expect.objectContaining({ offer_id: 'o1', seller_name: 'Seller A', status: 'ACTIVE', seller_active: true, available_qty: 6 }),
+    ]);
+    expect(await source()).toMatchObject({ in_stock: true, lowest_offer_id: 'o1' });
   });
 });

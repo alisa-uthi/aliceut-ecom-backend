@@ -7,6 +7,7 @@ import {
   REMOVE_OFFER_SCRIPT,
   RENAME_SELLER_SCRIPT,
   SET_AVAILABILITY_SCRIPT,
+  SET_OFFER_STATUS_SCRIPT,
   SET_SELLER_ACTIVE_SCRIPT,
   type PainlessScript,
 } from './painless';
@@ -37,11 +38,23 @@ export class HttpProductIndexWriter implements ProductIndexWriter {
     throw indexingErrorFor('DELETE document', response);
   }
 
-  async mergeOffer(productId: string, entry: OfferEntry): Promise<void> {
+  async mergeOffer(productId: string, entry: OfferEntry, occurredAt: string): Promise<void> {
     await this.updateById(
       productId,
-      { scripted_upsert: true, upsert: {}, script: { ...MERGE_OFFER_SCRIPT, params: { product_id: productId, entry } } },
+      {
+        scripted_upsert: true,
+        upsert: {},
+        script: { ...MERGE_OFFER_SCRIPT, params: { product_id: productId, entry, occurred_at: occurredAt } },
+      },
       false,
+    );
+  }
+
+  async setOfferStatus(productId: string, offerId: string, status: string, occurredAt: string): Promise<void> {
+    await this.updateById(
+      productId,
+      { script: { ...SET_OFFER_STATUS_SCRIPT, params: { offer_id: offerId, status, occurred_at: occurredAt } } },
+      true,
     );
   }
 
@@ -49,26 +62,26 @@ export class HttpProductIndexWriter implements ProductIndexWriter {
     await this.updateById(productId, { script: { ...REMOVE_OFFER_SCRIPT, params: { offer_id: offerId } } }, true);
   }
 
-  async setAvailability(productId: string, offerId: string, availableQty: number): Promise<void> {
+  async setAvailability(productId: string, offerId: string, availableQty: number, occurredAt: string): Promise<void> {
     await this.updateById(
       productId,
       {
         scripted_upsert: true,
         upsert: {},
-        script: { ...SET_AVAILABILITY_SCRIPT, params: { product_id: productId, offer_id: offerId, available_qty: availableQty } },
+        script: { ...SET_AVAILABILITY_SCRIPT, params: { product_id: productId, offer_id: offerId, available_qty: availableQty, occurred_at: occurredAt } },
       },
       false,
     );
   }
 
-  async setSellerActive(offerIds: readonly string[], active: boolean): Promise<void> {
+  async setSellerActive(offerIds: readonly string[], active: boolean, occurredAt: string): Promise<void> {
     // index.max_terms_count is 65536 and a longer terms list is an HTTP 400, so a large seller event goes in chunks
     for (let from = 0; from < offerIds.length; from += BY_QUERY_TERMS_CHUNK) {
       const chunk = offerIds.slice(from, from + BY_QUERY_TERMS_CHUNK);
       await this.updateByQuery(
         { nested: { path: 'offers', query: { terms: { 'offers.offer_id': chunk } } } },
         SET_SELLER_ACTIVE_SCRIPT,
-        { offer_ids: chunk, active },
+        { offer_ids: chunk, active, occurred_at: occurredAt },
         from === 0,
       );
     }

@@ -15,7 +15,7 @@ export async function handleInventoryChanged(event: EventEnvelope<InventoryChang
   if (p.change_reason === 'UNKNOWN') {
     throw new SearchIndexingError(`inventory.changed ${event.event_id} carries change_reason UNKNOWN, which has no defined effect`, false);
   }
-  await writer.setAvailability(p.product_id, p.offer_id, p.available_qty);
+  await writer.setAvailability(p.product_id, p.offer_id, p.available_qty, event.occurred_at);
 }
 
 export async function handleReservationExpired(
@@ -23,5 +23,5 @@ export async function handleReservationExpired(
   writer: ProductIndexWriter,
 ): Promise<void> {
   const p = event.payload;
-  await writer.setAvailability(p.product_id, p.offer_id, p.available_qty);
+  await writer.setAvailability(p.product_id, p.offer_id, p.available_qty, event.occurred_at);
 }

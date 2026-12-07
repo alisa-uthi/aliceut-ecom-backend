@@ -59,7 +59,10 @@ function buildDisplayPrices(supplied: Record<string, string>, nativeCurrency: st
   return prices;
 }
 
-/** offer.changed: one offers[] entry, replaced or removed by the offer's status. */
+/**
+ * offer.changed: one offers[] entry, replaced while ACTIVE. A non-ACTIVE offer keeps its entry (and with it
+ * the inventory-owned available_qty) and only changes its status, so reactivating it needs no inventory event.
+ */
 export async function handleOfferChanged(
   event: EventEnvelope<OfferChangedPayload>,
   writer: ProductIndexWriter,
@@ -67,7 +70,7 @@ export async function handleOfferChanged(
 ): Promise<void> {
   const p = event.payload;
   if (p.status !== 'ACTIVE') {
-    await writer.removeOffer(p.product_id, p.offer_id);
+    await writer.setOfferStatus(p.product_id, p.offer_id, p.status, event.occurred_at);
     return;
   }
   const price = resolveEffectivePrice(p.prices, now());
@@ -83,5 +86,5 @@ export async function handleOfferChanged(
     compare_at_amount: price.compareAtAmount,
     display_prices: buildDisplayPrices(p.display_prices, p.currency_code, price.amount),
   };
-  await writer.mergeOffer(p.product_id, entry);
+  await writer.mergeOffer(p.product_id, entry, event.occurred_at);
 }

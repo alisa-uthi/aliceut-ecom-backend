@@ -31,7 +31,7 @@ const EXPECTED: Record<string, [string, unknown, string]> = {
   'search.seller-reinstated': ['seller.reinstated', sellerReinstated(), 'setSellerActive'],
   'search.suspension-expired': ['seller.suspension_expired', suspensionExpired(), 'setSellerActive'],
   'search.seller-profile-changed': ['seller.profile_changed', sellerProfileChanged(), 'renameSeller'],
-  'search.listing-flagged': ['listing.flagged', listingFlagged(), 'removeOffer'],
+  'search.listing-flagged': ['listing.flagged', listingFlagged(), 'setOfferStatus'],
   'search.listing-removed': ['moderation.listing.removed', listingRemoved(), 'removeOffer'],
   'search.listing-soft-deleted': ['listing.soft_deleted', listingSoftDeleted(), 'removeOffer'],
   'search.fx-rate-updated': ['fx_rate.updated', fxRateUpdated(), 'applyFxRates'],

@@ -20,17 +20,20 @@ export class RecordingWriter implements ProductIndexWriter {
   deleteProduct(productId: string): Promise<void> {
     return this.record('deleteProduct', productId);
   }
-  mergeOffer(productId: string, entry: OfferEntry): Promise<void> {
-    return this.record('mergeOffer', productId, entry);
+  mergeOffer(productId: string, entry: OfferEntry, occurredAt: string): Promise<void> {
+    return this.record('mergeOffer', productId, entry, occurredAt);
+  }
+  setOfferStatus(productId: string, offerId: string, status: string, occurredAt: string): Promise<void> {
+    return this.record('setOfferStatus', productId, offerId, status, occurredAt);
   }
   removeOffer(productId: string, offerId: string): Promise<void> {
     return this.record('removeOffer', productId, offerId);
   }
-  setAvailability(productId: string, offerId: string, availableQty: number): Promise<void> {
-    return this.record('setAvailability', productId, offerId, availableQty);
+  setAvailability(productId: string, offerId: string, availableQty: number, occurredAt: string): Promise<void> {
+    return this.record('setAvailability', productId, offerId, availableQty, occurredAt);
   }
-  setSellerActive(offerIds: readonly string[], active: boolean): Promise<void> {
-    return this.record('setSellerActive', offerIds, active);
+  setSellerActive(offerIds: readonly string[], active: boolean, occurredAt: string): Promise<void> {
+    return this.record('setSellerActive', offerIds, active, occurredAt);
   }
   renameSeller(sellerProfileId: string, sellerName: string): Promise<void> {
     return this.record('renameSeller', sellerProfileId, sellerName);

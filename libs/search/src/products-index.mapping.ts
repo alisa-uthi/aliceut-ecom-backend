@@ -68,12 +68,17 @@ export const PRODUCTS_INDEX_DEFINITION: ProductsIndexDefinition = {
           seller_profile_id: { type: 'keyword' },
           seller_name: textWithRaw,
           seller_active: { type: 'boolean' },
+          // the envelope occurred_at of the event that last wrote the field beside it; a write older
+          // than this is ignored (api-design/search.md, "Ordering guard")
+          seller_active_at: { type: 'date' },
           status: { type: 'keyword' },
+          status_at: { type: 'date' },
           native_currency_code: { type: 'keyword' },
           amount: money,
           price_type: { type: 'keyword' },
           compare_at_amount: money,
           available_qty: { type: 'integer' },
+          available_qty_at: { type: 'date' },
           display_prices: displayPrices,
         },
       },

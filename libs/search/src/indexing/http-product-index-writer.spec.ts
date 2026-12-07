@@ -69,21 +69,32 @@ describe('HttpProductIndexWriter', () => {
 
   it('should script the offer merge with scripted_upsert and an empty upsert document', async () => {
     const { writer, calls } = harness();
-    await writer.mergeOffer('p1', entry);
+    await writer.mergeOffer('p1', entry, '2026-12-07T01:00:00.000Z');
 
     const body = calls[0]?.body as { scripted_upsert: boolean; upsert: unknown; script: { params: Record<string, unknown> } };
     expect(body.scripted_upsert).toBe(true);
     expect(body.upsert).toEqual({});
-    expect(body.script.params).toEqual({ product_id: 'p1', entry });
+    expect(body.script.params).toEqual({ product_id: 'p1', entry, occurred_at: '2026-12-07T01:00:00.000Z' });
   });
 
   it('should script availability with scripted_upsert and the absolute quantity', async () => {
     const { writer, calls } = harness();
-    await writer.setAvailability('p1', 'o1', 7);
+    await writer.setAvailability('p1', 'o1', 7, '2026-12-07T01:00:00.000Z');
 
     const body = calls[0]?.body as { scripted_upsert: boolean; script: { params: Record<string, unknown> } };
     expect(body.scripted_upsert).toBe(true);
-    expect(body.script.params).toEqual({ product_id: 'p1', offer_id: 'o1', available_qty: 7 });
+    expect(body.script.params).toEqual({ product_id: 'p1', offer_id: 'o1', available_qty: 7, occurred_at: '2026-12-07T01:00:00.000Z' });
+  });
+
+  it('should set an offer status without scripted_upsert, carrying the event time, and treat document_missing as a no-op', async () => {
+    const { writer, calls } = harness([{ status: 404, body: { error: { type: 'document_missing_exception' } } }]);
+    await expect(writer.setOfferStatus('p1', 'o1', 'INACTIVE', '2026-12-07T01:00:00.000Z')).resolves.toBeUndefined();
+
+    const body = calls[0]?.body as { scripted_upsert?: unknown; upsert?: unknown; script: { params: Record<string, unknown> } };
+    expect(calls[0]?.url).toBe('http://es:9200/products/_update/p1?retry_on_conflict=3');
+    expect(body.scripted_upsert).toBeUndefined();
+    expect(body.upsert).toBeUndefined();
+    expect(body.script.params).toEqual({ offer_id: 'o1', status: 'INACTIVE', occurred_at: '2026-12-07T01:00:00.000Z' });
   });
 
   it('should remove an entry without scripted_upsert and treat document_missing as a no-op', async () => {
@@ -109,13 +120,13 @@ describe('HttpProductIndexWriter', () => {
 
   it('should send nothing when a seller event names no offers', async () => {
     const { writer, calls } = harness();
-    await writer.setSellerActive([], false);
+    await writer.setSellerActive([], false, '2026-12-07T01:00:00.000Z');
     expect(calls).toHaveLength(0);
   });
 
   it('should refresh before a by-query update so unrefreshed documents are visible', async () => {
     const { writer, calls } = harness();
-    await writer.setSellerActive(['o1', 'o2'], false);
+    await writer.setSellerActive(['o1', 'o2'], false, '2026-12-07T01:00:00.000Z');
 
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       'POST http://es:9200/products/_refresh',
@@ -123,7 +134,7 @@ describe('HttpProductIndexWriter', () => {
     ]);
     const body = calls[1]?.body as { query: unknown; script: { params: Record<string, unknown> } };
     expect(body.query).toEqual({ nested: { path: 'offers', query: { terms: { 'offers.offer_id': ['o1', 'o2'] } } } });
-    expect(body.script.params).toEqual({ offer_ids: ['o1', 'o2'], active: false });
+    expect(body.script.params).toEqual({ offer_ids: ['o1', 'o2'], active: false, occurred_at: '2026-12-07T01:00:00.000Z' });
   });
 
   it('should match renames on the seller profile id', async () => {
@@ -144,7 +155,7 @@ describe('HttpProductIndexWriter', () => {
 
   it('should fail a by-query update that reports per-document failures, retryably', async () => {
     const { writer } = harness([{ status: 200 }, { status: 200, body: { failures: [{ cause: { type: 'script_exception' } }] } }]);
-    await expect(writer.setSellerActive(['o1'], true)).rejects.toMatchObject({ retryable: true });
+    await expect(writer.setSellerActive(['o1'], true, '2026-12-07T01:00:00.000Z')).rejects.toMatchObject({ retryable: true });
   });
 
   it('should treat version conflicts as retryable', async () => {
@@ -165,7 +176,7 @@ describe('HttpProductIndexWriter', () => {
   it('should chunk a large seller event into by-query calls of at most 5000 ids with one refresh', async () => {
     const { writer, calls } = harness();
     const ids = Array.from({ length: 12000 }, (_, i) => `o${i}`);
-    await writer.setSellerActive(ids, false);
+    await writer.setSellerActive(ids, false, '2026-12-07T01:00:00.000Z');
 
     expect(calls.filter((c) => c.url.endsWith('/_refresh'))).toHaveLength(1);
     expect(calls[0]?.url).toBe('http://es:9200/products/_refresh');

@@ -64,7 +64,7 @@ describe('resolveEffectivePrice', () => {
 describe('handleOfferChanged', () => {
   it('should merge one entry built from the payload, with the native currency price filled in', async () => {
     const writer = new RecordingWriter();
-    await handleOfferChanged(envelopeOf('offer.changed', offerChanged()), writer, () => NOW);
+    await handleOfferChanged(envelopeOf('offer.changed', offerChanged(), '2026-12-07T05:00:00.000Z'), writer, () => NOW);
 
     expect(writer.calls).toEqual([
       {
@@ -83,6 +83,7 @@ describe('handleOfferChanged', () => {
             compare_at_amount: null,
             display_prices: { USD: '20.0000', THB: '730.0000', JPY: '3000.0000', SGD: '27.0000' },
           },
+          '2026-12-07T05:00:00.000Z',
         ],
       },
     ]);
@@ -97,9 +98,9 @@ describe('handleOfferChanged', () => {
     expect(entry.display_prices).toEqual({ USD: '19.1800', THB: '700.0000' });
   });
 
-  it.each(['INACTIVE', 'REMOVED', 'FLAGGED'])('should remove the entry when the offer status is %s', async (status) => {
+  it.each(['INACTIVE', 'REMOVED', 'FLAGGED'])('should keep the entry and set its status when the offer status is %s', async (status) => {
     const writer = new RecordingWriter();
-    await handleOfferChanged(envelopeOf('offer.changed', offerChanged({ status })), writer, () => NOW);
-    expect(writer.calls).toEqual([{ method: 'removeOffer', args: [IDS.product, IDS.offerA] }]);
+    await handleOfferChanged(envelopeOf('offer.changed', offerChanged({ status }), '2026-12-07T06:00:00.000Z'), writer, () => NOW);
+    expect(writer.calls).toEqual([{ method: 'setOfferStatus', args: [IDS.product, IDS.offerA, status, '2026-12-07T06:00:00.000Z'] }]);
   });
 });

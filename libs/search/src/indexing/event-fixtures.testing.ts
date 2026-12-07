@@ -28,8 +28,8 @@ export const IDS = {
 
 const AT = '2026-12-07T00:00:00.000Z';
 
-export function envelopeOf<P>(eventType: string, payload: P): EventEnvelope<P> {
-  return { event_id: uuidv7(), event_type: eventType, event_version: 1, occurred_at: AT, correlation_id: uuidv7(), payload };
+export function envelopeOf<P>(eventType: string, payload: P, occurredAt: string = AT): EventEnvelope<P> {
+  return { event_id: uuidv7(), event_type: eventType, event_version: 1, occurred_at: occurredAt, correlation_id: uuidv7(), payload };
 }
 
 export const productChanged = (over: Partial<ProductChangedPayload> = {}): ProductChangedPayload => ({
