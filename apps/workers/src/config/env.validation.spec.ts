@@ -99,3 +99,33 @@ describe('workers env: health and relay settings', () => {
     });
   });
 });
+
+describe('workers env: FX rate refresh', () => {
+  it('should default the cron, provider url, timeout and stale threshold', () => {
+    expect(validate({}).value).toMatchObject({
+      FX_RATE_REFRESH_CRON: '0 * * * *',
+      FX_PROVIDER_URL: 'https://open.er-api.com/v6/latest/USD',
+      FX_PROVIDER_TIMEOUT_MS: 10000,
+      FX_STALE_AFTER_HOURS: 24,
+    });
+  });
+
+  it('should accept a valid cron, a compatible provider url, and whole-hour thresholds', () => {
+    expect(validate({ FX_RATE_REFRESH_CRON: '*/30 * * * *', FX_PROVIDER_URL: 'https://rates.example.com/v1/usd', FX_STALE_AFTER_HOURS: '48', FX_PROVIDER_TIMEOUT_MS: '1000' }).error).toBeUndefined();
+  });
+
+  it.each([
+    ['FX_RATE_REFRESH_CRON', 'not a cron'],
+    ['FX_RATE_REFRESH_CRON', '61 * * * *'],
+    ['FX_PROVIDER_URL', 'not a url'],
+    ['FX_PROVIDER_TIMEOUT_MS', '999'],
+    ['FX_STALE_AFTER_HOURS', '0'],
+    ['FX_STALE_AFTER_HOURS', '1.5'],
+  ])('should reject %s=%s', (name, value) => {
+    expect(validate({ [name]: value }).error?.details.map((d) => d.path[0])).toContain(name);
+  });
+
+  it('should name FX_RATE_REFRESH_CRON in the message for a bad cron', () => {
+    expect(validate({ FX_RATE_REFRESH_CRON: 'nope' }).error?.message).toContain('FX_RATE_REFRESH_CRON');
+  });
+});

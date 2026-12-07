@@ -1,7 +1,14 @@
+import { validateCronExpression } from 'cron';
 import * as Joi from 'joi';
 
 /** Comma-separated host:port list, e.g. `localhost:29092,broker2:9092`. */
 const kafkaBrokers = Joi.string().pattern(/^[^\s:,]+:\d+(,[^\s:,]+:\d+)*$/);
+
+/** A cron expression the scheduler will accept (UTC); the message names the variable so a typo is found at boot. */
+const cronExpression = Joi.string().custom((value: string, helpers) => {
+  const result = validateCronExpression(value);
+  return result.valid ? value : helpers.error('any.invalid');
+});
 
 /** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
 export const WORKERS_ENV_FILE_PATHS = ['apps/workers/.env', '.env'];
@@ -66,6 +73,12 @@ export const workersEnvSchema = Joi.object({
   DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
   DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
   DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
+  // FX rate refresh (US-P-19): hourly by default, UTC. The provider is keyless; a compatible one is an env change.
+  FX_RATE_REFRESH_CRON: cronExpression.default('0 * * * *'),
+  FX_PROVIDER_URL: Joi.string().uri().default('https://open.er-api.com/v6/latest/USD'),
+  FX_PROVIDER_TIMEOUT_MS: Joi.number().integer().min(1000).default(10000),
+  // Whole hours, the same schema as the api's value.
+  FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(24),
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { WorkerStateRegistry, type SchedulerStateSource } from '@lib/platform';
 
@@ -8,15 +8,17 @@ import { WorkerStateRegistry, type SchedulerStateSource } from '@lib/platform';
  * `hashtext` of a name is distinct (cleanup-jobs.md). Named JobRegistry because `@nestjs/schedule`
  * already has a `SchedulerRegistry`.
  */
+/** Test seam for the clock; production leaves it unprovided. */
+export const JOB_REGISTRY_CLOCK = Symbol('JobRegistryClock');
+
 @Injectable()
 export class JobRegistry implements SchedulerStateSource {
   private readonly names: string[] = [];
   private readonly ticks = new Map<string, Date>();
+  private readonly now: () => Date;
 
-  constructor(
-    state: WorkerStateRegistry,
-    private readonly now: () => Date = () => new Date(),
-  ) {
+  constructor(state: WorkerStateRegistry, @Optional() @Inject(JOB_REGISTRY_CLOCK) now?: () => Date) {
+    this.now = now ?? ((): Date => new Date());
     state.registerScheduler(this);
   }
 
