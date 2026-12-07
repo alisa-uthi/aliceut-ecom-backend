@@ -1,5 +1,3 @@
-import type { SchemaRegistry } from '@kafkajs/confluent-schema-registry';
-
 import { AvroEnvelopeDecoder } from './envelope-decoder';
 
 const envelope = (occurredAt: string): Record<string, unknown> => ({
@@ -12,7 +10,7 @@ const envelope = (occurredAt: string): Record<string, unknown> => ({
 });
 
 const decoderFor = (value: unknown): AvroEnvelopeDecoder =>
-  new AvroEnvelopeDecoder({ decode: () => Promise.resolve(value) } as unknown as Pick<SchemaRegistry, 'decode'>);
+  new AvroEnvelopeDecoder({ decode: () => Promise.resolve(value) });
 
 describe('AvroEnvelopeDecoder', () => {
   it('should resolve an envelope whose occurred_at has milliseconds', async () => {
