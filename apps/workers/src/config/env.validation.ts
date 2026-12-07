@@ -62,7 +62,7 @@ export const workersEnvSchema = Joi.object({
   SEARCH_CONSUMER_RETRY_WINDOW_MS: Joi.number().integer().min(1000).default(600000),
   SEARCH_CONSUMER_SESSION_TIMEOUT_MS: Joi.number().integer().min(6000).default(30000),
   // Workers DataSource: pool and server-side time limits (hung statements must not hold locks).
-  DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(10),
+  DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(16),
   DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
   DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
   DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
