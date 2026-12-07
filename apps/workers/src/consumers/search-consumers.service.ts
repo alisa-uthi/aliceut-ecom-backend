@@ -1,0 +1,72 @@
+import { setTimeout as sleepFor } from 'node:timers/promises';
+
+import { Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
+
+import type { WorkerStateRegistry } from '@lib/platform';
+
+import type { StartableConsumer } from './kafka-group-consumer';
+
+export interface SearchConsumersOptions {
+  /** Pause before a consumer that failed to start (broker down at boot) tries again. */
+  restartDelayMs: number;
+  /** Runs once at shutdown, after the consumers stopped, e.g. closing the dead-letter producer. */
+  onStop?: () => Promise<void>;
+}
+
+/**
+ * Owns the twelve search consumers. They start in `onApplicationBootstrap`, which Nest runs after
+ * every module's `onModuleInit`, so `SearchIndexModule` has created or verified the products index
+ * first. A consumer that cannot start (broker down) is retried in the background instead of
+ * crashing the process, mirroring the relay's lazy connect; the health probe reports it with zero
+ * assigned partitions until it joins.
+ */
+export class SearchConsumersService implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger(SearchConsumersService.name);
+  private readonly starting: Array<Promise<void>> = [];
+  private stopping = false;
+
+  constructor(
+    private readonly consumers: readonly StartableConsumer[],
+    private readonly registry: WorkerStateRegistry,
+    private readonly options: SearchConsumersOptions,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    for (const consumer of this.consumers) {
+      this.registry.registerConsumerGroup(consumer);
+      this.starting.push(this.startUntilRunning(consumer));
+    }
+  }
+
+  /** Resolves once every consumer has started or shutdown abandoned it. Used by tests. */
+  async ready(): Promise<void> {
+    await Promise.all(this.starting);
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    this.stopping = true;
+    const results = await Promise.allSettled(this.consumers.map((consumer) => consumer.stop()));
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.logger.warn({ message: 'a search consumer failed to stop cleanly', context: { error: String(result.reason) } });
+      }
+    }
+    await this.options.onStop?.();
+  }
+
+  private async startUntilRunning(consumer: StartableConsumer): Promise<void> {
+    while (!this.stopping) {
+      try {
+        await consumer.start();
+        this.logger.log({ message: 'search consumer started', context: { group: consumer.group } });
+        return;
+      } catch (error) {
+        this.logger.warn({
+          message: 'search consumer failed to start; will retry',
+          context: { group: consumer.group, error: error instanceof Error ? error.message : String(error), retryInMs: this.options.restartDelayMs },
+        });
+        await sleepFor(this.options.restartDelayMs);
+      }
+    }
+  }
+}

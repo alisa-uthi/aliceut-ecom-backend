@@ -1,0 +1,84 @@
+import { Logger } from '@nestjs/common';
+import type { Consumer, Kafka } from 'kafkajs';
+
+import type { ConsumerGroupStateSource } from '@lib/platform';
+
+import type { MessageProcessor } from './message-processor';
+
+export interface StartableConsumer extends ConsumerGroupStateSource {
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/**
+ * One kafkajs consumer for one group and one topic. `eachMessage` returns only after the processor
+ * has finished the message (side effect done, or dead-lettered), and kafkajs commits the offset only
+ * after `eachMessage` returns, so the offset moves after the side effect (kafka-events.md 4). If the
+ * processor throws (dead-letter publish failed, or shutdown mid-retry) kafkajs does not commit and
+ * the message is redelivered. Topics are never auto-created.
+ */
+export class KafkaGroupConsumer implements StartableConsumer {
+  readonly group: string;
+  private readonly logger: Logger;
+  private consumer: Consumer | undefined;
+  private assigned = 0;
+  private lastEvent: Date | undefined;
+
+  constructor(
+    private readonly kafka: Kafka,
+    private readonly definition: { group: string; topic: string },
+    private readonly processor: MessageProcessor,
+    private readonly sessionTimeoutMs: number,
+  ) {
+    this.group = definition.group;
+    this.logger = new Logger(`${KafkaGroupConsumer.name}:${definition.group}`);
+  }
+
+  assignedPartitions(): number {
+    return this.assigned;
+  }
+
+  lastEventAt(): Date | undefined {
+    return this.lastEvent;
+  }
+
+  async start(): Promise<void> {
+    const consumer = this.kafka.consumer({
+      groupId: this.definition.group,
+      sessionTimeout: this.sessionTimeoutMs,
+      allowAutoTopicCreation: false,
+    });
+    this.consumer = consumer;
+    try {
+      consumer.on(consumer.events.GROUP_JOIN, (event) => {
+        this.assigned = Object.values(event.payload.memberAssignment).reduce((total, partitions) => total + partitions.length, 0);
+      });
+      consumer.on(consumer.events.CRASH, (event) => {
+        this.assigned = 0;
+        this.logger.error({ message: 'search consumer crashed', context: { group: this.group, error: event.payload.error.message } });
+      });
+      await consumer.connect();
+      // A new group reads from the start of the retained log, so the index can be rebuilt by resetting it.
+      await consumer.subscribe({ topic: this.definition.topic, fromBeginning: true });
+      await consumer.run({
+        eachMessage: async (payload) => {
+          const { topic, partition, message } = payload;
+          await this.processor.process({ topic, partition, offset: message.offset, key: message.key, value: message.value }, () => payload.heartbeat());
+          this.lastEvent = new Date();
+        },
+      });
+    } catch (error) {
+      await consumer.disconnect().catch(() => undefined);
+      this.consumer = undefined;
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.processor.stop();
+    this.assigned = 0;
+    const consumer = this.consumer;
+    this.consumer = undefined;
+    await consumer?.disconnect();
+  }
+}

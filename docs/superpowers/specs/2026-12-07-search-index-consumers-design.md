@@ -54,8 +54,9 @@ not retryable, publish the original bytes to `<group>.dlq` and commit the offset
 
 ### Configuration
 
-Workers env gains `KAFKA_BROKERS`, `SCHEMA_REGISTRY_URL` and the consumer retry settings, validated in
-`env.validation.ts`.
+`KAFKA_BROKERS` and `SCHEMA_REGISTRY_URL` are already required by the workers env schema. This change adds
+`SEARCH_CONSUMER_RETRY_BASE_MS`, `SEARCH_CONSUMER_RETRY_MAX_MS`, `SEARCH_CONSUMER_RETRY_WINDOW_MS` and
+`SEARCH_CONSUMER_SESSION_TIMEOUT_MS`, validated in `env.validation.ts`.
 
 ## Testing
 

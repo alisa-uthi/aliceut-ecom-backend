@@ -1,0 +1,81 @@
+import { WorkerStateRegistry } from '@lib/platform';
+
+import type { StartableConsumer } from './kafka-group-consumer';
+import { SearchConsumersService } from './search-consumers.service';
+
+class FakeConsumer implements StartableConsumer {
+  starts = 0;
+  stops = 0;
+  constructor(
+    readonly group: string,
+    private failuresLeft = 0,
+  ) {}
+  assignedPartitions(): number {
+    return 1;
+  }
+  lastEventAt(): Date | undefined {
+    return undefined;
+  }
+  start(): Promise<void> {
+    if (this.failuresLeft > 0) {
+      this.failuresLeft -= 1;
+      return Promise.reject(new Error('broker down'));
+    }
+    this.starts += 1;
+    return Promise.resolve();
+  }
+  stop(): Promise<void> {
+    this.stops += 1;
+    return Promise.resolve();
+  }
+}
+
+describe('SearchConsumersService', () => {
+  it('should register every group with the health registry and start them', async () => {
+    const registry = new WorkerStateRegistry();
+    const consumers = [new FakeConsumer('search.a'), new FakeConsumer('search.b')];
+    const service = new SearchConsumersService(consumers, registry, { restartDelayMs: 1 });
+
+    service.onApplicationBootstrap();
+    await service.ready();
+
+    expect(registry.consumerGroups.map((g) => g.group)).toEqual(['search.a', 'search.b']);
+    expect(consumers.map((c) => c.starts)).toEqual([1, 1]);
+  });
+
+  it('should keep retrying a consumer whose broker is down until it starts, without failing boot', async () => {
+    const flaky = new FakeConsumer('search.flaky', 2);
+    const service = new SearchConsumersService([flaky], new WorkerStateRegistry(), { restartDelayMs: 1 });
+
+    service.onApplicationBootstrap();
+    await service.ready();
+
+    expect(flaky.starts).toBe(1);
+  });
+
+  it('should stop every consumer and run the stop hook on shutdown, even if one stop fails', async () => {
+    const a = new FakeConsumer('search.a');
+    const b = new FakeConsumer('search.b');
+    jest.spyOn(a, 'stop').mockRejectedValueOnce(new Error('disconnect failed'));
+    const onStop = jest.fn(() => Promise.resolve());
+    const service = new SearchConsumersService([a, b], new WorkerStateRegistry(), { restartDelayMs: 1, onStop });
+
+    service.onApplicationBootstrap();
+    await service.ready();
+    await service.onApplicationShutdown();
+
+    expect(b.stops).toBe(1);
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not restart a consumer after shutdown has begun', async () => {
+    const stuck = new FakeConsumer('search.stuck', 1_000);
+    const service = new SearchConsumersService([stuck], new WorkerStateRegistry(), { restartDelayMs: 1 });
+
+    service.onApplicationBootstrap();
+    await service.onApplicationShutdown();
+    await service.ready();
+
+    expect(stuck.starts).toBe(0);
+  });
+});
