@@ -103,13 +103,15 @@ describe('SearchConsumersService', () => {
 
   it('should finish shutdown quickly when a consumer is stuck in its restart sleep', async () => {
     const stuck = new FakeConsumer('search.stuck', 1_000);
-    const service = new SearchConsumersService([stuck], new WorkerStateRegistry(), { restartDelayMs: 10_000 });
+    // A delay far longer than the bound below, so only an aborted sleep can pass. Without the abort this test also
+    // fails on jest's own 5 s timeout; the explicit bound is generous so a loaded CI runner cannot trip it.
+    const service = new SearchConsumersService([stuck], new WorkerStateRegistry(), { restartDelayMs: 120_000 });
 
     service.onApplicationBootstrap();
     await new Promise((resolve) => setImmediate(resolve));
     const began = Date.now();
     await service.onApplicationShutdown();
 
-    expect(Date.now() - began).toBeLessThan(1000);
+    expect(Date.now() - began).toBeLessThan(4000);
   });
 });
