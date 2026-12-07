@@ -57,7 +57,7 @@ function build(kafkaConsumer = new FakeKafkaConsumer()) {
   const consumerFactory = jest.fn(() => kafkaConsumer);
   const kafka = { consumer: consumerFactory } as unknown as Kafka;
   const processor = {
-    process: jest.fn((): Promise<string> => Promise.resolve('PROCESSED')),
+    process: jest.fn<Promise<string>, [unknown, () => Promise<void>]>(() => Promise.resolve('PROCESSED')),
     stop: jest.fn((): void => {
       kafkaConsumer.calls.push('processor.stop');
     }),
