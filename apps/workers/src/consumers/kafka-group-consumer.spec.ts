@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Kafka } from 'kafkajs';
 
 import { KafkaGroupConsumer } from './kafka-group-consumer';
@@ -218,6 +219,134 @@ describe('KafkaGroupConsumer', () => {
       expect(heartbeat).toHaveBeenCalledTimes(1);
       gate.resolve();
       await expect(handling).resolves.toBeUndefined();
+    });
+
+    describe('a failing timer heartbeat', () => {
+      type Beat = () => Promise<void>;
+      let warn: jest.SpyInstance;
+
+      beforeEach(() => {
+        warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      });
+      afterEach(() => {
+        warn.mockRestore();
+      });
+
+      async function startWithProcessorBeat(heartbeat: jest.Mock) {
+        const gate = deferred();
+        const built = build();
+        let beat: Beat | undefined;
+        built.processor.process.mockImplementation(async (_message: unknown, heartbeatFn: Beat) => {
+          beat = heartbeatFn;
+          await gate.promise;
+          return 'PROCESSED';
+        });
+        await built.consumer.start();
+        const handling = built.kafkaConsumer.runConfig?.eachMessage({
+          topic: 'offer.changed',
+          partition: 3,
+          message: { offset: '42', key: null, value: Buffer.from('x') },
+          heartbeat,
+        }) as Promise<void>;
+        return { gate, handling, beat: () => beat as Beat, ...built };
+      }
+
+      it('should log one warning and make the processor heartbeat reject with that error', async () => {
+        jest.useFakeTimers();
+        const failure = new Error('rebalancing');
+        const heartbeat = jest.fn((): Promise<void> => Promise.reject(failure));
+        const { gate, handling, beat } = await startWithProcessorBeat(heartbeat);
+
+        await jest.advanceTimersByTimeAsync(5000);
+
+        expect(warn).toHaveBeenCalledTimes(1);
+        const logged = JSON.stringify(warn.mock.calls[0]);
+        expect(logged).toContain('rebalancing');
+        expect(logged).toContain('offer.changed');
+        expect(logged).toContain('42');
+        expect(logged).toContain('search.offer');
+        await expect(beat()()).rejects.toBe(failure);
+        expect(heartbeat).toHaveBeenCalledTimes(1);
+
+        gate.resolve();
+        await handling;
+      });
+
+      it('should not log again when the timer heartbeat rejects a second time in the same message', async () => {
+        jest.useFakeTimers();
+        const heartbeat = jest.fn((): Promise<void> => Promise.reject(new Error('rebalancing')));
+        const { gate, handling } = await startWithProcessorBeat(heartbeat);
+
+        await jest.advanceTimersByTimeAsync(15_000);
+
+        expect(heartbeat).toHaveBeenCalledTimes(3);
+        expect(warn).toHaveBeenCalledTimes(1);
+        gate.resolve();
+        await handling;
+      });
+
+      it('should call the real heartbeat when the timer has not failed', async () => {
+        jest.useFakeTimers();
+        const heartbeat = jest.fn((): Promise<void> => Promise.resolve());
+        const { gate, handling, beat } = await startWithProcessorBeat(heartbeat);
+
+        await expect(beat()()).resolves.toBeUndefined();
+
+        expect(heartbeat).toHaveBeenCalledTimes(1);
+        expect(warn).not.toHaveBeenCalled();
+        gate.resolve();
+        await handling;
+      });
+
+      it('should reject the message, so the offset is not committed, when the processor rethrows the surfaced failure', async () => {
+        jest.useFakeTimers();
+        const failure = new Error('rebalancing');
+        const heartbeat = jest.fn((): Promise<void> => Promise.reject(failure));
+        const gate = deferred();
+        const { consumer, kafkaConsumer, processor } = build();
+        processor.process.mockImplementation(async (_message: unknown, heartbeatFn: () => Promise<void>) => {
+          await gate.promise;
+          await heartbeatFn(); // the between-attempt heartbeat of an in-place retry
+          return 'PROCESSED';
+        });
+        await consumer.start();
+        const handling = kafkaConsumer.runConfig?.eachMessage({
+          topic: 'offer.changed',
+          partition: 0,
+          message: { offset: '1', key: null, value: Buffer.from('x') },
+          heartbeat,
+        }) as Promise<void>;
+        const outcome = expect(handling).rejects.toBe(failure);
+
+        await jest.advanceTimersByTimeAsync(5000);
+        gate.resolve();
+        await outcome;
+
+        expect(consumer.lastEventAt()).toBeUndefined();
+      });
+
+      it('should clear the interval when process resolves and when it rejects', async () => {
+        jest.useFakeTimers();
+        const heartbeat = jest.fn((): Promise<void> => Promise.resolve());
+        const resolved = await startWithProcessorBeat(heartbeat);
+        resolved.gate.resolve();
+        await resolved.handling;
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(heartbeat).toHaveBeenCalledTimes(0);
+
+        const rejecting = build();
+        rejecting.processor.process.mockImplementation(() => Promise.reject(new Error('dead letter publish failed')));
+        await rejecting.consumer.start();
+        const handling = rejecting.kafkaConsumer.runConfig?.eachMessage({
+          topic: 'offer.changed',
+          partition: 0,
+          message: { offset: '1', key: null, value: Buffer.from('x') },
+          heartbeat,
+        }) as Promise<void>;
+        await expect(handling).rejects.toThrow('dead letter publish failed');
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(heartbeat).toHaveBeenCalledTimes(0);
+      });
     });
   });
 });

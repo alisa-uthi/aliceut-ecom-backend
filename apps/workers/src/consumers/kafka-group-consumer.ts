@@ -78,11 +78,29 @@ export class KafkaGroupConsumer implements StartableConsumer {
           const { topic, partition, message } = payload;
           // kafkajs heartbeats only between messages; one message can make two Elasticsearch calls of up
           // to 10 s each, so keep the session alive while it is being processed
+          let timerFailure: Error | undefined;
           const timer = setInterval(() => {
-            payload.heartbeat().catch(() => undefined);
+            payload.heartbeat().catch((error: unknown) => {
+              if (timerFailure === undefined) {
+                timerFailure = error instanceof Error ? error : new Error('heartbeat failed', { cause: error });
+                this.logger.warn({
+                  message: 'heartbeat failed while a message was being processed',
+                  context: {
+                    group: this.group,
+                    topic,
+                    partition,
+                    offset: message.offset,
+                    error: timerFailure.message,
+                  },
+                });
+              }
+            });
           }, this.heartbeatIntervalMs);
+          // the processor's between-attempt heartbeat rethrows what the timer saw, so a lost session ends
+          // the in-place retry, eachMessage rejects, the offset is not committed and kafkajs redelivers
+          const heartbeat = (): Promise<void> => (timerFailure === undefined ? payload.heartbeat() : Promise.reject(timerFailure));
           try {
-            await this.processor.process({ topic, partition, offset: message.offset, key: message.key, value: message.value }, () => payload.heartbeat());
+            await this.processor.process({ topic, partition, offset: message.offset, key: message.key, value: message.value }, heartbeat);
           } finally {
             clearInterval(timer);
           }
