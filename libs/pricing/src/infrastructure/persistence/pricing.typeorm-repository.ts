@@ -68,21 +68,31 @@ export class PricingTypeOrmRepository implements IPricingRepository {
     return rows[0]?.as_of ?? null;
   }
 
-  async replaceFxRates(pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<void> {
-    await this.dataSource.transaction(async (manager: EntityManager) => {
+  async replaceFxRates(pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<boolean> {
+    return this.dataSource.transaction(async (manager: EntityManager) => {
+      // ADR-0029: the job lock is not the only guard. The advisory lock serialises writers even on an empty table
+      // (no row to lock), and the recheck below runs after it, so a second writer sees the first one's commit.
+      await manager.query(LOCK_FX_WRITE);
+      const newest = await manager.query<Array<{ as_of: Date | null }>>('SELECT MAX(as_of) AS as_of FROM pricing.fx_rate');
+      const stored = newest[0]?.as_of ?? null;
+      if (stored !== null && stored.getTime() >= asOf.getTime()) return false;
       for (const pair of pairs) {
         await manager.query(UPSERT_FX_RATE, [pair.base, pair.quote, pair.rate, asOf, provider]);
       }
       for (const event of events) {
         await this.outbox.append(event, manager);
       }
+      return true;
     });
   }
 }
 
-/** `created_at` is written on insert only; the conflict branch never names it. */
+const LOCK_FX_WRITE = "SELECT pg_advisory_xact_lock(hashtext('refresh-fx-rates:write'))";
+
+/** `created_at` is written on insert only; the conflict branch never names it. The WHERE keeps an older row from overwriting a newer one. */
 const UPSERT_FX_RATE = `
   INSERT INTO pricing.fx_rate (base_currency_code, quote_currency_code, rate, as_of, provider, created_at, updated_at)
   VALUES ($1, $2, $3::numeric, $4, $5, now(), now())
   ON CONFLICT (base_currency_code, quote_currency_code) DO UPDATE
-    SET rate = EXCLUDED.rate, as_of = EXCLUDED.as_of, provider = EXCLUDED.provider, updated_at = now()`;
+    SET rate = EXCLUDED.rate, as_of = EXCLUDED.as_of, provider = EXCLUDED.provider, updated_at = now()
+    WHERE pricing.fx_rate.as_of < EXCLUDED.as_of`;

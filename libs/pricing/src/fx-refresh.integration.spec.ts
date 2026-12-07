@@ -6,6 +6,7 @@ import { OutboxService, type DomainEvent, type IOutboxService, type TransactionH
 import { RefreshFxRatesHandler } from './application/commands/refresh-fx-rates.handler';
 import { FX_RATE_EVENT_NAMESPACE } from './domain/fx-rate-events';
 import type { FxRateProvider, UsdQuote } from './domain/ports/fx-rate-provider.port';
+import { deriveFxPairs, FX_CURRENCIES } from './domain/services/fx-pair-deriver';
 import { PricingTypeOrmRepository } from './infrastructure/persistence/pricing.typeorm-repository';
 import { startTestDatabase, type TestDatabase } from '../../../tools/test-db';
 
@@ -23,6 +24,7 @@ describe('FX refresh (real Postgres, real migrations)', () => {
   let outbox: IOutboxService;
   let failOnAppend: number | undefined;
   let handler: RefreshFxRatesHandler;
+  let repo: PricingTypeOrmRepository;
 
   beforeAll(async () => {
     db = await startTestDatabase();
@@ -41,6 +43,7 @@ describe('FX refresh (real Postgres, real migrations)', () => {
       appended = 0;
     };
     const repository = new PricingTypeOrmRepository(dataSource, outbox);
+    repo = repository;
     const provider: FxRateProvider = { fetchUsdQuote: () => Promise.resolve(quote) };
     const inner = new RefreshFxRatesHandler(repository, provider, { fxStaleAfterHours: 24 }, () => new Date('2026-12-08T06:00:00.000Z'), { setAgeSeconds: () => undefined }, silent);
     handler = new Proxy(inner, {
@@ -157,5 +160,39 @@ describe('FX refresh (real Postgres, real migrations)', () => {
     const jpyAfter = await dataSource.query("SELECT * FROM pricing.fx_rate WHERE base_currency_code = 'JPY' OR quote_currency_code = 'JPY' ORDER BY 1, 2");
     expect(jpyAfter).toEqual(jpyBefore);
     expect(await events()).toBe(4 + 3);
+  });
+
+  describe('replaceFxRates called directly, with no job lock and no handler comparison', () => {
+    const writeArgs = (asOf: Date): Parameters<PricingTypeOrmRepository['replaceFxRates']> => {
+      const { pairs } = deriveFxPairs({ asOf, rates: RATES });
+      const events: DomainEvent[] = FX_CURRENCIES.map((base) => ({
+        aggregateType: 'fx_rate',
+        aggregateId: v5(base, FX_RATE_EVENT_NAMESPACE),
+        topic: 'fx_rate.updated',
+        eventType: 'fx_rate.updated',
+        eventVersion: 1,
+        payload: { base_currency: base, rates: [] },
+      }));
+      return [pairs, asOf, 'exchangerate-api', events];
+    };
+
+    it('should let exactly one of two concurrent writes with the same asOf through: twelve rows, four events', async () => {
+      const results = await Promise.all([repo.replaceFxRates(...writeArgs(AS_OF_1)), repo.replaceFxRates(...writeArgs(AS_OF_1))]);
+
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(await rows()).toBe(12);
+      expect(await events()).toBe(4);
+    });
+
+    it('should write nothing and return false for an older asOf, leaving rows, updated_at and events as they were', async () => {
+      await expect(repo.replaceFxRates(...writeArgs(AS_OF_2))).resolves.toBe(true);
+      const before = await snapshot();
+      const eventsBefore = await events();
+
+      await expect(repo.replaceFxRates(...writeArgs(AS_OF_1))).resolves.toBe(false);
+
+      expect(await snapshot()).toEqual(before);
+      expect(await events()).toBe(eventsBefore);
+    });
   });
 });

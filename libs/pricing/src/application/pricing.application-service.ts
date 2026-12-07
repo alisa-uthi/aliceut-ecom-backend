@@ -27,7 +27,7 @@ export class PricingApplicationService {
   }
 
   /** Fetch the USD quote, derive the twelve pairs, store them and queue the events (US-P-19). Never throws for a provider failure. */
-  refreshRates(): Promise<RefreshFxRatesResult> {
+  async refreshRates(): Promise<RefreshFxRatesResult> {
     if (this.refreshFxRatesHandler === undefined) {
       throw new Error('refreshRates is only available where PricingJobsModule is imported');
     }

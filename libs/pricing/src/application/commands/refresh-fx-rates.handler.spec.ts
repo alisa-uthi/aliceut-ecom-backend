@@ -19,7 +19,7 @@ interface Written {
   events: readonly DomainEvent[];
 }
 
-function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: Date | null; staleAfterHours?: number; writeError?: Error } = {}) {
+function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: Date | null; staleAfterHours?: number; writeError?: Error; wrote?: boolean; oldestError?: Error } = {}) {
   const quote = opts.quote ?? { asOf: NEW_AS_OF, provider: 'exchangerate-api', rates: { THB: '33.994279', JPY: '160.72343', SGD: '1.295633' } };
   const written: Written[] = [];
   const gauge: Array<number | null> = [];
@@ -28,11 +28,11 @@ function build(opts: { quote?: UsdQuote | Error; newest?: Date | null; oldest?: 
   const oldest = opts.oldest === undefined ? OLD_AS_OF : opts.oldest;
   const repository = {
     findNewestFxAsOf: jest.fn((): Promise<Date | null> => Promise.resolve(newest)),
-    findOldestFxAsOf: jest.fn((): Promise<Date | null> => Promise.resolve(oldest)),
-    replaceFxRates: jest.fn((pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<void> => {
+    findOldestFxAsOf: jest.fn((): Promise<Date | null> => (opts.oldestError ? Promise.reject(opts.oldestError) : Promise.resolve(oldest))),
+    replaceFxRates: jest.fn((pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<boolean> => {
       if (opts.writeError) return Promise.reject(opts.writeError);
       written.push({ pairs, asOf, provider, events });
-      return Promise.resolve();
+      return Promise.resolve(opts.wrote ?? true);
     }),
   } as unknown as IPricingRepository;
   const provider: FxRateProvider = {
@@ -100,6 +100,54 @@ describe('RefreshFxRatesHandler', () => {
     expect(result.outcome).toBe('UNCHANGED');
     expect(written).toHaveLength(0);
     expect(repository.replaceFxRates).not.toHaveBeenCalled();
+  });
+
+  it('should write nothing, warn with fixed fields and return UNCHANGED when the provider asOf is older than the stored one', async () => {
+    const { handler, written, repository, logs } = build({ newest: new Date('2026-12-07T06:00:00.000Z') });
+
+    const result = await handler.execute();
+
+    expect(result.outcome).toBe('UNCHANGED');
+    expect(written).toHaveLength(0);
+    expect(repository.replaceFxRates).not.toHaveBeenCalled();
+    const warn = logs.find((l) => l.level === 'warn');
+    expect(warn?.entry).toMatchObject({ job: 'refresh-fx-rates', providerAsOf: NEW_AS_OF.toISOString(), storedAsOf: '2026-12-07T06:00:00.000Z' });
+  });
+
+  it('should report UNCHANGED with no pairs when the repository found the stored rates already as new in its transaction', async () => {
+    const { handler, written } = build({ wrote: false });
+
+    await expect(handler.execute()).resolves.toMatchObject({ outcome: 'UNCHANGED', pairs: 0 });
+    expect(written).toHaveLength(1);
+  });
+
+  describe('when the write throws', () => {
+    const oldest = new Date('2026-12-05T12:00:00.000Z'); // 48 h before NOW
+
+    it('should still log the stale error and set the gauge, then rethrow the original error', async () => {
+      const { handler, gauge, logs } = build({ writeError: new Error('numeric overflow'), oldest });
+
+      await expect(handler.execute()).rejects.toThrow('numeric overflow');
+
+      expect(gauge).toEqual([48 * 3600]);
+      expect(logs.some((l) => l.level === 'error' && l.entry['message'] === 'FX rates are stale')).toBe(true);
+    });
+
+    it('should rethrow the original error and log the failure when the staleness check throws too', async () => {
+      const { handler, logs } = build({ writeError: new Error('numeric overflow'), oldestError: new Error('db down') });
+
+      await expect(handler.execute()).rejects.toThrow('numeric overflow');
+
+      const failed = logs.find((l) => l.entry['message'] === 'FX staleness check failed');
+      expect(failed?.level).toBe('error');
+      expect(failed?.entry).toMatchObject({ job: 'refresh-fx-rates' });
+    });
+
+    it('should still let a staleness failure propagate when nothing else failed', async () => {
+      const { handler } = build({ oldestError: new Error('db down') });
+
+      await expect(handler.execute()).rejects.toThrow('db down');
+    });
   });
 
   it('should write when the table is empty', async () => {

@@ -39,10 +39,12 @@ export interface IPricingRepository {
   /** The newest `as_of` over every stored pair, or null when the table is empty (unchanged check). */
   findNewestFxAsOf(): Promise<Date | null>;
   /**
-   * ONE transaction: upsert every pair and append every event to the outbox with the same transaction
-   * handle. Anything that throws rolls back all of it.
+   * ONE transaction: under a transaction-scoped advisory lock, re-read the newest stored `as_of`; if it is
+   * already at or after `asOf` write nothing and return false. Otherwise upsert every pair (never over a
+   * newer row) and append every event to the outbox with the same transaction handle, and return true.
+   * Anything that throws rolls back all of it.
    */
-  replaceFxRates(pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<void>;
+  replaceFxRates(pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<boolean>;
 }
 
 export interface FxRateWrite {

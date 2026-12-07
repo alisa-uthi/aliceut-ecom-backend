@@ -53,22 +53,52 @@ export class RefreshFxRatesHandler {
   }
 
   async execute(): Promise<RefreshFxRatesResult> {
-    let outcome: RefreshOutcome;
-    let pairs = 0;
-    const quote = await this.fetchQuote();
-    if (quote === undefined) {
-      outcome = 'PROVIDER_FAILED';
-    } else {
-      const newest = await this.repository.findNewestFxAsOf();
-      if (newest !== null && newest.getTime() === quote.asOf.getTime()) {
-        outcome = 'UNCHANGED';
-      } else {
-        pairs = await this.write(quote);
-        outcome = 'UPDATED';
-      }
+    let run: { outcome: RefreshOutcome; pairs: number } | undefined;
+    let staleHours: number | null = null;
+    try {
+      run = await this.refresh();
+    } finally {
+      // Runs even when the write threw: a persistent write failure is exactly when the rates go stale.
+      staleHours = await this.checkStalenessAfter(run === undefined);
     }
-    const staleHours = await this.checkStaleness();
-    return { outcome, pairs, staleHours };
+    return { outcome: run.outcome, pairs: run.pairs, staleHours };
+  }
+
+  private async refresh(): Promise<{ outcome: RefreshOutcome; pairs: number }> {
+    const quote = await this.fetchQuote();
+    if (quote === undefined) return { outcome: 'PROVIDER_FAILED', pairs: 0 };
+    const newest = await this.repository.findNewestFxAsOf();
+    if (newest !== null && quote.asOf.getTime() <= newest.getTime()) {
+      // Never go backwards: an older quote is a provider serving a cached body, not news.
+      if (quote.asOf.getTime() < newest.getTime()) {
+        this.logger.warn({
+          message: 'FX provider quote is older than the stored rates',
+          job: JOB,
+          correlationId: getCorrelationId(),
+          providerAsOf: quote.asOf.toISOString(),
+          storedAsOf: newest.toISOString(),
+        });
+      }
+      return { outcome: 'UNCHANGED', pairs: 0 };
+    }
+    const pairs = await this.write(quote);
+    return pairs === 0 ? { outcome: 'UNCHANGED', pairs: 0 } : { outcome: 'UPDATED', pairs };
+  }
+
+  /** The staleness check must never mask the error that is already propagating; it is logged instead. */
+  private async checkStalenessAfter(failing: boolean): Promise<number | null> {
+    try {
+      return await this.checkStaleness();
+    } catch (error) {
+      if (!failing) throw error;
+      this.logger.error({
+        message: 'FX staleness check failed',
+        job: JOB,
+        correlationId: getCorrelationId(),
+        context: { error: error instanceof Error ? error.message : String(error) },
+      });
+      return null;
+    }
   }
 
   private async fetchQuote(): Promise<UsdQuote | undefined> {
@@ -87,8 +117,9 @@ export class RefreshFxRatesHandler {
       this.logger.warn({ message: 'FX currencies skipped', job: JOB, correlationId: getCorrelationId(), context: { skipped } });
     }
     const events = FX_CURRENCIES.flatMap((base) => buildEvent(base, pairs, quote.asOf));
-    await this.repository.replaceFxRates(pairs, quote.asOf, quote.provider, events);
-    return pairs.length;
+    // False: another writer committed this asOf (or a newer one) between our read and the lock.
+    const written = await this.repository.replaceFxRates(pairs, quote.asOf, quote.provider, events);
+    return written ? pairs.length : 0;
   }
 
   private async checkStaleness(): Promise<number | null> {

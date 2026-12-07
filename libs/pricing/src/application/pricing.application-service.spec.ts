@@ -14,8 +14,12 @@ describe('PricingApplicationService', () => {
     await expect(new PricingApplicationService(price, display, refresh).refreshRates()).resolves.toBe(result);
   });
 
-  it('should refuse refreshRates where the jobs module is not imported', () => {
-    expect(() => new PricingApplicationService(price, display).refreshRates()).toThrow('PricingJobsModule');
+  it('should reject refreshRates, not throw, where the jobs module is not imported', async () => {
+    let returned: Promise<unknown> | undefined;
+    expect(() => {
+      returned = new PricingApplicationService(price, display).refreshRates();
+    }).not.toThrow();
+    await expect(returned).rejects.toThrow('PricingJobsModule');
   });
 
   it('should delegate the two queries', async () => {

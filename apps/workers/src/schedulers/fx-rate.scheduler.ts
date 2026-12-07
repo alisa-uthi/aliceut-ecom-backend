@@ -87,9 +87,12 @@ export class FxRateScheduler implements OnModuleInit, OnApplicationBootstrap, On
             return;
           }
           const { outcome: result, pairs, staleHours } = outcome.result;
-          const entry = { message: 'FX refresh finished', job: FX_REFRESH_JOB, correlationId, outcome: result, pairs, staleHours, durationMs };
-          if (result === 'PROVIDER_FAILED') this.logger.error(entry);
-          else this.logger.log(entry);
+          // The handler already logged a provider failure at error with its reason tag; one line is enough here.
+          if (result === 'PROVIDER_FAILED') {
+            this.logger.warn({ message: 'FX refresh finished without a quote', job: FX_REFRESH_JOB, correlationId, outcome: result });
+          } else {
+            this.logger.log({ message: 'FX refresh finished', job: FX_REFRESH_JOB, correlationId, outcome: result, pairs, staleHours, durationMs });
+          }
         } finally {
           this.running = false;
         }

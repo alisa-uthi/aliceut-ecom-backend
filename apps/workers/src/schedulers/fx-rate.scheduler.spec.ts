@@ -88,6 +88,18 @@ describe('FxRateScheduler', () => {
     await scheduler.onModuleDestroy();
   });
 
+  it('should log a provider failure once at warn with only the outcome and job, since the handler already logged the reason at error', async () => {
+    const { scheduler, logs } = build({ refresh: () => Promise.resolve({ outcome: 'PROVIDER_FAILED', pairs: 0, staleHours: 2 }) });
+    scheduler.onModuleInit();
+
+    await scheduler.tick();
+
+    expect(logs.filter((l) => l.level === 'error')).toHaveLength(0);
+    const warn = logs.find((l) => l.level === 'warn');
+    expect(warn?.entry).toMatchObject({ job: 'refresh-fx-rates', outcome: 'PROVIDER_FAILED' });
+    await scheduler.onModuleDestroy();
+  });
+
   it('should log a lock error too, and still record the tick', async () => {
     const { scheduler, registry, logs } = build({ lock: () => Promise.reject(new Error('pool exhausted')) });
     scheduler.onModuleInit();
