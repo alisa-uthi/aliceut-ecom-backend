@@ -13,7 +13,7 @@ import { OutboxRelayModule } from './outbox/outbox-relay.module';
 import { SearchIndexModule } from './search/search-index.module';
 
 /**
- * Workers composition root. The outbox relay and the twelve search consumer groups are wired; further
+ * Workers composition root. The outbox relay and the search consumer groups are wired; further
  * consumers and schedulers are added here with the module that owns them. The process still serves HTTP, solely for /api/v1/health.
  */
 @Module({

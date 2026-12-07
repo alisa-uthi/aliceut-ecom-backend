@@ -38,8 +38,16 @@ const EXPECTED: Record<string, [string, unknown, string]> = {
 };
 
 describe('SEARCH_CONSUMER_GROUPS', () => {
-  it('should define exactly the twelve groups of the field matrix, once each', () => {
+  it('should define exactly the groups of EXPECTED, once each', () => {
     expect(SEARCH_CONSUMER_GROUPS.map((g) => g.group).sort()).toEqual(Object.keys(EXPECTED).sort());
+  });
+
+  // The docs repo is a sibling checkout: skipped where it is absent (CI), enforced on a dev machine.
+  const matrixPath = join(REPO_ROOT, '..', 'aliceut-ecom-document', 'phase-1', 'technical-design', 'consumer-field-matrix.md');
+  (existsSync(matrixPath) ? it : it.skip)('should list the same group and topic pairs as consumer-field-matrix.md section 3', () => {
+    const section = readFileSync(matrixPath, 'utf8').split(/^## 3\./m)[1]?.split(/^## 4\./m)[0] ?? '';
+    const rows = [...section.matchAll(/^\| `(search\.[\w-]+)` \| `([\w.]+)` \|/gm)].map((m) => `${m[1]} ${m[2]}`);
+    expect(rows.sort()).toEqual(SEARCH_CONSUMER_GROUPS.map((g) => `${g.group} ${g.topic}`).sort());
   });
 
   it.each(Object.entries(EXPECTED))('%s should consume its topic and make one writer call', async (group, [topic, payload, method]) => {

@@ -17,7 +17,9 @@ import type { EventPublisher } from '../outbox/outbox-relay.ports';
 const RESTART_DELAY_MS = 5000;
 
 /**
- * Hosts the twelve search consumer groups (US-P-11). Import it AFTER SearchIndexModule in the
+ * Hosts every group in `SEARCH_CONSUMER_GROUPS` (US-P-11); to add one, see the checklist on that list in
+ * `libs/search`. This module is the generic part: it builds a MessageProcessor (decode, dedupe, retry, DLQ) and a
+ * KafkaGroupConsumer per group and needs no change when a group is added. Import it AFTER SearchIndexModule in the
  * composition root: that module's `onModuleInit` creates the index, this one starts consuming in
  * `onApplicationBootstrap`.
  */

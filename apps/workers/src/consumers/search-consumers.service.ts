@@ -14,7 +14,7 @@ export interface SearchConsumersOptions {
 }
 
 /**
- * Owns the twelve search consumers. They start in `onApplicationBootstrap`, which Nest runs after
+ * Owns the search consumers (one per entry of `SEARCH_CONSUMER_GROUPS`). They start in `onApplicationBootstrap`, which Nest runs after
  * every module's `onModuleInit`, so `SearchIndexModule` has created or verified the products index
  * first. A consumer that cannot start (broker down) is retried in the background instead of
  * crashing the process, mirroring the relay's lazy connect; the health probe reports it with zero
