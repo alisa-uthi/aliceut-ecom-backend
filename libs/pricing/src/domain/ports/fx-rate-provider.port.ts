@@ -3,6 +3,8 @@ export interface UsdQuote {
   asOf: Date;
   rates: Record<string, string>;
   provider: string;
+  /** Wanted currencies the provider sent but with an unusable token; the rest of the quote is still good. */
+  skippedCodes?: string[];
 }
 
 export interface FxRateProvider {

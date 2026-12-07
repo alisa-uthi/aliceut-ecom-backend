@@ -112,7 +112,9 @@ export class RefreshFxRatesHandler {
   }
 
   private async write(quote: UsdQuote): Promise<number> {
-    const { pairs, skipped } = deriveFxPairs(quote);
+    const derived = deriveFxPairs(quote);
+    const { pairs } = derived;
+    const skipped = [...new Set([...derived.skipped, ...(quote.skippedCodes ?? [])])];
     if (skipped.length > 0) {
       this.logger.warn({ message: 'FX currencies skipped', job: JOB, correlationId: getCorrelationId(), context: { skipped } });
     }
