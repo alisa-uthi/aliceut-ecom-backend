@@ -74,7 +74,7 @@
               ],
               "default": "UNKNOWN"
             },
-            "doc": "Mirrors admin.moderation_case.removal_category, the admin.removal_category enum. Not moderation_source and not the ModerationCaseSource enum carried by listing.flagged — the case's origin and the category it was removed under are different values, and they overlap only on PROHIBITED_CATEGORY. UNKNOWN is the decode fallback: a consumer that reads it DLQs the event instead of persisting it"
+            "doc": "Mirrors admin.moderation_case.removal_category (TEXT, values per ERD § 4). Not the moderation case source and not the ModerationCaseSource vocabulary carried by listing.flagged — the case's origin and the category it was removed under are different values, and they overlap only on PROHIBITED_CATEGORY. UNKNOWN is the decode fallback: a consumer that reads it DLQs the event instead of persisting it"
           },
           {
             "name": "removal_reason_text",

@@ -65,7 +65,7 @@
               "default": "UNKNOWN"
             },
             "default": "UNKNOWN",
-            "doc": "Mirrors admin.keyword_blocklist.enforcement, the admin.blocklist_enforcement enum — the tier the term carries after this change. Carried because it is the consequence of the change and not a detail of it: an audit record saying an admin added a term, without saying whether that term now refuses listings or merely queues them for review, does not record the decision that was made. On a REMOVED change it is the tier the row held"
+            "doc": "Mirrors admin.keyword_blocklist.enforcement (TEXT, values per ERD § 4) — the tier the term carries after this change. Carried because it is the consequence of the change and not a detail of it: an audit record saying an admin added a term, without saying whether that term now refuses listings or merely queues them for review, does not record the decision that was made. On a REMOVED change it is the tier the row held"
           },
           {
             "name": "actor_user_id",

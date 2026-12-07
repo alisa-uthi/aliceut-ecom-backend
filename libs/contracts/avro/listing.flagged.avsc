@@ -76,7 +76,7 @@
               "default": "UNKNOWN"
             },
             "default": "UNKNOWN",
-            "doc": "Mirrors admin.moderation_case.source, the moderation_source enum. Not the RemovalCategory enum carried by moderation.listing.removed, which is the admin's removal category and shares only PROHIBITED_CATEGORY with this set. Buyer reports are V2 and have no symbol here. The field default is UNKNOWN, not ADMIN_MANUAL: a missing source must not read back as an admin having acted"
+            "doc": "Mirrors admin.moderation_case.source (TEXT, values per ERD § 4). Not the RemovalCategory vocabulary carried by moderation.listing.removed, which is the admin's removal category and shares only PROHIBITED_CATEGORY with this set. Buyer reports are V2 and have no symbol here. The field default is UNKNOWN, not ADMIN_MANUAL: a missing source must not read back as an admin having acted"
           },
           {
             "name": "flag_reason",
