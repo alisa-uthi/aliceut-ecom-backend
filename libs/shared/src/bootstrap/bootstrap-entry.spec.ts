@@ -61,13 +61,22 @@ describe('bootstrapEntry', () => {
   it('passes appOptions output to configureApp and runs beforeListen before listening', async () => {
     const { app, config, calls } = buildApp({ PORT: 3000, METRICS_PATH: '/m' });
     (NestFactory.create as jest.Mock).mockResolvedValue(app);
+    (configureObservability as jest.Mock).mockImplementation(() => {
+      calls.push('observability');
+      return logger;
+    });
+    (configureApp as jest.Mock).mockImplementation(() => calls.push('configureApp'));
     const beforeListen = jest.fn(() => calls.push('before'));
-    const appOptions = jest.fn(() => ({ allowedOrigins: 'http://a' }));
+    const appOptions = jest.fn(() => {
+      calls.push('appOptions');
+      return { allowedOrigins: 'http://a' };
+    });
+    const mountMetrics = jest.fn(() => calls.push('metrics'));
 
     await bootstrapEntry(RootModule, {
       portKey: 'PORT',
       metricsPathKey: 'METRICS_PATH',
-      mountMetrics: jest.fn(),
+      mountMetrics,
       appOptions,
       beforeListen,
     });
@@ -75,7 +84,7 @@ describe('bootstrapEntry', () => {
     expect(appOptions).toHaveBeenCalledWith(config);
     expect(configureApp).toHaveBeenCalledWith(app, logger, { allowedOrigins: 'http://a' });
     expect(beforeListen).toHaveBeenCalledWith(app, config);
-    expect(calls.indexOf('before')).toBeLessThan(calls.indexOf('listen'));
+    expect(calls).toEqual(['observability', 'appOptions', 'configureApp', 'metrics', 'before', 'shutdown', 'listen']);
   });
 
   it('rejects without listening when a required config key is missing', async () => {

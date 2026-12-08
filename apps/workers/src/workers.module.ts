@@ -1,7 +1,8 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
-import { HealthModule, OutboxRelayModule } from '@lib/platform';
+import { HealthModule } from '@lib/platform';
+import { OutboxRelayModule } from '@lib/platform/relay';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
 import { WORKERS_ENV_FILE_PATHS, WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';

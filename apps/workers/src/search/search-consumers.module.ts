@@ -2,14 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Kafka, logLevel } from 'kafkajs';
 
-import {
-  KafkajsEventPublisher,
-  PlatformModule,
-  PROCESSED_EVENT_STORE,
-  WorkerStateRegistry,
-  type EventPublisher,
-  type IProcessedEventStore,
-} from '@lib/platform';
+import { PlatformModule, PROCESSED_EVENT_STORE, WorkerStateRegistry, type IProcessedEventStore } from '@lib/platform';
+import { KafkajsEventPublisher, type EventPublisher } from '@lib/platform/relay';
 import { HttpProductIndexWriter, SEARCH_CONSUMER_GROUPS, type ProductIndexWriter } from '@lib/search';
 
 import { SearchConsumersService } from './search-consumers.service';

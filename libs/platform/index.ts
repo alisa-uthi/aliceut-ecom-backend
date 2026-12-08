@@ -62,15 +62,3 @@ export { MetricsRegistry, ALLOWED_LABEL_NAMES, COLLECT_ERRORS_METRIC, COLLECT_TI
 export type { GaugeOptions, MetricsResponse } from './src/metrics/metrics.registry';
 export { mountMetricsRoute } from './src/metrics/mount-metrics-route';
 export { memoizeAsync } from './src/metrics/memoize-async';
-// Outbox relay: mountable by any app (needs a TypeORM DataSource and HealthModule.forWorkers()).
-export { OutboxRelayModule } from './src/relay/outbox-relay.module';
-export { OutboxRelay } from './src/relay/outbox-relay';
-export { EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS } from './src/relay/outbox-relay.ports';
-export type { EventSerializer, OutboxRelaySettings } from './src/relay/outbox-relay.ports';
-export { AvroEventSerializer, subjectForTopic } from './src/relay/avro-event-serializer';
-export { EVENT_PUBLISHER } from './src/relay/event-publisher.port';
-export type { EventPublisher, OutboundMessage } from './src/relay/event-publisher.port';
-export { KafkajsEventPublisher, DEFAULT_KAFKA_PUBLISHER_OPTIONS } from './src/relay/kafkajs-event-publisher';
-export type { KafkaPublisherOptions } from './src/relay/kafkajs-event-publisher';
-export { isInfrastructureError, isSchemaMissingError } from './src/relay/infrastructure-error';
-export { backoffDelayMs, shouldDeferForBackoff } from './src/relay/retry-backoff';

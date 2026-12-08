@@ -22,6 +22,7 @@ module.exports = {
   moduleNameMapper: {
     '^@app/(.*)$': '<rootDir>/../../apps/api/src/$1',
     '^@workers/(.*)$': '<rootDir>/../../apps/workers/src/$1',
+    '^@lib/platform/relay$': '<rootDir>/../../libs/platform/relay',
     '^@lib/(.*)$': '<rootDir>/../../libs/$1',
   },
   setupFiles: [require.resolve('reflect-metadata')],

@@ -9,9 +9,17 @@ import { OutboxRelay } from './outbox-relay';
 import { EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRelaySettings } from './outbox-relay.ports';
 
 /**
- * Wires the relay with its real adapters. Needs a TypeORM DataSource from the composition root
- * (the app's root module) and the global WorkerStateRegistry of HealthModule.forWorkers(), which the relay
- * registers itself with on start. Config is read through ConfigService, never process.env.
+ * Wires the relay with its real adapters. Import it from `@lib/platform/relay`.
+ *
+ * Host contract (what the app mounting it must provide):
+ *  - ConfigService, global (ConfigModule.forRoot({ isGlobal: true })).
+ *  - A TypeORM DataSource (TypeOrmModule.forRoot is global).
+ *  - The global WorkerStateRegistry from HealthModule.forWorkers(), which the relay registers with on start.
+ *  - Env validated with the `outboxRelayEnvSchema()` fragment from the same entry point: SERVICE_NAME,
+ *    HEALTH_CACHE_MS, KAFKA_BROKERS, SCHEMA_REGISTRY_URL, OUTBOX_* and KAFKA_PRODUCER_RETRIES,
+ *    KAFKA_REQUEST_TIMEOUT_MS, KAFKA_CONNECTION_TIMEOUT_MS.
+ *
+ * Config is read through ConfigService, never process.env.
  */
 @Module({
   imports: [PlatformModule],

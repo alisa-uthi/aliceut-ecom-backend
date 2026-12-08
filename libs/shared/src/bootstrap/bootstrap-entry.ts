@@ -27,8 +27,8 @@ export interface BootstrapEntryOptions {
  */
 export async function bootstrapEntry(rootModule: Type<unknown>, options: BootstrapEntryOptions): Promise<INestApplication> {
   const app = await NestFactory.create(rootModule, { bufferLogs: true });
-  const config = app.get(ConfigService);
   const logger = configureObservability(app);
+  const config = app.get(ConfigService);
   configureApp(app, logger, options.appOptions?.(config));
   options.mountMetrics(app, config.getOrThrow<string>(options.metricsPathKey));
   options.beforeListen?.(app, config);

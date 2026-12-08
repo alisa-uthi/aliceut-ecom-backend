@@ -1,4 +1,4 @@
-import type { EventPublisher } from '@lib/platform';
+import type { EventPublisher } from '@lib/platform/relay';
 
 import { KafkaDeadLetterSink, type DeadLetter } from './dead-letter';
 

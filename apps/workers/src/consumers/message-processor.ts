@@ -3,13 +3,8 @@ import { setTimeout as sleepFor } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 
 import type { EventEnvelope } from '@lib/contracts';
-import {
-  backoffDelayMs,
-  handleOnce,
-  isInfrastructureError,
-  type HandleOutcome,
-  type IProcessedEventStore,
-} from '@lib/platform';
+import { handleOnce, type HandleOutcome, type IProcessedEventStore } from '@lib/platform';
+import { backoffDelayMs, isInfrastructureError } from '@lib/platform/relay';
 
 import type { DeadLetterReason, DeadLetterSink } from './dead-letter';
 import type { EnvelopeDecoder } from './envelope-decoder';
