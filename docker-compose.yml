@@ -56,6 +56,11 @@ services:
       context: .
       dockerfile: Dockerfile
       target: api
+      args:
+        ENTRY_IMAGE: api
+        HEALTH_PORT: 3000
+        HEALTH_PORT_VAR: PORT
+        SERVICE_NAME: aliceut-api
     image: aliceut-backend-api:local
     container_name: aliceut_api
     restart: unless-stopped
@@ -123,6 +128,11 @@ services:
       context: .
       dockerfile: Dockerfile
       target: workers
+      args:
+        ENTRY_IMAGE: workers
+        HEALTH_PORT: 3001
+        HEALTH_PORT_VAR: PORT_WORKERS
+        SERVICE_NAME: aliceut-workers
     image: aliceut-backend-workers:local
     container_name: aliceut_workers
     restart: unless-stopped
@@ -208,6 +218,11 @@ services:
       context: .
       dockerfile: Dockerfile
       target: pricing-fx-refresh
+      args:
+        ENTRY_IMAGE: pricing-fx-refresh
+        HEALTH_PORT: 3002
+        HEALTH_PORT_VAR: PORT_PRICING_FX_REFRESH
+        SERVICE_NAME: aliceut-pricing-fx-refresh
     image: aliceut-backend-pricing-fx-refresh:local
     container_name: aliceut_pricing_fx_refresh
     restart: unless-stopped

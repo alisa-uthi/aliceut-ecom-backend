@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
-# Multi-target backend image (docker-compose-topology 7): `--target api` | `--target workers` | `--target pricing-fx-refresh`.
-# Runtime stages copy node_modules from `prod-deps`, so devDependencies never reach an image.
+# One parameterized image per runtime entry point:
+#   docker build --target entry --build-arg ENTRY_IMAGE=<image> [--build-arg HEALTH_PORT=.. HEALTH_PORT_VAR=..] .
+# Entries come from the file tree (`node tools/ci/list-entries.mjs`); the bundle comes from `tools/ci/build-entry.mjs`.
+# The runtime stage copies node_modules from `prod-deps`, so devDependencies never reach an image.
 
 ARG NODE_VERSION=22.12.0
 FROM node:${NODE_VERSION}-alpine AS base
@@ -12,13 +14,13 @@ FROM base AS deps
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 
-# ── Build both apps through nx (tsc + tsc-alias) ──────────
-FROM deps AS build
+# ── Bundle ONE entry point (esbuild + tsc decorator metadata) ──
+FROM deps AS entry-build
+ARG ENTRY_IMAGE
 COPY . .
-RUN npx nx run-many -t build -p api workers pricing --skip-nx-cache \
- && test -f dist/apps/api/apps/api/src/main.js \
- && test -f dist/apps/workers/apps/workers/src/main.js \
- && test -f dist/apps/pricing/apps/pricing/src/schedulers/fx-refresh/main.js
+RUN test -n "${ENTRY_IMAGE}" || { echo "pass --build-arg ENTRY_IMAGE=<image> (node tools/ci/list-entries.mjs lists them)"; exit 1; } \
+ && node tools/ci/build-entry.mjs --image="${ENTRY_IMAGE}" \
+ && test -f "dist/entries/${ENTRY_IMAGE}/main.js"
 
 # ── Production dependencies only ──────────────────────────
 FROM base AS prod-deps
@@ -33,28 +35,30 @@ COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./
 USER node
 
-# ── API target ────────────────────────────────────────────
-FROM runtime AS api
-COPY --from=build --chown=node:node /app/dist/apps/api ./dist/apps/api
-ENV PORT=3000 SERVICE_NAME=aliceut-api
-EXPOSE 3000
-# Probe: GET /api/v1/health (busybox wget ships in the alpine base).
+# ── The entry image ───────────────────────────────────────
+# Holds only this entry's bundle, sourcemap and externals.json (the packages the bundle requires, for the CI smoke).
+# HEALTH_PORT is baked into the probe; the app reads its own port from env var HEALTH_PORT_VAR (same value by default).
+FROM runtime AS entry
+ARG ENTRY_IMAGE
+ARG HEALTH_PORT=3000
+ARG HEALTH_PORT_VAR=PORT
+ARG HEALTH_PATH=/api/v1/health
+ARG SERVICE_NAME
+COPY --from=entry-build --chown=node:node /app/dist/entries/${ENTRY_IMAGE}/ ./dist/
+ENV HEALTH_PORT=${HEALTH_PORT} HEALTH_PATH=${HEALTH_PATH} SERVICE_NAME=${SERVICE_NAME:-aliceut-${ENTRY_IMAGE}}
+ENV ${HEALTH_PORT_VAR}=${HEALTH_PORT}
+EXPOSE ${HEALTH_PORT}
+# One timing for every entry (the old per-target values differed: api 60s/5 retries, workers and fx-refresh 30s/3).
+# Busybox wget (no node start-up per probe) on the numeric port baked from HEALTH_PORT. HEALTHCHECK flags cannot
+# take build args, so the timing is one value.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
-  CMD wget -q --spider http://localhost:3000/api/v1/health || exit 1
-CMD ["node", "dist/apps/api/apps/api/src/main.js"]
+  CMD wget -q --spider http://127.0.0.1:${HEALTH_PORT}${HEALTH_PATH} || exit 1
+# WORKDIR stays /app so relative env-file paths (.env, apps/*/.env) resolve as before.
+CMD ["node", "--enable-source-maps", "dist/main.js"]
 
-# ── Workers target ────────────────────────────────────────
-FROM runtime AS workers
-COPY --from=build --chown=node:node /app/dist/apps/workers ./dist/apps/workers
-ENV PORT_WORKERS=3001 SERVICE_NAME=aliceut-workers
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:'+(process.env.PORT_WORKERS||3001)+'/api/v1/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
-CMD ["node", "dist/apps/workers/apps/workers/src/main.js"]
-
-# ── Pricing: FX refresh scheduler ─────────────────────────
-FROM runtime AS pricing-fx-refresh
-COPY --from=build --chown=node:node /app/dist/apps/pricing ./dist/apps/pricing
-ENV PORT_PRICING_FX_REFRESH=3002 SERVICE_NAME=aliceut-pricing-fx-refresh
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:'+(process.env.PORT_PRICING_FX_REFRESH||3002)+'/api/v1/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
-CMD ["node", "dist/apps/pricing/apps/pricing/src/schedulers/fx-refresh/main.js"]
+# ── Named aliases for docker-compose ──────────────────────
+# `target: api|workers|pricing-fx-refresh` keeps working; the image is chosen with ENTRY_IMAGE and the health
+# args, which docker-compose.yml passes. Without ENTRY_IMAGE the build fails loudly.
+FROM entry AS api
+FROM entry AS workers
+FROM entry AS pricing-fx-refresh
