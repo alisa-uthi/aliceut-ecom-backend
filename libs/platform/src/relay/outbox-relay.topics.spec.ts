@@ -1,8 +1,9 @@
-import { EventSchemaMissingError, WorkerStateRegistry } from '@lib/platform';
 
 import { FakePublisher, FakeRelayStore, FakeSerializer, brokerDown, fakeRow } from './fakes.testing';
 import { OutboxRelay } from './outbox-relay';
 import type { OutboxRelaySettings } from './outbox-relay.ports';
+import { EventSchemaMissingError } from '../errors/platform-errors';
+import { WorkerStateRegistry } from '../health/worker-state.registry';
 
 const SETTINGS: OutboxRelaySettings = {
   pollIntervalMs: 5,

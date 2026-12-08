@@ -1,9 +1,10 @@
-import { EventInfrastructureError, WorkerStateRegistry } from '@lib/platform';
 import { getCorrelationId } from '@lib/shared';
 
 import { FakePublisher, FakeRelayStore, FakeSerializer, badPayload, brokerDown, fakeRow } from './fakes.testing';
 import { OutboxRelay } from './outbox-relay';
 import type { OutboxRelaySettings } from './outbox-relay.ports';
+import { EventInfrastructureError } from '../errors/platform-errors';
+import { WorkerStateRegistry } from '../health/worker-state.registry';
 
 // The relay's loop pause uses node:timers/promises, which Jest fake timers do not patch. Route it through
 // the global setTimeout (looked up per call) so the fake clock drives it; abort rejects like the real one.

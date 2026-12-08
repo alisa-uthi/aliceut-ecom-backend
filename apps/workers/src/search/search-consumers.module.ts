@@ -2,7 +2,14 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Kafka, logLevel } from 'kafkajs';
 
-import { PlatformModule, PROCESSED_EVENT_STORE, WorkerStateRegistry, type IProcessedEventStore } from '@lib/platform';
+import {
+  KafkajsEventPublisher,
+  PlatformModule,
+  PROCESSED_EVENT_STORE,
+  WorkerStateRegistry,
+  type EventPublisher,
+  type IProcessedEventStore,
+} from '@lib/platform';
 import { HttpProductIndexWriter, SEARCH_CONSUMER_GROUPS, type ProductIndexWriter } from '@lib/search';
 
 import { SearchConsumersService } from './search-consumers.service';
@@ -12,8 +19,6 @@ import { KafkaDeadLetterSink } from '../consumers/dead-letter';
 import { AvroEnvelopeDecoder, type EnvelopeDecoder } from '../consumers/envelope-decoder';
 import { KafkaGroupConsumer, type StartableConsumer } from '../consumers/kafka-group-consumer';
 import { MessageProcessor } from '../consumers/message-processor';
-import type { EventPublisher } from '../kafka/event-publisher.port';
-import { KafkajsEventPublisher } from '../kafka/kafkajs-event-publisher';
 
 const RESTART_DELAY_MS = 5000;
 

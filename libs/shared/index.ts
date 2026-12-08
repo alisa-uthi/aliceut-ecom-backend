@@ -26,3 +26,4 @@ export * from './src/http/global-exception.filter';
 export * from './src/http/http-logging.module';
 export * from './src/openapi/openapi-dtos';
 export * from './src/openapi/api-module-tag';
+export * from './src/bootstrap/bootstrap-entry';

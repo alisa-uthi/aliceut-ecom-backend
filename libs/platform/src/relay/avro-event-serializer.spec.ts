@@ -1,7 +1,6 @@
 import type { SchemaRegistry } from '@kafkajs/confluent-schema-registry';
 
 import type { EventEnvelope } from '@lib/contracts';
-import { EventInfrastructureError, EventSchemaMissingError, EventSerializationError } from '@lib/platform';
 
 import {
   AvroEventSerializer,
@@ -9,6 +8,8 @@ import {
   SCHEMA_NEGATIVE_TTL_MS,
   subjectForTopic,
 } from './avro-event-serializer';
+import { EventInfrastructureError, EventSchemaMissingError, EventSerializationError } from '../errors/platform-errors';
+
 
 const envelope: EventEnvelope = {
   event_id: '019268ab-0000-7000-8000-000000000001',

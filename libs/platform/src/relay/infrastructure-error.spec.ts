@@ -1,6 +1,6 @@
-import { EventInfrastructureError, EventSchemaMissingError } from '@lib/platform';
-
 import { isInfrastructureError, isSchemaMissingError } from './infrastructure-error';
+import { EventInfrastructureError, EventSchemaMissingError } from '../errors/platform-errors';
+
 
 function named(name: string, extra: Record<string, unknown> = {}, message = 'x'): Error {
   const error = new Error(message);

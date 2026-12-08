@@ -3,12 +3,16 @@ import { setTimeout as sleepFor } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 
 import type { EventEnvelope } from '@lib/contracts';
-import { handleOnce, type HandleOutcome, type IProcessedEventStore } from '@lib/platform';
+import {
+  backoffDelayMs,
+  handleOnce,
+  isInfrastructureError,
+  type HandleOutcome,
+  type IProcessedEventStore,
+} from '@lib/platform';
 
 import type { DeadLetterReason, DeadLetterSink } from './dead-letter';
 import type { EnvelopeDecoder } from './envelope-decoder';
-import { isInfrastructureError } from '../kafka/infrastructure-error';
-import { backoffDelayMs } from '../kafka/retry-backoff';
 
 export type ProcessOutcome = HandleOutcome | 'DEAD_LETTERED';
 
