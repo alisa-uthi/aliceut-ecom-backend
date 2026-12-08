@@ -11,6 +11,20 @@ describe('tools/ci/build-entry.mjs bundling', () => {
   });
   afterEach(() => rmSync(out, { recursive: true, force: true }));
 
+  it.each([
+    ['search-offer-changed-consumer', false],
+    ['outbox-relay', false],
+    ['pricing-fx-refresh', false],
+    ['api', true],
+  ])('should list mongodb and ioredis as externals of %s only when it is the api (%s)', (image, isApi) => {
+    const script = join(__dirname, 'build-entry.mjs');
+    execFileSync(process.execPath, [script, `--image=${image}`], { encoding: 'utf8', cwd: join(__dirname, '..', '..') });
+    const externals = JSON.parse(readFileSync(join(__dirname, '..', '..', 'dist', 'entries', image, 'externals.json'), 'utf8')) as string[];
+
+    expect(externals.includes('mongodb')).toBe(isApi);
+    expect(externals.includes('ioredis')).toBe(isApi);
+  }, 120_000);
+
   it('emits design:paramtypes (Object for an interface) and reports external packages', () => {
     const outfile = join(out, 'main.js');
     // A child process loads the ESM script: Jest's CommonJS runtime cannot import .mjs.

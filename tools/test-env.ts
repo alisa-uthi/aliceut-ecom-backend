@@ -33,8 +33,17 @@ export function buildApiTestEnv(overrides: TestEnv = {}): TestEnv {
   };
 }
 
-export function buildWorkersTestEnv(overrides: TestEnv = {}): TestEnv {
-  return { ...COMMON, ...overrides };
+/** Only what a search consumer process reads: no Mongo. */
+export function buildSearchConsumerTestEnv(overrides: TestEnv = {}): TestEnv {
+  return {
+    NODE_ENV: COMMON['NODE_ENV']!,
+    LOG_LEVEL: COMMON['LOG_LEVEL']!,
+    DATABASE_URL: COMMON['DATABASE_URL']!,
+    KAFKA_BROKERS: COMMON['KAFKA_BROKERS']!,
+    SCHEMA_REGISTRY_URL: COMMON['SCHEMA_REGISTRY_URL']!,
+    ELASTICSEARCH_NODE: COMMON['ELASTICSEARCH_NODE']!,
+    ...overrides,
+  };
 }
 
 /** Only what the outbox-relay process reads: no Mongo or Elasticsearch. */

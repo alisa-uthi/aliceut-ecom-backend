@@ -71,8 +71,26 @@ export function packageName(spec) {
   return spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
 }
 
-/** Bundles one file; returns the npm packages the bundle requires at runtime. */
-export async function bundle({ entryFile, outfile, tsconfig = join(root, 'tsconfig.base.json'), logLevel = 'info' }) {
+// Modules only the api process uses, loaded lazily by libs/platform (HealthModule.forApi imports them on demand). Esbuild
+// still bundles a lazy import, which would make every consumer, relay and scheduler image require (and ship) the MongoDB
+// and Redis clients. Every other entry gets a stub that fails loudly if it were ever called.
+export const API_ONLY_MODULES = /[\\/]api-probe-factories(\.ts)?$/;
+
+export function omitModules(filter) {
+  return {
+    name: 'omit-api-only-modules',
+    setup(b) {
+      b.onResolve({ filter }, (args) => ({ path: args.path, namespace: 'omitted-api-only' }));
+      b.onLoad({ filter: /.*/, namespace: 'omitted-api-only' }, (args) => ({
+        contents: `exports.buildApiProbes = () => { throw new Error('${args.path} is not bundled in this entry (api only)'); };`,
+        loader: 'js',
+      }));
+    },
+  };
+}
+
+/** Bundles one file; returns the npm packages the bundle requires at runtime. `omit` is a RegExp of import specifiers to stub out. */
+export async function bundle({ entryFile, outfile, tsconfig = join(root, 'tsconfig.base.json'), logLevel = 'info', omit }) {
   const result = await build({
     entryPoints: [entryFile],
     outfile,
@@ -85,7 +103,7 @@ export async function bundle({ entryFile, outfile, tsconfig = join(root, 'tsconf
     packages: 'external',
     tsconfig,
     metafile: true,
-    plugins: [tscWithMetadata(readCompilerOptions(tsconfig))],
+    plugins: [...(omit ? [omitModules(omit)] : []), tscWithMetadata(readCompilerOptions(tsconfig))],
     logLevel,
   });
   const builtin = new Set([...builtinModules, ...builtinModules.map((m) => `node:${m}`)]);
@@ -111,7 +129,7 @@ if (isMain) {
     process.exit(2);
   }
   const outfile = join(root, 'dist', 'entries', image, 'main.js');
-  const externals = await bundle({ entryFile: join(root, entry.mainPath), outfile });
+  const externals = await bundle({ entryFile: join(root, entry.mainPath), outfile, omit: image === 'api' ? undefined : API_ONLY_MODULES });
   await writeFile(join(dirname(outfile), 'externals.json'), `${JSON.stringify(externals)}
 `);
   console.log(`  ${externals.length} external packages -> externals.json`);

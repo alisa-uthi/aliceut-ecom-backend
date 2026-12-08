@@ -1,6 +1,6 @@
 /**
  * Outbox types (US-P-10). OutboxService persists these inside the caller's transaction; the relay
- * runs in apps/workers behind IOutboxRelayStore. This file touches no database.
+ * runs in apps/outbox-relay behind IOutboxRelayStore. This file touches no database.
  *
  * `OutboxRecord` mirrors data-model-erd.md `platform.outbox_event`: eleven NOT NULL columns the
  * insert must name (`aggregate_type`, `aggregate_id`, `topic`, `key`, `event_type`,

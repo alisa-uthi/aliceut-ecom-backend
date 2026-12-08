@@ -7,7 +7,7 @@ module.exports = {
   ignores: [(message) => /^merge: \S+ into \S+/.test(message)],
   rules: {
     'type-enum': [2, 'always', ['feat', 'fix', 'refactor', 'test', 'docs', 'style', 'chore', 'ci', 'perf']],
-    'scope-enum': [1, 'always', ['auth', 'catalog', 'order', 'cart', 'pricing', 'inventory', 'identity', 'seller', 'admin', 'notifications', 'search', 'workers', 'outbox-relay', 'platform', 'api', 'database', 'infra', 'docs']],
+    'scope-enum': [1, 'always', ['auth', 'catalog', 'order', 'cart', 'pricing', 'inventory', 'identity', 'seller', 'admin', 'notifications', 'search', 'outbox-relay', 'platform', 'api', 'database', 'infra', 'docs']],
     'subject-case': [2, 'never', ['start-case', 'pascal-case', 'upper-case']],
     'subject-max-length': [2, 'always', 100],
   },

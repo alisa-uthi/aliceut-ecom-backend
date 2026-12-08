@@ -41,25 +41,31 @@ const CASES = {
   sharedImportsDomain: { dir: 'libs/shared/src', specifier: '@lib/catalog' },
   pricingDeepPricing: { dir: 'apps/api/src', specifier: '@pricing/persistence/pricing.typeorm-repository' },
   pricingHttpFromApi: { dir: 'apps/api/src', specifier: '@pricing/http' },
-  pricingImportsWorkers: { dir: 'apps/pricing/src/http', specifier: '@workers/main' },
+  pricingImportsSearchHttp: { dir: 'apps/pricing/src/http', specifier: '@search/http' },
   pricingImportsApi: { dir: 'apps/pricing/src/http', specifier: '@app/main' },
-  pricingImportsSearch: { dir: 'apps/pricing/src/http', specifier: '@lib/search' },
-  pricingRelativeEscape: { dir: 'apps/pricing/src/http/x/y', specifier: '../../../../workers/src/main' },
+  pricingImportsOrders: { dir: 'apps/pricing/src/http', specifier: '@lib/orders' },
+  pricingRelativeEscape: { dir: 'apps/pricing/src/http/x/y', specifier: '../../../../search/src/main' },
   pricingDeepLib: { dir: 'apps/pricing/src/http', specifier: '@lib/platform/src/health/describe-error' },
   pricingBarrelOk: { dir: 'apps/pricing/src/http', specifier: '@lib/shared' },
-  pricingDomainImportsSearch: { dir: 'apps/pricing/src/domain', specifier: '@lib/search' },
-  workersImportsPricing: { dir: 'apps/workers/src', specifier: '@pricing/http' },
-  workersImportsApi: { dir: 'apps/workers/src', specifier: '@app/main' },
-  apiImportsWorkers: { dir: 'apps/api/src', specifier: '@workers/main' },
+  pricingDomainImportsOrders: { dir: 'apps/pricing/src/domain', specifier: '@lib/orders' },
+  searchImportsPricing: { dir: 'apps/search/src/consumers/x', specifier: '@pricing/http' },
+  searchImportsApi: { dir: 'apps/search/src/http', specifier: '@app/main' },
+  searchImportsOutboxRelay: { dir: 'apps/search/src/consumers/x', specifier: '@outbox-relay/main' },
+  searchImportsOrders: { dir: 'apps/search/src/index', specifier: '@lib/orders' },
+  searchRelativeEscape: { dir: 'apps/search/src/http/x/y', specifier: '../../../../pricing/src/main' },
+  searchDeepLib: { dir: 'apps/search/src/http', specifier: '@lib/platform/src/health/describe-error' },
+  searchBarrelOk: { dir: 'apps/search/src/consumers/x', specifier: '@lib/platform/consumer' },
+  searchHttpFromApi: { dir: 'apps/api/src', specifier: '@search/http' },
+  searchDeepSearch: { dir: 'apps/api/src', specifier: '@search/consumers/offer-changed/main' },
+  searchImportedByLib: { dir: 'libs/orders/src', specifier: '@search/http' },
   outboxRelayImportsPricing: { dir: 'apps/outbox-relay/src', specifier: '@pricing/http' },
-  outboxRelayImportsWorkers: { dir: 'apps/outbox-relay/src', specifier: '@workers/main' },
+  outboxRelayImportsSearchHttp: { dir: 'apps/outbox-relay/src', specifier: '@search/http' },
   outboxRelayImportsApi: { dir: 'apps/outbox-relay/src', specifier: '@app/main' },
-  outboxRelayImportsSearch: { dir: 'apps/outbox-relay/src', specifier: '@lib/search' },
-  outboxRelayRelativeEscape: { dir: 'apps/outbox-relay/src/health/x', specifier: '../../../../workers/src/main' },
+  outboxRelayImportsOrders: { dir: 'apps/outbox-relay/src', specifier: '@lib/orders' },
+  outboxRelayRelativeEscape: { dir: 'apps/outbox-relay/src/health/x', specifier: '../../../../search/src/main' },
   outboxRelayBarrelOk: { dir: 'apps/outbox-relay/src', specifier: '@lib/platform/relay' },
   apiImportsOutboxRelay: { dir: 'apps/api/src', specifier: '@outbox-relay/main' },
   pricingImportsOutboxRelay: { dir: 'apps/pricing/src/http', specifier: '@outbox-relay/main' },
-  workersImportsOutboxRelay: { dir: 'apps/workers/src', specifier: '@outbox-relay/main' },
   libImportsOutboxRelay: { dir: 'libs/orders/src', specifier: '@outbox-relay/main' },
 } as const satisfies Record<string, Fixture>;
 
@@ -150,19 +156,21 @@ describe('module boundary lint', () => {
     expect(reported.sharedImportsDomain.join(' ')).toContain('domain module');
   });
 
-  it('should ban every @pricing path from apps/api except @pricing/http', () => {
-    expect(reported.pricingDeepPricing.join(' ')).toContain('only @pricing/http');
+  it('should ban every @pricing and @search path from apps/api except their http entries', () => {
+    expect(reported.pricingDeepPricing.join(' ')).toContain('only @pricing/http and @search/http');
     expect(reported.pricingHttpFromApi).toEqual([]);
+    expect(reported.searchDeepSearch.join(' ')).toContain('only @pricing/http and @search/http');
+    expect(reported.searchHttpFromApi).toEqual([]);
   });
 
   it('should keep apps/pricing off the other apps', () => {
-    expect(reported.pricingImportsWorkers.join(' ')).toContain('apps/pricing must not import another app');
+    expect(reported.pricingImportsSearchHttp.join(' ')).toContain('apps/pricing must not import another app');
     expect(reported.pricingImportsApi.join(' ')).toContain('apps/pricing must not import another app');
   });
 
   it('should keep apps/pricing off the domain libs, in http and in domain/', () => {
-    expect(reported.pricingImportsSearch.join(' ')).toContain('domain lib');
-    expect(reported.pricingDomainImportsSearch.join(' ')).toContain('domain lib');
+    expect(reported.pricingImportsOrders.join(' ')).toContain('domain lib');
+    expect(reported.pricingDomainImportsOrders.join(' ')).toContain('domain lib');
   });
 
   it('should reject a relative escape and a deep lib import inside apps/pricing, and accept a lib barrel', () => {
@@ -171,25 +179,33 @@ describe('module boundary lint', () => {
     expect(reported.pricingBarrelOk).toEqual([]);
   });
 
-  it('should keep apps/workers off pricing and api, and apps/api off workers', () => {
-    expect(reported.workersImportsPricing.join(' ')).toContain('apps/workers must not import another app');
-    expect(reported.workersImportsApi.join(' ')).toContain('apps/workers must not import another app');
-    expect(reported.apiImportsWorkers.join(' ')).toContain('only @pricing/http');
+  it('should keep apps/search off every other app, the domain libs and relative escapes, and accept the platform consumer entry', () => {
+    expect(reported.searchImportsPricing.join(' ')).toContain('apps/search must not import another app');
+    expect(reported.searchImportsApi.join(' ')).toContain('apps/search must not import another app');
+    expect(reported.searchImportsOutboxRelay.join(' ')).toContain('apps/search must not import another app');
+    expect(reported.searchImportsOrders.join(' ')).toContain('domain lib');
+    expect(reported.searchRelativeEscape.join(' ')).toContain('sibling');
+    expect(reported.searchDeepLib.join(' ')).toContain('barrel');
+    expect(reported.searchBarrelOk).toEqual([]);
+  });
+
+  it('should keep every lib off apps/search', () => {
+    expect(reported.searchImportedByLib.join(' ')).toContain('apps');
   });
 
   it('should keep apps/outbox-relay off every other app, the domain libs and relative escapes', () => {
     expect(reported.outboxRelayImportsPricing.join(' ')).toContain('apps/outbox-relay must not import another app');
-    expect(reported.outboxRelayImportsWorkers.join(' ')).toContain('apps/outbox-relay must not import another app');
+    expect(reported.outboxRelayImportsSearchHttp.join(' ')).toContain('apps/outbox-relay must not import another app');
     expect(reported.outboxRelayImportsApi.join(' ')).toContain('apps/outbox-relay must not import another app');
-    expect(reported.outboxRelayImportsSearch.join(' ')).toContain('domain lib');
+    expect(reported.outboxRelayImportsOrders.join(' ')).toContain('domain lib');
     expect(reported.outboxRelayRelativeEscape.join(' ')).toContain('sibling');
     expect(reported.outboxRelayBarrelOk).toEqual([]);
   });
 
   it('should keep every other app and every lib off apps/outbox-relay', () => {
-    expect(reported.apiImportsOutboxRelay.join(' ')).toContain('only @pricing/http');
+    expect(reported.apiImportsOutboxRelay.join(' ')).toContain('only @pricing/http and @search/http');
     expect(reported.pricingImportsOutboxRelay.join(' ')).toContain('apps/pricing must not import another app');
-    expect(reported.workersImportsOutboxRelay.join(' ')).toContain('apps/workers must not import another app');
+    expect(reported.searchImportsOutboxRelay.join(' ')).toContain('apps/search must not import another app');
     expect(reported.libImportsOutboxRelay.join(' ')).toContain('apps');
   });
 });

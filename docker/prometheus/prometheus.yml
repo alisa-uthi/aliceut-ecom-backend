@@ -1,6 +1,6 @@
 # Targets and path are literals: Prometheus does no env substitution in this file
-# (docker-compose-topology 10). Change PORT / PORT_WORKERS / PORT_OUTBOX_RELAY / PORT_PRICING_FX_REFRESH / METRICS_PATH => edit here.
-# These are container-network addresses; they are down while api/workers/outbox-relay/pricing-fx-refresh run
+# (docker-compose-topology 10). Change PORT / PORT_SEARCH_CONSUMER / PORT_OUTBOX_RELAY / PORT_PRICING_FX_REFRESH / METRICS_PATH => edit here.
+# These are container-network addresses; they are down while api/search consumers/outbox-relay/pricing-fx-refresh run
 # on the host (nx serve) rather than as containers, which is expected.
 global:
   scrape_interval: 15s
@@ -14,10 +14,65 @@ scrape_configs:
     static_configs:
       - targets: ['api:3000']
 
-  - job_name: workers
+  - job_name: search-product-changed-consumer
     metrics_path: /metrics
     static_configs:
-      - targets: ['workers:3001']
+      - targets: ['search-product-changed-consumer:3010']
+
+  - job_name: search-offer-changed-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-offer-changed-consumer:3010']
+
+  - job_name: search-inventory-changed-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-inventory-changed-consumer:3010']
+
+  - job_name: search-reservation-expired-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-reservation-expired-consumer:3010']
+
+  - job_name: search-seller-suspended-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-seller-suspended-consumer:3010']
+
+  - job_name: search-seller-reinstated-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-seller-reinstated-consumer:3010']
+
+  - job_name: search-suspension-expired-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-suspension-expired-consumer:3010']
+
+  - job_name: search-seller-profile-changed-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-seller-profile-changed-consumer:3010']
+
+  - job_name: search-listing-flagged-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-listing-flagged-consumer:3010']
+
+  - job_name: search-listing-removed-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-listing-removed-consumer:3010']
+
+  - job_name: search-listing-soft-deleted-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-listing-soft-deleted-consumer:3010']
+
+  - job_name: search-fx-rate-updated-consumer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['search-fx-rate-updated-consumer:3010']
 
   - job_name: pricing-fx-refresh
     metrics_path: /metrics

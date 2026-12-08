@@ -23,10 +23,10 @@ const moneyRules = [
   { selector: `Identifier[name=${MONEY_NAME}] > TSTypeAnnotation TSUnionType > TSNumberKeyword`, message: MONEY_MESSAGE },
 ];
 
-const APPS_PATTERN = { group: ['@app/*', '@workers/*', '@pricing/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
+const APPS_PATTERN = { group: ['@app/*', '@search/*', '@pricing/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
 const DOMAIN_MODULES_PATTERN = {
   // '@lib/platform*' covers the barrel and the '@lib/platform/relay' entry: shared must not depend on platform.
-  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*', '@lib/platform*'],
+  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*', '@lib/platform*'],
   message: 'shared and contracts must never import a domain module.',
 };
 // Cross-module access goes through a lib's index.ts only (module-architecture 7 and 9.2): no
@@ -46,20 +46,20 @@ const FRAMEWORK_PATTERN = {
 };
 
 const DOMAIN_LIB_BARRELS_PATTERN = {
-  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*'],
+  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*'],
   message: 'A domain app must not import another domain lib. Talk through libs/contracts, Kafka events or HTTP.',
 };
-const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@workers/**', '@outbox-relay/**'], message: 'apps/pricing must not import another app.' };
-const OTHER_APPS_FROM_WORKERS = { group: ['@app/**', '@pricing/**', '@outbox-relay/**'], message: 'apps/workers must not import another app.' };
-const OTHER_APPS_FROM_OUTBOX_RELAY = { group: ['@app/**', '@pricing/**', '@workers/**'], message: 'apps/outbox-relay must not import another app.' };
-// apps/api is the composition root: it may import one thing from the pricing app, its http entry.
+const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@search/**', '@outbox-relay/**'], message: 'apps/pricing must not import another app.' };
+const OTHER_APPS_FROM_SEARCH = { group: ['@app/**', '@pricing/**', '@outbox-relay/**'], message: 'apps/search must not import another app.' };
+const OTHER_APPS_FROM_OUTBOX_RELAY = { group: ['@app/**', '@pricing/**', '@search/**'], message: 'apps/outbox-relay must not import another app.' };
+// apps/api is the composition root: it may import one thing from each domain app, its http entry.
 const OTHER_APPS_FROM_API = {
-  group: ['@workers/**', '@outbox-relay/**', '@pricing/**', '!@pricing/http'],
-  message: 'apps/api may import only @pricing/http from another app, never @workers/*, @outbox-relay/* or a deeper @pricing/* path.',
+  group: ['@outbox-relay/**', '@pricing/**', '!@pricing/http', '@search/**', '!@search/http'],
+  message: 'apps/api may import only @pricing/http and @search/http from another app, never @outbox-relay/* or a deeper @pricing/* or @search/* path.',
 };
 const PER_APP = [
   { files: ['apps/pricing/**/*.ts'], extra: [OTHER_APPS_FROM_PRICING, DOMAIN_LIB_BARRELS_PATTERN] },
-  { files: ['apps/workers/**/*.ts'], extra: [OTHER_APPS_FROM_WORKERS] },
+  { files: ['apps/search/**/*.ts'], extra: [OTHER_APPS_FROM_SEARCH, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/outbox-relay/**/*.ts'], extra: [OTHER_APPS_FROM_OUTBOX_RELAY, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/api/**/*.ts'], extra: [OTHER_APPS_FROM_API] },
 ];
@@ -96,7 +96,7 @@ export default tseslint.config(
           pathGroups: [
             { pattern: '@app/**', group: 'internal' },
             { pattern: '@lib/**', group: 'internal' },
-            { pattern: '@workers/**', group: 'internal' },
+            { pattern: '@search/**', group: 'internal' },
             { pattern: '@outbox-relay/**', group: 'internal' },
           ],
           pathGroupsExcludedImportTypes: ['builtin'],

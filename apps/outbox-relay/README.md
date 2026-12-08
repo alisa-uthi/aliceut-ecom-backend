@@ -13,4 +13,4 @@ One image (`outbox-relay`), one Nest process on port 3003 (`PORT_OUTBOX_RELAY`).
 | `src/health/` | `GET /api/v1/health`: Postgres, Kafka and Schema Registry (fatal) plus the relay's lock and backlog (non-fatal). |
 | `src/metrics/` | The four `aliceut_outbox_*` gauges. |
 
-The relay code itself (`OutboxRelay`, the store, the Avro serializer and the Kafka publisher) lives in `libs/platform` and is imported through `@lib/platform/relay`. `apps/workers` no longer hosts a relay.
+The relay code itself (`OutboxRelay`, the store, the Avro serializer and the Kafka publisher) lives in `libs/platform` and is imported through `@lib/platform/relay`. No other app hosts a relay.

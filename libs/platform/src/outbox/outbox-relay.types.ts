@@ -1,5 +1,5 @@
 /**
- * What the relay (apps/workers) may do to platform.outbox_event. The relay holds no SQL: only
+ * What the relay (apps/outbox-relay) may do to platform.outbox_event. The relay holds no SQL: only
  * `platform` touches platform.* tables (sole-writer), so the claim, the status updates and the
  * backlog read all live behind this port.
  */

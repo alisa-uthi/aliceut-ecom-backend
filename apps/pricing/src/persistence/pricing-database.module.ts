@@ -7,7 +7,7 @@ export const PRICING_FX_REFRESH_APPLICATION_NAME = 'aliceut-pricing-fx-refresh';
 
 /**
  * The fx-refresh process's one TypeORM DataSource, global so `platform` can inject it. Same configuration as the
- * workers DataSource: `synchronize` false, no entity (raw SQL only), per-session statement and idle-in-transaction
+ * outbox-relay and search DataSources: `synchronize` false, no entity (raw SQL only), per-session statement and idle-in-transaction
  * limits so a hung statement cannot hold the job's advisory lock, an explicit pool and a bounded connect.
  */
 @Global()

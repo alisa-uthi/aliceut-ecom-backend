@@ -13,7 +13,7 @@ import type {
 /** Key of the relay's advisory lock, hashed with `hashtext` as every other job (cleanup-jobs.md). */
 export const OUTBOX_RELAY_LOCK_KEY = 'outbox-relay';
 
-/** SQL mirror of `backoffDelayMs` in apps/workers: base * 2^(attempts-1), capped (exponent clamped). */
+/** SQL mirror of `backoffDelayMs` in libs/platform (relay/retry-backoff): base * 2^(attempts-1), capped (exponent clamped). */
 const backoffMs = (alias: string): string =>
   `LEAST($3::float8, $2::float8 * power(2, LEAST(${alias}.attempt_count - 1, 30)))`;
 const elapsedMs = (alias: string): string => `(EXTRACT(EPOCH FROM (now() - ${alias}.updated_at)) * 1000)`;

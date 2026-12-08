@@ -5,13 +5,14 @@ Nothing in the API writes `product.changed` or `offer.changed` yet, so this walk
 ## 1. Start the stack
 
 ```bash
-docker compose up -d --build
-docker compose logs -f workers outbox-relay
+docker compose --profile search up -d --build
+docker compose logs -f outbox-relay search-product-changed-consumer search-offer-changed-consumer
+# every consumer is its own service: `docker compose logs -f $(docker compose --profile search config --services | grep -- -consumer)` follows all twelve
 ```
 
-Wait for `products index created` (or `verified`) and then twelve `search consumer started` lines. Press Ctrl+C to leave the log. After a restart the first group can start within seconds while the other eleven take up to about 20 seconds to join, so wait for all twelve. `docker compose ps` should show `kafka-init` and `schema-init` as exited 0: they provision the topics (including every `<group>.dlq`) and register the Avro schemas.
+Each of the twelve `search-<topic>-consumer` services logs `products index created` (once, by whichever starts first, under a Postgres advisory lock) or `verified`, then `search consumer started`. Press Ctrl+C to leave the log. After a restart the groups join within seconds to about 20 seconds, so wait until all twelve services are healthy (`docker compose ps`). `docker compose ps` should show `kafka-init` and `schema-init` as exited 0: they provision the topics (including every `<group>.dlq`) and register the Avro schemas.
 
-`workers` publishes no host port, so read its health from inside the container: `docker exec aliceut_workers node -e "require('http').get('http://localhost:3001/api/v1/health', r => { let b=''; r.on('data', c => b += c); r.on('end', () => console.log(r.statusCode, b)) })"`. The `consumers` check lists the twelve groups with `assignedPartitions`.
+The consumers publish no host port, so read a consumer's health from inside its container: `docker exec aliceut_search_offer_changed_consumer node -e "require('http').get('http://localhost:3010/api/v1/health', r => { let b=''; r.on('data', c => b += c); r.on('end', () => console.log(r.statusCode, b)) })"`. The `consumers` check lists that process's one group with `assignedPartitions`.
 
 Git Bash on Windows rewrites paths that start with `/`, so put `MSYS_NO_PATHCONV=1` before any `docker compose exec ... /opt/kafka/bin/...` command below (for example `MSYS_NO_PATHCONV=1 docker compose exec kafka /opt/kafka/bin/kafka-topics.sh ...`); otherwise the path becomes `C:/Program Files/Git/opt/...`.
 
@@ -39,7 +40,7 @@ Expect `title` "Seed Headphones", two entries in `offers`, `in_stock: true`, and
 
 ## 3. Walk the other behaviours
 
-The index mapping lives in the workers image. After pulling this change, rebuild it with `docker compose up -d --build workers`, delete the old local index once with `curl -s -X DELETE localhost:9200/products`, and the new image's start-up recreates it. A bare `docker compose restart workers` does not pick up code changes (see Reset).
+The index mapping lives in the search consumer images. After pulling this change, rebuild them with `docker compose --profile search up -d --build $(docker compose --profile search config --services | grep -- -consumer)`, delete the old local index once with `curl -s -X DELETE localhost:9200/products`, and the next consumer start-up recreates it. A bare `docker compose restart` does not pick up code changes (see Reset).
 
 | Command | Expect in the document |
 |---|---|
@@ -95,7 +96,7 @@ If the `poison` scenario was seeded earlier, `--replay` resets that row too and 
 npm run search:seed-events -- --scenario poison
 ```
 
-The payload satisfies the Avro schema (so the relay publishes it) but has no `LIST` price, so the consumer cannot index it. The workers log shows `search consumer dead-lettered a message`, and the original bytes are on the group's DLQ with the reason in headers:
+The payload satisfies the Avro schema (so the relay publishes it) but has no `LIST` price, so the consumer cannot index it. The `search-offer-changed-consumer` log shows `search consumer dead-lettered a message`, and the original bytes are on the group's DLQ with the reason in headers:
 
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 \
@@ -117,7 +118,7 @@ npm run search:seed-events -- --scenario suspend
 In a second terminal (or after pressing Ctrl+C), follow the logs. Expect `search consumer attempt failed; retrying` with growing waits:
 
 ```bash
-docker compose logs -f workers
+docker compose logs -f search-suspension-expired-consumer search-seller-suspended-consumer
 ```
 
 Start Elasticsearch again:
@@ -130,19 +131,21 @@ Once Elasticsearch is healthy the message is applied without being dead-lettered
 
 ## Reset
 
-The mapping lives in the workers image, so a change to it needs a rebuild: a bare `docker compose restart workers` does NOT pick up code changes. After the ordering-guard change the `products` mapping gained `seller_active_at`, `available_qty_at` and `status_at`, and an index created before that fails the workers' start-up drift check, by design (the bootstrap never edits a live mapping). Once, rebuild the image, delete the old index, and the new image's start-up recreates it:
+The mapping lives in the search consumer images, so a change to it needs a rebuild: a bare `docker compose restart` does NOT pick up code changes. After the ordering-guard change the `products` mapping gained `seller_active_at`, `available_qty_at` and `status_at`, and an index created before that fails every consumer's start-up drift check, by design (the bootstrap never edits a live mapping). Once, rebuild the image, delete the old index, and the new image's start-up recreates it:
 
 ```bash
-docker compose up -d --build workers
+CONSUMERS=$(docker compose --profile search config --services | grep -- -consumer)
+docker compose stop $CONSUMERS
+docker compose build $CONSUMERS
 curl -s -X DELETE localhost:9200/products
-docker compose restart workers
+docker compose --profile search up -d $CONSUMERS
 ```
 
 The general reset (no code change) is the same delete followed by a restart:
 
 ```bash
-curl -s -X DELETE localhost:9200/products   # workers recreate it on next start
-docker compose restart workers
+curl -s -X DELETE localhost:9200/products   # the next consumer to start recreates it
+docker compose restart $(docker compose --profile search config --services | grep -- -consumer)
 ```
 
-To replay everything into a fresh index, also delete the group offsets: stop `workers`, then `docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --delete --group search.product-changed` (repeat per group), and delete the group's rows from `platform.processed_event`.
+To replay everything into a fresh index, also delete the group offsets: stop the consumer services, then `docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 --delete --group search.product-changed` (repeat per group), and delete the group's rows from `platform.processed_event`.

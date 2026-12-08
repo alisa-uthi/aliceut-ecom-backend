@@ -48,7 +48,7 @@ COPY --from=entry-build --chown=node:node /app/dist/entries/${ENTRY_IMAGE}/ ./di
 ENV HEALTH_PORT=${HEALTH_PORT} HEALTH_PATH=${HEALTH_PATH} SERVICE_NAME=${SERVICE_NAME:-aliceut-${ENTRY_IMAGE}}
 ENV ${HEALTH_PORT_VAR}=${HEALTH_PORT}
 EXPOSE ${HEALTH_PORT}
-# One timing for every entry (the old per-target values differed: api 60s/5 retries, workers and fx-refresh 30s/3).
+# One timing for every entry (the old per-target values differed: api 60s/5 retries, the others 30s/3).
 # Busybox wget (no node start-up per probe) on the numeric port baked from HEALTH_PORT. HEALTHCHECK flags cannot
 # take build args, so the timing is one value.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
@@ -57,9 +57,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
 CMD ["node", "--enable-source-maps", "dist/main.js"]
 
 # ── Named aliases for docker-compose ──────────────────────
-# `target: api|workers|pricing-fx-refresh|outbox-relay` keeps working; the image is chosen with ENTRY_IMAGE and the health
+# `target: api|pricing-fx-refresh|outbox-relay` keeps working (the search consumers use `target: entry` with their own ENTRY_IMAGE); the image is chosen with ENTRY_IMAGE and the health
 # args, which docker-compose.yml passes. Without ENTRY_IMAGE the build fails loudly.
 FROM entry AS api
-FROM entry AS workers
 FROM entry AS pricing-fx-refresh
 FROM entry AS outbox-relay

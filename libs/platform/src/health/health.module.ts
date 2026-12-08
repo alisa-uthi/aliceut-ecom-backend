@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
 import { HEALTH_OPTIONS, HEALTH_PROBES, type DependencyProbe, type HealthOptions } from './health.types';
-import { buildApiProbes, buildRelayProbes, buildSchedulerProbes, buildWorkersProbes } from './probe-factories';
+import { buildConsumerProbes, buildRelayProbes, buildSchedulerProbes } from './probe-factories';
 import { WorkerStateRegistry } from './worker-state.registry';
 
 const DEFAULT_PROBE_TIMEOUT_MS = 2000;
@@ -24,7 +24,7 @@ const optionsProvider: Provider = { provide: HEALTH_OPTIONS, useFactory: healthO
 
 /**
  * Wires the health probe (api-design/health.md). `forApi` serves the api `HealthController`;
- * `forWorkers` and `forRelay` only provide the service and the state registry: the workers app owns its own
+ * `forConsumer`, `forRelay` and `forScheduler` only provide the service and the state registry: each entry owns its own
  * controller (a deliberately distinct class). `withProbes` is the test seam: it replaces the real
  * adapters with fakes and touches no infrastructure.
  */
@@ -38,8 +38,10 @@ export class HealthModule {
         optionsProvider,
         {
           provide: HEALTH_PROBES,
-          useFactory: (config: ConfigService, options: HealthOptions): DependencyProbe[] =>
-            buildApiProbes({
+          // Imported on demand: only the api process builds these probes, so the others never load the MongoDB and Redis clients.
+          useFactory: async (config: ConfigService, options: HealthOptions): Promise<DependencyProbe[]> => {
+            const { buildApiProbes } = await import('./api-probe-factories');
+            return buildApiProbes({
               ...options,
               databaseUrl: config.getOrThrow<string>('DATABASE_URL'),
               redisUrl: config.get<string>('REDIS_URL'),
@@ -50,7 +52,8 @@ export class HealthModule {
               kafkaBrokers: config.getOrThrow<string>('KAFKA_BROKERS'),
               schemaRegistryUrl: config.getOrThrow<string>('SCHEMA_REGISTRY_URL'),
               minioEndpoint: config.getOrThrow<string>('MINIO_ENDPOINT'),
-            }),
+            });
+          },
           inject: [ConfigService, HEALTH_OPTIONS],
         },
         HealthService,
@@ -60,12 +63,12 @@ export class HealthModule {
   }
 
   /**
-   * Global, and imported exactly once by the workers composition root: every `forWorkers()` call
-   * builds a distinct dynamic module with its OWN WorkerStateRegistry, so the consumers
-   * and the metrics must all reach the one the health probe reads through the global scope, never
-   * by importing this module a second time.
+   * For a Kafka consumer process: Postgres, Kafka, the Schema Registry and Elasticsearch (all fatal) plus the consumer groups'
+   * state. Global, and imported exactly once by the entry's root module: every `forConsumer()` call builds a distinct dynamic
+   * module with its OWN WorkerStateRegistry, so the consumers and the metrics must reach the one the probe reads through the
+   * global scope, never by importing this module a second time. The entry owns its own controller.
    */
-  static forWorkers(): DynamicModule {
+  static forConsumer(): DynamicModule {
     return {
       module: HealthModule,
       global: true,
@@ -75,17 +78,14 @@ export class HealthModule {
         {
           provide: HEALTH_PROBES,
           useFactory: (config: ConfigService, options: HealthOptions, registry: WorkerStateRegistry): DependencyProbe[] =>
-            buildWorkersProbes(
+            buildConsumerProbes(
               {
                 ...options,
                 databaseUrl: config.getOrThrow<string>('DATABASE_URL'),
-                mongodbUri: config.getOrThrow<string>('MONGODB_URI'),
                 elasticsearchNode: config.getOrThrow<string>('ELASTICSEARCH_NODE'),
                 kafkaBrokers: config.getOrThrow<string>('KAFKA_BROKERS'),
                 schemaRegistryUrl: config.getOrThrow<string>('SCHEMA_REGISTRY_URL'),
-                minioEndpoint: config.getOrThrow<string>('MINIO_ENDPOINT'),
-                smtpHost: config.getOrThrow<string>('SMTP_HOST'),
-                smtpPort: config.getOrThrow<number>('SMTP_PORT'),
+                clientId: `${config.getOrThrow<string>('SERVICE_NAME')}-health`,
               },
               registry,
             ),
