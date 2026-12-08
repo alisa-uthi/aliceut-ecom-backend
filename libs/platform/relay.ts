@@ -5,7 +5,7 @@ export { OutboxRelayModule } from './src/relay/outbox-relay.module';
 export { OutboxRelay } from './src/relay/outbox-relay';
 export { EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS } from './src/relay/outbox-relay.ports';
 export type { EventSerializer, OutboxRelaySettings } from './src/relay/outbox-relay.ports';
-export { outboxRelayEnvSchema } from './src/relay/outbox-relay.env';
+export { outboxRelayEnvSchema, kafkaProducerEnvSchema } from './src/relay/outbox-relay.env';
 export { AvroEventSerializer, subjectForTopic } from './src/relay/avro-event-serializer';
 export { EVENT_PUBLISHER } from './src/relay/event-publisher.port';
 export type { EventPublisher, OutboundMessage } from './src/relay/event-publisher.port';

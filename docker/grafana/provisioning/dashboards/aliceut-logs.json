@@ -22,7 +22,7 @@
         "label": "service",
         "description": "Which app emitted the line.",
         "type": "custom",
-        "query": "aliceut-api,aliceut-workers",
+        "query": "aliceut-api,aliceut-workers,aliceut-outbox-relay,aliceut-pricing-fx-refresh",
         "includeAll": true,
         "allValue": ".+",
         "multi": true,
@@ -817,7 +817,7 @@
       "id": 13,
       "type": "table",
       "title": "Outbox relay (publish failures and warnings)",
-      "description": "One row per relay log line from the workers service: the event, its payload (masked and size-capped like HTTP bodies), attempts, whether the row went terminal (FAILED) and the error. Click a correlationId to filter every table by it; click an eventId to search every log line that mentions it.",
+      "description": "One row per relay log line from the outbox-relay service: the event, its payload (masked and size-capped like HTTP bodies), attempts, whether the row went terminal (FAILED) and the error. Click a correlationId to filter every table by it; click an eventId to search every log line that mentions it.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -835,7 +835,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=\"aliceut-workers\", level=~\"$level\"} |~ \"(?i)$text\" | json module, message, correlationId, eventId=\"context.eventId\", eventType=\"context.eventType\", topic=\"context.topic\", kafkaPartitionKey=\"context.key\", attempts=\"context.attempts\", terminal=\"context.terminal\", error=\"context.error\", payload=\"context.payload\" | module=~\"OutboxRelay.*\" | correlationId=~\"(?i).*$correlationId.*\"",
+          "expr": "{service=\"aliceut-outbox-relay\", level=~\"$level\"} |~ \"(?i)$text\" | json module, message, correlationId, eventId=\"context.eventId\", eventType=\"context.eventType\", topic=\"context.topic\", kafkaPartitionKey=\"context.key\", attempts=\"context.attempts\", terminal=\"context.terminal\", error=\"context.error\", payload=\"context.payload\" | module=~\"OutboxRelay.*\" | correlationId=~\"(?i).*$correlationId.*\"",
           "queryType": "range",
           "maxLines": 500
         }

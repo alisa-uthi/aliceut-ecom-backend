@@ -32,6 +32,12 @@ export interface WorkersHealthConfig extends HealthOptions {
   smtpPort: number;
 }
 
+export interface RelayHealthConfig extends HealthOptions {
+  databaseUrl: string;
+  kafkaBrokers: string;
+  schemaRegistryUrl: string;
+}
+
 export interface SchedulerHealthConfig extends HealthOptions {
   databaseUrl: string;
 }
@@ -60,7 +66,21 @@ export function buildSchedulerProbes(config: SchedulerHealthConfig): DependencyP
   return [probe('postgres', true, new PostgresPing(config.databaseUrl, config.probeTimeoutMs))];
 }
 
-/** The workers checks of health.md "DB Mapping > workers": dependencies, then in-process state. */
+/**
+ * The outbox-relay process: Postgres, Kafka and the Schema Registry are fatal (the relay cannot publish without them),
+ * then the relay's own lock and backlog, non-fatal like before the relay left workers.
+ */
+export function buildRelayProbes(config: RelayHealthConfig, registry: WorkerStateRegistry): DependencyProbe[] {
+  const timeout = config.probeTimeoutMs;
+  return [
+    probe('postgres', true, new PostgresPing(config.databaseUrl, timeout)),
+    probe('kafka', true, new KafkaPing(config.kafkaBrokers, timeout, 'aliceut-outbox-relay-health')),
+    probe('schemaRegistry', true, schemaRegistryPing(config.schemaRegistryUrl)),
+    new OutboxRelayProbe(registry),
+  ];
+}
+
+/** The workers checks of health.md "DB Mapping > workers": dependencies, then the consumers' state. The relay has its own process. */
 export function buildWorkersProbes(config: WorkersHealthConfig, registry: WorkerStateRegistry): DependencyProbe[] {
   const timeout = config.probeTimeoutMs;
   return [
@@ -72,6 +92,5 @@ export function buildWorkersProbes(config: WorkersHealthConfig, registry: Worker
     probe('minio', false, minioPing(config.minioEndpoint)),
     probe('smtp', false, new TcpPing(config.smtpHost, config.smtpPort)),
     new ConsumersProbe(registry),
-    new OutboxRelayProbe(registry),
   ];
 }

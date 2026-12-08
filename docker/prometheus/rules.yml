@@ -1,5 +1,17 @@
 # Alert rules (loaded through rule_files in prometheus.yml).
 groups:
+  - name: outbox
+    rules:
+      # The relay exports 1 while it holds the advisory lock. absent() fires both when the series is missing (process down,
+      # never scraped) and, through the comparison filter, when it exists but is 0 (a lock held elsewhere or never taken).
+      - alert: OutboxRelayLockMissing
+        expr: absent(aliceut_outbox_relay_lock_held{job="outbox-relay"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No outbox relay holds the advisory lock"
+          description: "Outbox rows are not being published to Kafka. Check the outbox-relay service, its Kafka and Schema Registry reachability, and its logs."
   - name: pricing
     rules:
       # The FX refresh runs hourly. Rates older than FX_STALE_AFTER_HOURS (default 24, so 86400 s) are served marked stale.

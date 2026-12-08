@@ -7,7 +7,7 @@
  *
  * Operator tooling, not application code. It writes through `OutboxService` (platform owns the outbox
  * table), in one transaction per scenario, and reads DATABASE_URL straight from the environment like
- * tools/outbox/redrive.ts. The relay running in `workers` then publishes the rows to Kafka.
+ * tools/outbox/redrive.ts. The relay running in `outbox-relay` then publishes the rows to Kafka.
  *
  * `--replay` sets every seeded row that was already published back to PENDING. The relay then
  * publishes the SAME event ids again, so the consumers must answer DUPLICATE and change nothing

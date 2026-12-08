@@ -14,7 +14,7 @@ import { EVENT_SERIALIZER, OUTBOX_RELAY_SETTINGS, type OutboxRelaySettings } fro
  * Host contract (what the app mounting it must provide):
  *  - ConfigService, global (ConfigModule.forRoot({ isGlobal: true })).
  *  - A TypeORM DataSource (TypeOrmModule.forRoot is global).
- *  - The global WorkerStateRegistry from HealthModule.forWorkers(), which the relay registers with on start.
+ *  - The global WorkerStateRegistry from HealthModule.forRelay(), which the relay registers with on start.
  *  - Env validated with the `outboxRelayEnvSchema()` fragment from the same entry point: SERVICE_NAME,
  *    HEALTH_CACHE_MS, KAFKA_BROKERS, SCHEMA_REGISTRY_URL, OUTBOX_* and KAFKA_PRODUCER_RETRIES,
  *    KAFKA_REQUEST_TIMEOUT_MS, KAFKA_CONNECTION_TIMEOUT_MS.

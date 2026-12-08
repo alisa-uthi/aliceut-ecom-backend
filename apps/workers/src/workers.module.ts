@@ -2,7 +2,6 @@ import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common
 import { ConfigModule } from '@nestjs/config';
 
 import { HealthModule } from '@lib/platform';
-import { OutboxRelayModule } from '@lib/platform/relay';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
 import { WORKERS_ENV_FILE_PATHS, WORKERS_ENV_VALIDATION_OPTIONS, workersEnvSchema } from './config/env.validation';
@@ -13,7 +12,7 @@ import { SearchConsumersModule } from './search/search-consumers.module';
 import { SearchIndexModule } from './search/search-index.module';
 
 /**
- * Workers composition root. The outbox relay and the search consumer groups are wired; further
+ * Workers composition root. The search consumer groups are wired (the outbox relay is its own app, apps/outbox-relay); further
  * consumers and schedulers are added here with the module that owns them. The process still serves HTTP, solely for /api/v1/health.
  */
 @Module({
@@ -27,7 +26,6 @@ import { SearchIndexModule } from './search/search-index.module';
     AppLoggerModule.forRoot(),
     HealthModule.forWorkers(),
     DatabaseModule,
-    OutboxRelayModule,
     SearchIndexModule,
     SearchConsumersModule,
     WorkersMetricsModule,

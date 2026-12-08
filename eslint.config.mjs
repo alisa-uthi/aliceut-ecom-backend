@@ -23,7 +23,7 @@ const moneyRules = [
   { selector: `Identifier[name=${MONEY_NAME}] > TSTypeAnnotation TSUnionType > TSNumberKeyword`, message: MONEY_MESSAGE },
 ];
 
-const APPS_PATTERN = { group: ['@app/*', '@workers/*', '@pricing/*', '**/apps/**'], message: 'libs must not import from apps.' };
+const APPS_PATTERN = { group: ['@app/*', '@workers/*', '@pricing/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
 const DOMAIN_MODULES_PATTERN = {
   // '@lib/platform*' covers the barrel and the '@lib/platform/relay' entry: shared must not depend on platform.
   group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*', '@lib/platform*'],
@@ -49,16 +49,18 @@ const DOMAIN_LIB_BARRELS_PATTERN = {
   group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*'],
   message: 'A domain app must not import another domain lib. Talk through libs/contracts, Kafka events or HTTP.',
 };
-const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@workers/**'], message: 'apps/pricing must not import another app.' };
-const OTHER_APPS_FROM_WORKERS = { group: ['@app/**', '@pricing/**'], message: 'apps/workers must not import another app.' };
+const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@workers/**', '@outbox-relay/**'], message: 'apps/pricing must not import another app.' };
+const OTHER_APPS_FROM_WORKERS = { group: ['@app/**', '@pricing/**', '@outbox-relay/**'], message: 'apps/workers must not import another app.' };
+const OTHER_APPS_FROM_OUTBOX_RELAY = { group: ['@app/**', '@pricing/**', '@workers/**'], message: 'apps/outbox-relay must not import another app.' };
 // apps/api is the composition root: it may import one thing from the pricing app, its http entry.
 const OTHER_APPS_FROM_API = {
-  group: ['@workers/**', '@pricing/**', '!@pricing/http'],
-  message: 'apps/api may import only @pricing/http from another app, never @workers/* or a deeper @pricing/* path.',
+  group: ['@workers/**', '@outbox-relay/**', '@pricing/**', '!@pricing/http'],
+  message: 'apps/api may import only @pricing/http from another app, never @workers/*, @outbox-relay/* or a deeper @pricing/* path.',
 };
 const PER_APP = [
   { files: ['apps/pricing/**/*.ts'], extra: [OTHER_APPS_FROM_PRICING, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/workers/**/*.ts'], extra: [OTHER_APPS_FROM_WORKERS] },
+  { files: ['apps/outbox-relay/**/*.ts'], extra: [OTHER_APPS_FROM_OUTBOX_RELAY, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/api/**/*.ts'], extra: [OTHER_APPS_FROM_API] },
 ];
 
@@ -95,6 +97,7 @@ export default tseslint.config(
             { pattern: '@app/**', group: 'internal' },
             { pattern: '@lib/**', group: 'internal' },
             { pattern: '@workers/**', group: 'internal' },
+            { pattern: '@outbox-relay/**', group: 'internal' },
           ],
           pathGroupsExcludedImportTypes: ['builtin'],
           'newlines-between': 'always',

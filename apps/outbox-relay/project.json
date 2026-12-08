@@ -1,0 +1,14 @@
+{
+  "name": "outbox-relay",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/outbox-relay/src",
+  "tags": ["type:app"],
+  "targets": {
+    "build": { "executor": "nx:run-commands", "options": { "command": "tsc -p apps/outbox-relay/tsconfig.app.json && tsc-alias -p apps/outbox-relay/tsconfig.app.json" }, "outputs": ["{workspaceRoot}/dist/apps/outbox-relay"] },
+    "serve": { "executor": "nx:run-commands", "options": { "command": "ts-node -r tsconfig-paths/register -P apps/outbox-relay/tsconfig.app.json apps/outbox-relay/src/main.ts" } },
+    "lint": { "executor": "nx:run-commands", "options": { "command": "eslint apps/outbox-relay" } },
+    "test": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/outbox-relay/jest.config.js --coverage" }, "outputs": ["{workspaceRoot}/coverage/apps/outbox-relay"] },
+    "test:integration": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/outbox-relay/jest.config.js --runInBand", "env": { "JEST_INTEGRATION": "1" } }, "cache": false }
+  }
+}

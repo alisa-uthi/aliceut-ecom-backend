@@ -23,6 +23,7 @@ module.exports = {
     '^@app/(.*)$': '<rootDir>/../../apps/api/src/$1',
     '^@pricing/(.*)$': '<rootDir>/../../apps/pricing/src/$1',
     '^@workers/(.*)$': '<rootDir>/../../apps/workers/src/$1',
+    '^@outbox-relay/(.*)$': '<rootDir>/../../apps/outbox-relay/src/$1',
     '^@lib/platform/relay$': '<rootDir>/../../libs/platform/relay',
     '^@lib/platform/scheduler$': '<rootDir>/../../libs/platform/scheduler',
     '^@lib/platform/testing$': '<rootDir>/../../libs/platform/testing',

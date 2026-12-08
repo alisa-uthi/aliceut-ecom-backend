@@ -1,17 +1,17 @@
 # Trying the search index consumers locally
 
-Nothing in the API writes `product.changed` or `offer.changed` yet, so this walkthrough seeds fixture events straight into the outbox. The relay in `workers` publishes them to Kafka, the twelve `search.*` consumer groups apply them, and you read the result in Elasticsearch.
+Nothing in the API writes `product.changed` or `offer.changed` yet, so this walkthrough seeds fixture events straight into the outbox. The relay (the `outbox-relay` service) publishes them to Kafka, the twelve `search.*` consumer groups apply them, and you read the result in Elasticsearch.
 
 ## 1. Start the stack
 
 ```bash
 docker compose up -d --build
-docker compose logs -f workers
+docker compose logs -f workers outbox-relay
 ```
 
 Wait for `products index created` (or `verified`) and then twelve `search consumer started` lines. Press Ctrl+C to leave the log. After a restart the first group can start within seconds while the other eleven take up to about 20 seconds to join, so wait for all twelve. `docker compose ps` should show `kafka-init` and `schema-init` as exited 0: they provision the topics (including every `<group>.dlq`) and register the Avro schemas.
 
-`workers` publishes no host port, so read its health from inside the container: `docker exec aliceut_workers node -e "require('http').get('http://localhost:3001/api/v1/health', r => { let b=''; r.on('data', c => b += c); r.on('end', () => console.log(r.statusCode, b)) })"`. The `consumers` check lists the twelve groups with `assignedPartitions`. The container may show `unhealthy` for reasons outside this walkthrough (the `scheduler` check is fatal and reports `not started` until a job is registered); the consumers still run.
+`workers` publishes no host port, so read its health from inside the container: `docker exec aliceut_workers node -e "require('http').get('http://localhost:3001/api/v1/health', r => { let b=''; r.on('data', c => b += c); r.on('end', () => console.log(r.statusCode, b)) })"`. The `consumers` check lists the twelve groups with `assignedPartitions`.
 
 Git Bash on Windows rewrites paths that start with `/`, so put `MSYS_NO_PATHCONV=1` before any `docker compose exec ... /opt/kafka/bin/...` command below (for example `MSYS_NO_PATHCONV=1 docker compose exec kafka /opt/kafka/bin/kafka-topics.sh ...`); otherwise the path becomes `C:/Program Files/Git/opt/...`.
 

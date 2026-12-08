@@ -51,6 +51,16 @@ const CASES = {
   workersImportsPricing: { dir: 'apps/workers/src', specifier: '@pricing/http' },
   workersImportsApi: { dir: 'apps/workers/src', specifier: '@app/main' },
   apiImportsWorkers: { dir: 'apps/api/src', specifier: '@workers/main' },
+  outboxRelayImportsPricing: { dir: 'apps/outbox-relay/src', specifier: '@pricing/http' },
+  outboxRelayImportsWorkers: { dir: 'apps/outbox-relay/src', specifier: '@workers/main' },
+  outboxRelayImportsApi: { dir: 'apps/outbox-relay/src', specifier: '@app/main' },
+  outboxRelayImportsSearch: { dir: 'apps/outbox-relay/src', specifier: '@lib/search' },
+  outboxRelayRelativeEscape: { dir: 'apps/outbox-relay/src/health/x', specifier: '../../../../workers/src/main' },
+  outboxRelayBarrelOk: { dir: 'apps/outbox-relay/src', specifier: '@lib/platform/relay' },
+  apiImportsOutboxRelay: { dir: 'apps/api/src', specifier: '@outbox-relay/main' },
+  pricingImportsOutboxRelay: { dir: 'apps/pricing/src/http', specifier: '@outbox-relay/main' },
+  workersImportsOutboxRelay: { dir: 'apps/workers/src', specifier: '@outbox-relay/main' },
+  libImportsOutboxRelay: { dir: 'libs/orders/src', specifier: '@outbox-relay/main' },
 } as const satisfies Record<string, Fixture>;
 
 type CaseName = keyof typeof CASES;
@@ -165,5 +175,21 @@ describe('module boundary lint', () => {
     expect(reported.workersImportsPricing.join(' ')).toContain('apps/workers must not import another app');
     expect(reported.workersImportsApi.join(' ')).toContain('apps/workers must not import another app');
     expect(reported.apiImportsWorkers.join(' ')).toContain('only @pricing/http');
+  });
+
+  it('should keep apps/outbox-relay off every other app, the domain libs and relative escapes', () => {
+    expect(reported.outboxRelayImportsPricing.join(' ')).toContain('apps/outbox-relay must not import another app');
+    expect(reported.outboxRelayImportsWorkers.join(' ')).toContain('apps/outbox-relay must not import another app');
+    expect(reported.outboxRelayImportsApi.join(' ')).toContain('apps/outbox-relay must not import another app');
+    expect(reported.outboxRelayImportsSearch.join(' ')).toContain('domain lib');
+    expect(reported.outboxRelayRelativeEscape.join(' ')).toContain('sibling');
+    expect(reported.outboxRelayBarrelOk).toEqual([]);
+  });
+
+  it('should keep every other app and every lib off apps/outbox-relay', () => {
+    expect(reported.apiImportsOutboxRelay.join(' ')).toContain('only @pricing/http');
+    expect(reported.pricingImportsOutboxRelay.join(' ')).toContain('apps/pricing must not import another app');
+    expect(reported.workersImportsOutboxRelay.join(' ')).toContain('apps/workers must not import another app');
+    expect(reported.libImportsOutboxRelay.join(' ')).toContain('apps');
   });
 });
