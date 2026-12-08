@@ -1,4 +1,4 @@
-import type { EventPublisher } from '../kafka/event-publisher.port';
+import type { EventPublisher } from '@lib/platform/relay';
 
 export type DeadLetterReason = 'EMPTY_MESSAGE' | 'NON_RETRYABLE' | 'RETRY_WINDOW_EXHAUSTED';
 

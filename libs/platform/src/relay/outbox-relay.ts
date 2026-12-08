@@ -3,16 +3,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 
 import type { EventEnvelope } from '@lib/contracts';
-import {
-  memoizeAsync,
-  OUTBOX_RELAY_STORE,
-  WorkerStateRegistry,
-  type ClaimedOutboxRow,
-  type IOutboxRelayStore,
-  type OutboxClaim,
-} from '@lib/platform';
 import { buildSanitizer, DEFAULT_MAX_BODY_BYTES, DEFAULT_SENSITIVE_KEYS, runWithCorrelation } from '@lib/shared';
 
+import { EVENT_PUBLISHER, type EventPublisher } from './event-publisher.port';
+import { isInfrastructureError, isSchemaMissingError } from './infrastructure-error';
 import { OnceEvery } from './once-every';
 import {
   EVENT_SERIALIZER,
@@ -20,9 +14,15 @@ import {
   type EventSerializer,
   type OutboxRelaySettings,
 } from './outbox-relay.ports';
-import { EVENT_PUBLISHER, type EventPublisher } from '../kafka/event-publisher.port';
-import { isInfrastructureError, isSchemaMissingError } from '../kafka/infrastructure-error';
-import { backoffDelayMs } from '../kafka/retry-backoff';
+import { backoffDelayMs } from './retry-backoff';
+import { WorkerStateRegistry } from '../health/worker-state.registry';
+import { memoizeAsync } from '../metrics/memoize-async';
+import {
+  OUTBOX_RELAY_STORE,
+  type ClaimedOutboxRow,
+  type IOutboxRelayStore,
+  type OutboxClaim,
+} from '../outbox/outbox-relay.types';
 
 export interface RelayPassResult {
   /** False when another relay held the advisory lock and nothing was attempted. */

@@ -2,6 +2,9 @@
  * Test doubles for the relay ports. Test support only: not imported by any production file.
  */
 import type { EventEnvelope } from '@lib/contracts';
+
+import type { EventPublisher, OutboundMessage } from './event-publisher.port';
+import type { EventSerializer } from './outbox-relay.ports';
 import type {
   BackoffPolicy,
   ClaimedOutboxRow,
@@ -9,10 +12,8 @@ import type {
   IOutboxRelayStore,
   OutboxBacklog,
   OutboxClaim,
-} from '@lib/platform';
+} from '../outbox/outbox-relay.types';
 
-import type { EventSerializer } from './outbox-relay.ports';
-import type { EventPublisher, OutboundMessage } from '../kafka/event-publisher.port';
 
 export type FakeStatus = 'PENDING' | 'PUBLISHED' | 'FAILED';
 

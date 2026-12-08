@@ -1,5 +1,6 @@
+import type { EventPublisher } from '@lib/platform/relay';
+
 import { KafkaDeadLetterSink, type DeadLetter } from './dead-letter';
-import type { EventPublisher } from '../kafka/event-publisher.port';
 
 type Published = Parameters<EventPublisher['publish']>[0];
 

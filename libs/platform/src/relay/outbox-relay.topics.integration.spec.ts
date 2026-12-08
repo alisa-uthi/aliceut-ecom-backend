@@ -1,12 +1,15 @@
 import { DataSource } from 'typeorm';
 
-import { EventSchemaMissingError, OutboxRelayTypeOrmStore, OutboxService, WorkerStateRegistry } from '@lib/platform';
-
-
 import { FakePublisher, FakeSerializer } from './fakes.testing';
 import { OutboxRelay } from './outbox-relay';
 import type { OutboxRelaySettings } from './outbox-relay.ports';
 import { startTestDatabase, type TestDatabase } from '../../../../tools/test-db';
+import { EventSchemaMissingError } from '../errors/platform-errors';
+import { WorkerStateRegistry } from '../health/worker-state.registry';
+import { OutboxRelayTypeOrmStore } from '../outbox/outbox-relay.typeorm-store';
+import { OutboxService } from '../outbox/outbox.service';
+
+
 
 jest.setTimeout(240_000);
 

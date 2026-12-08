@@ -1,8 +1,7 @@
 import { CronTime, validateCronExpression } from 'cron';
 import * as Joi from 'joi';
 
-/** Comma-separated host:port list, e.g. `localhost:29092,broker2:9092`. */
-const kafkaBrokers = Joi.string().pattern(/^[^\s:,]+:\d+(,[^\s:,]+:\d+)*$/);
+import { outboxRelayEnvSchema } from '@lib/platform/relay';
 
 /** A cron expression the scheduler will accept (UTC); the message names the variable so a typo is found at boot. */
 const cronExpression = Joi.string().custom((value: string, helpers) => {
@@ -34,8 +33,9 @@ export const WORKERS_ENV_FILE_PATHS = ['apps/workers/.env', '.env'];
  * marked required for `workers` is required here, even where the dependency is not wired yet.
  */
 export const workersEnvSchema = Joi.object({
+  // Relay keys (SERVICE_NAME, KAFKA_*, SCHEMA_REGISTRY_URL, OUTBOX_*, HEALTH_CACHE_MS) are defined once in libs/platform.
+  ...outboxRelayEnvSchema({ serviceName: 'aliceut-workers' }),
   NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
-  SERVICE_NAME: Joi.string().default('aliceut-workers'),
   PORT_WORKERS: Joi.number().port().default(3001),
   LOG_LEVEL: Joi.string().valid('fatal', 'error', 'warn', 'info', 'debug', 'trace').default('info'),
   LOG_SENSITIVE_KEYS: Joi.string().allow('').optional(),
@@ -44,15 +44,11 @@ export const workersEnvSchema = Joi.object({
   // The probe budget must fit inside the total budget: a per-probe timeout above it could never fire.
   HEALTH_PROBE_TIMEOUT_MS: Joi.number().integer().min(100).default(2000),
   HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000).min(Joi.ref('HEALTH_PROBE_TIMEOUT_MS')),
-  // Report cache and single-flight window for GET /health; 0 disables the cache.
-  HEALTH_CACHE_MS: Joi.number().integer().min(0).default(2000),
   // Scheduler check is down when the shortest-interval job has not ticked within this window.
   WORKERS_SCHEDULER_STALE_MS: Joi.number().integer().positive().default(180000),
 
   DATABASE_URL: Joi.string().uri().required(),
   MONGODB_URI: Joi.string().uri().required(),
-  KAFKA_BROKERS: kafkaBrokers.required(),
-  SCHEMA_REGISTRY_URL: Joi.string().uri().required(),
   ELASTICSEARCH_NODE: Joi.string().uri().required(),
   // Health probe target only for now; the orphaned-image sweep (ADR-0004) will also use it.
   MINIO_ENDPOINT: Joi.string().default('localhost'),
@@ -62,22 +58,6 @@ export const workersEnvSchema = Joi.object({
   LOGO_URL_TTL_SECONDS: Joi.number().integer().positive().max(604800).default(604800),
   // Must equal the api value: a shorter figure deletes revoked sessions before reuse detection ends.
   JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(604800),
-  OUTBOX_POLL_INTERVAL_MS: Joi.number().integer().positive().default(500),
-  // Relay tuning beyond the spec'd poll interval (see the platform README note): claim size, attempt budget, backoff.
-  OUTBOX_BATCH_SIZE: Joi.number().integer().min(1).max(1000).default(100),
-  OUTBOX_MAX_ATTEMPTS: Joi.number().integer().min(1).default(10),
-  OUTBOX_RETRY_BASE_MS: Joi.number().integer().min(1).default(500),
-  OUTBOX_RETRY_MAX_MS: Joi.number().integer().min(1).default(60000),
-  // A pass takes no new row after this long, bounding how long it holds the lock and its transaction.
-  OUTBOX_PASS_DEADLINE_MS: Joi.number().integer().min(100).default(3000),
-  // Passes a topic may be skipped for a missing schema before it starts spending row attempts.
-  OUTBOX_MISSING_SCHEMA_MAX_PASSES: Joi.number().integer().min(1).default(20),
-  // stop() waits this long for the pass in flight; keep it below Docker's 10 s stop grace.
-  OUTBOX_STOP_TIMEOUT_MS: Joi.number().integer().min(100).max(9500).default(8000),
-  // kafkajs refuses an idempotent producer with retries 0, so 1 is the floor.
-  KAFKA_PRODUCER_RETRIES: Joi.number().integer().min(1).max(10).default(2),
-  KAFKA_REQUEST_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
-  KAFKA_CONNECTION_TIMEOUT_MS: Joi.number().integer().min(500).default(3000),
   // Search consumers (US-P-11): backoff between attempts of one message, how long a message may keep
   // retrying before it is dead-lettered, and the group session timeout.
   SEARCH_CONSUMER_RETRY_BASE_MS: Joi.number().integer().min(1).default(200),

@@ -22,6 +22,9 @@
       "@workers/*": [
         "apps/workers/src/*"
       ],
+      "@lib/platform/relay": [
+        "libs/platform/relay"
+      ],
       "@lib/*": [
         "libs/*"
       ]
