@@ -78,7 +78,7 @@ export async function runRedrive(databaseUrl: string, argv: readonly string[]): 
 async function main(): Promise<void> {
   const databaseUrl = process.env['DATABASE_URL'];
   if (!databaseUrl) {
-    throw new RedriveUsageError('DATABASE_URL is not set. Export it, or run with the apps/workers/.env values loaded.');
+    throw new RedriveUsageError('DATABASE_URL is not set. Export it, or run with the apps/outbox-relay/.env values loaded.');
   }
   process.stdout.write(`${await runRedrive(databaseUrl, process.argv.slice(2))}\n`);
 }

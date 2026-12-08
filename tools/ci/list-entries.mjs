@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Discovers runtime entry points from the file tree. Every entry is one image.
-//   apps/<app>/src/main.ts                          api, workers, ...
+//   apps/<app>/src/main.ts                          api, workers, outbox-relay, ...
 //   apps/<domain>/src/schedulers/<job>/main.ts      image <domain>-<job>
 //   apps/<domain>/src/consumers/<topic>/main.ts     image <domain>-<topic>-consumer
-//   apps/<domain>/src/outbox/main.ts                image <domain>-outbox-relay
+//   (the single relay is the app apps/outbox-relay: image outbox-relay, not per domain)
 // Usage: node tools/ci/list-entries.mjs [--root=<dir>] [--format=json|matrix] [--ports=<json>  (tests: extra port config)]
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -19,6 +19,7 @@ const PORTS = {
   api: { port: 3000, portVar: 'PORT' },
   workers: { port: 3001, portVar: 'PORT_WORKERS' },
   'pricing-fx-refresh': { port: 3002, portVar: 'PORT_PRICING_FX_REFRESH' },
+  'outbox-relay': { port: 3003, portVar: 'PORT_OUTBOX_RELAY' },
 };
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 
@@ -46,7 +47,6 @@ export function listEntries(root, extraPorts = {}) {
     for (const job of dirs(join(root, src, 'schedulers'))) add(app, `${src}/schedulers/${job}/main.ts`, `${app}-${job}`);
     for (const topic of dirs(join(root, src, 'consumers')))
       add(app, `${src}/consumers/${topic}/main.ts`, `${app}-${topic}-consumer`);
-    add(app, `${src}/outbox/main.ts`, `${app}-outbox-relay`);
   }
   const names = entries.map((e) => e.image);
   const dup = names.find((n, i) => names.indexOf(n) !== i);

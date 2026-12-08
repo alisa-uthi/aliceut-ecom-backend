@@ -24,7 +24,7 @@ import { PricingTypeOrmRepository } from '../../persistence/pricing.typeorm-repo
 
 /**
  * Root module of the `pricing-fx-refresh` process. Validates only the environment it reads. `ScheduleModule.forRoot()`
- * is imported here and nowhere else in this process. The single outbox relay stays in `apps/workers`: this process
+ * is imported here and nowhere else in this process. The single outbox relay is `apps/outbox-relay`: this process
  * only writes `fx_rate.updated` rows through the platform outbox, in the same transaction as the rate change.
  */
 @Module({

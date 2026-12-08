@@ -1,4 +1,4 @@
-import { buildApiProbes, buildSchedulerProbes, buildWorkersProbes } from './probe-factories';
+import { buildApiProbes, buildRelayProbes, buildSchedulerProbes, buildWorkersProbes } from './probe-factories';
 import { WorkerStateRegistry } from './worker-state.registry';
 
 const base = {
@@ -30,7 +30,7 @@ describe('probe factories', () => {
     });
   });
 
-  it('should build the workers checks with Kafka and Schema Registry fatal, and relay non-fatal', () => {
+  it('should build the workers checks with Kafka and Schema Registry fatal, and no relay check', () => {
     const probes = buildWorkersProbes({ ...base, smtpHost: 'mailpit', smtpPort: 1025 }, new WorkerStateRegistry());
 
     expect(summary(probes)).toEqual({
@@ -42,8 +42,13 @@ describe('probe factories', () => {
       minio: false,
       smtp: false,
       consumers: true,
-      outboxRelay: false,
     });
+  });
+
+  it('should build the relay checks: postgres, kafka and schema registry fatal, the relay itself non-fatal', () => {
+    const probes = buildRelayProbes({ ...base }, new WorkerStateRegistry());
+
+    expect(summary(probes)).toEqual({ postgres: true, kafka: true, schemaRegistry: true, outboxRelay: false });
   });
 
   it('should build only a fatal postgres check for a scheduler-only process', () => {

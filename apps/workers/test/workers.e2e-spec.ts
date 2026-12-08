@@ -7,14 +7,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 
-import {
-  ConsumersProbe,
-  HEALTH_PROBES,
-  OUTBOX_RELAY_STORE,
-  OutboxRelayProbe,
-  WorkerStateRegistry,
-  type DependencyProbe,
-} from '@lib/platform';
+import { ConsumersProbe, HEALTH_PROBES, WorkerStateRegistry, type DependencyProbe } from '@lib/platform';
 import { ProductsIndexBootstrap } from '@lib/search';
 import { configureApp, configureObservability } from '@lib/shared';
 
@@ -60,16 +53,10 @@ describe('workers health (integration, fake probes)', () => {
     restoreEnv = applyTestEnv(buildWorkersTestEnv({ HEALTH_PROBE_TIMEOUT_MS: '150', HEALTH_TOTAL_TIMEOUT_MS: '400', HEALTH_CACHE_MS: '0' }));
     // ConfigModule.forRoot validates when the module file is evaluated, so load it only after the env is set.
     const { WorkersModule } = await import('../src/workers.module');
-    // This suite proves HTTP wiring only: no Postgres, so the DataSource and the relay store are stubbed.
-    // The relay itself is covered against a real database in the outbox-relay integration spec.
+    // This suite proves HTTP wiring only: no Postgres, so the DataSource is stubbed.
     const moduleRef = await Test.createTestingModule({ imports: [WorkersModule] })
       .overrideProvider(DataSource)
       .useValue({ query: jest.fn().mockResolvedValue([{ hash: 1 }]), destroy: jest.fn(), isInitialized: false })
-      .overrideProvider(OUTBOX_RELAY_STORE)
-      .useValue({
-        claimBatch: jest.fn().mockResolvedValue({ acquired: false }),
-        backlog: jest.fn().mockResolvedValue({ pendingCount: 0, failedCount: 0, oldestPendingAgeMs: 0, oldestFailedAgeMs: 0 }),
-      })
       // The products-index bootstrap needs Elasticsearch and Postgres; it is covered in its own spec.
       .overrideProvider(ProductsIndexBootstrap)
       .useValue({ run: jest.fn().mockResolvedValue('verified') })
@@ -91,7 +78,6 @@ describe('workers health (integration, fake probes)', () => {
     (r: WorkerStateRegistry): DependencyProbe[] => [
       ...dependencies(replace),
       new ConsumersProbe(r),
-      new OutboxRelayProbe(r),
     ];
 
   afterEach(async () => {
@@ -100,15 +86,13 @@ describe('workers health (integration, fake probes)', () => {
     restoreEnv();
   });
 
-  it('should be 503 on a fresh process: consumers have not started (fatal) and the relay holds no lock yet', async () => {
+  it('should be 503 on a fresh process: consumers have not started (fatal)', async () => {
     const http = await boot(withState());
 
     const res = await request(http).get('/api/v1/health').expect(503);
 
     expect(res.body).toMatchObject({ statusCode: 503, error: 'SERVICE_UNAVAILABLE', data: { status: 'down' } });
     expect(res.body.data.checks.consumers).toMatchObject({ state: 'down', fatal: true, reason: 'not started' });
-    // The relay registers itself on boot (B) and has not completed a pass yet, so the lock is not held.
-    expect(res.body.data.checks.outboxRelay).toMatchObject({ state: 'down', fatal: false, reason: 'advisory lock not held' });
     expect(Object.keys(res.body.data.checks as Record<string, unknown>)).toEqual([
       'postgres',
       'kafka',
@@ -118,15 +102,13 @@ describe('workers health (integration, fake probes)', () => {
       'minio',
       'smtp',
       'consumers',
-      'outboxRelay',
     ]);
     expect(res.headers['x-correlation-id']).toMatch(/^[0-9a-f]{8}-/);
   });
 
-  it('should be 200 ok once the consumers and relay register and are healthy', async () => {
+  it('should be 200 ok once the consumers register and are healthy', async () => {
     const http = await boot(withState());
     registry.registerConsumerGroup({ group: 'platform.audit', assignedPartitions: () => 1, lastEventAt: () => undefined });
-    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
     const res = await request(http).get('/api/v1/health').expect(200);
 
@@ -136,29 +118,12 @@ describe('workers health (integration, fake probes)', () => {
       fatal: true,
       groups: [{ group: 'platform.audit', assignedPartitions: 1, lastEventAt: null }],
     });
-    expect(res.body.data.checks.outboxRelay).toEqual({ state: 'up', fatal: false, lockHeld: true, pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 });
-  });
-
-  it('should be 200 degraded when the relay lock is not held, and no scheduler check is reported', async () => {
-    const http = await boot(withState());
-    registry.registerConsumerGroup({ group: 'g', assignedPartitions: () => 1, lastEventAt: () => undefined });
-    registry.registerRelay({ lockHeld: () => false, backlog: () => Promise.resolve({ pendingCount: 1842, oldestPendingAgeMs: 92000, failedCount: 0, oldestFailedAgeMs: 0 }) });
-
-    const degraded = await request(http).get('/api/v1/health').expect(200);
-
-    expect(degraded.body.data.status).toBe('degraded');
-    expect(degraded.body.data.checks.outboxRelay).toMatchObject({
-      state: 'down',
-      lockHeld: false,
-      pendingCount: 1842,
-      reason: 'advisory lock not held',
-    });
+    expect(res.body.data.checks).not.toHaveProperty('outboxRelay');
   });
 
   it('should be 503 when a consumer group holds no partition', async () => {
     const http = await boot(withState());
     registry.registerConsumerGroup({ group: 'stopped.group', assignedPartitions: () => 0, lastEventAt: () => undefined });
-    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
     const res = await request(http).get('/api/v1/health').expect(503);
 
@@ -177,7 +142,6 @@ describe('workers health (integration, fake probes)', () => {
   it('should treat a hung non-fatal probe as down with reason timeout, never hanging the request', async () => {
     const http = await boot(withState({ minio: hang('minio', false) }));
     registry.registerConsumerGroup({ group: 'g', assignedPartitions: () => 1, lastEventAt: () => undefined });
-    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
     const res = await request(http).get('/api/v1/health').expect(200);
 

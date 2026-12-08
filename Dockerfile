@@ -57,8 +57,9 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
 CMD ["node", "--enable-source-maps", "dist/main.js"]
 
 # ── Named aliases for docker-compose ──────────────────────
-# `target: api|workers|pricing-fx-refresh` keeps working; the image is chosen with ENTRY_IMAGE and the health
+# `target: api|workers|pricing-fx-refresh|outbox-relay` keeps working; the image is chosen with ENTRY_IMAGE and the health
 # args, which docker-compose.yml passes. Without ENTRY_IMAGE the build fails loudly.
 FROM entry AS api
 FROM entry AS workers
 FROM entry AS pricing-fx-refresh
+FROM entry AS outbox-relay

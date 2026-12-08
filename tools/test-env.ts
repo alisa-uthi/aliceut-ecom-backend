@@ -37,6 +37,18 @@ export function buildWorkersTestEnv(overrides: TestEnv = {}): TestEnv {
   return { ...COMMON, ...overrides };
 }
 
+/** Only what the outbox-relay process reads: no Mongo or Elasticsearch. */
+export function buildOutboxRelayTestEnv(overrides: TestEnv = {}): TestEnv {
+  return {
+    NODE_ENV: COMMON['NODE_ENV']!,
+    LOG_LEVEL: COMMON['LOG_LEVEL']!,
+    DATABASE_URL: COMMON['DATABASE_URL']!,
+    KAFKA_BROKERS: COMMON['KAFKA_BROKERS']!,
+    SCHEMA_REGISTRY_URL: COMMON['SCHEMA_REGISTRY_URL']!,
+    ...overrides,
+  };
+}
+
 /**
  * Applies an environment to the process for the Nest ConfigModule, which reads process.env, and
  * returns a function that restores the previous values. Tests call this instead of touching

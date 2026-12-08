@@ -25,6 +25,9 @@
       "@workers/*": [
         "apps/workers/src/*"
       ],
+      "@outbox-relay/*": [
+        "apps/outbox-relay/src/*"
+      ],
       "@lib/platform/relay": [
         "libs/platform/relay"
       ],

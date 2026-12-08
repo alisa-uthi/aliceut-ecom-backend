@@ -1,5 +1,5 @@
 // Grafana Alloy: Docker container logs -> Loki (observability.md 5).
-// Logs only. Prometheus scrapes api/workers directly; nothing here handles metrics.
+// Logs only. Prometheus scrapes api, workers, outbox-relay and pricing-fx-refresh directly; nothing here handles metrics.
 
 // Only this compose project's containers. Without the filter Alloy would also ship every
 // unrelated container on the host (the Docker API lists them all).
@@ -13,8 +13,8 @@ discovery.docker "containers" {
 }
 
 // Default `service` = container name; the JSON stage below overrides it with the app's own
-// SERVICE_NAME (aliceut-api, aliceut-workers), so third-party containers (postgres, kafka...)
-// keep their container name. compose_service is the compose service key (api, workers, ...).
+// SERVICE_NAME (aliceut-api, aliceut-workers, aliceut-outbox-relay, aliceut-pricing-fx-refresh), so third-party containers (postgres, kafka...)
+// keep their container name. compose_service is the compose service key (api, workers, outbox-relay, pricing-fx-refresh, ...).
 discovery.relabel "labels" {
   targets = discovery.docker.containers.targets
 

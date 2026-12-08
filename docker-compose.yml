@@ -2,19 +2,19 @@
 # Run from the root of aliceut-ecom-backend. The portal nginx containers are NOT here: they
 # belong to aliceut-ecom-frontend/docker-compose.yml.
 #
-#   docker compose up -d                  # everything, api + workers as containers
+#   docker compose up -d                  # everything, as containers (api, workers, outbox-relay, pricing-fx-refresh)
 #   docker compose up -d --no-deps <svc>  # or name only the infra you want, then run
-#                                         # `npm run dev:api` / `dev:workers` on the host
-#   docker compose stop api workers       # equivalent: stop the app containers
+#                                         # `npm run dev:api` / `dev:workers` / `dev:outbox-relay` on the host
+#   docker compose stop api workers outbox-relay pricing-fx-refresh   # stop the app containers
 #
 # Every variable has a dev-placeholder default, so the stack boots with no .env. Override any
 # of them by copying docker/.env.compose.example to .env (git-ignored). Never put real
 # secrets in this file.
 #
-# Host mode (api/workers via nx serve): use the published ports - KAFKA_BROKERS=localhost:29092,
+# Host mode (api/workers/outbox-relay via nx serve): use the published ports - KAFKA_BROKERS=localhost:29092,
 # DATABASE_URL on localhost:5432, MINIO_ENDPOINT=localhost:9000. Host-mode logs go to your
-# terminal, not Loki (Alloy tails containers only), and Prometheus' api:3000 / workers:3001
-# targets read DOWN until the containers run.
+# terminal, not Loki (Alloy tails containers only), and Prometheus' api:3000 / workers:3001 /
+# outbox-relay:3003 / pricing-fx-refresh:3002 targets read DOWN until the containers run.
 name: aliceut-backend
 
 x-app-env: &app-env
@@ -140,7 +140,6 @@ services:
       <<: *app-env
       SERVICE_NAME: aliceut-workers
       PORT_WORKERS: ${PORT_WORKERS:-3001}
-      OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-500}
       LOGO_URL_TTL_SECONDS: ${LOGO_URL_TTL_SECONDS:-604800}
       # The orphaned-product-image sweep lists and deletes objects in product-images (ADR-0004).
       MINIO_ENDPOINT: http://minio:9000
@@ -210,9 +209,55 @@ services:
       retries: 3
       start_period: 30s
 
+  # ── Outbox relay (one for every domain) ──────────────────
+  # Single replica: it holds the Postgres advisory lock, so a second one would only idle. It is not per domain.
+  outbox-relay:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: outbox-relay
+      args:
+        ENTRY_IMAGE: outbox-relay
+        HEALTH_PORT: 3003
+        HEALTH_PORT_VAR: PORT_OUTBOX_RELAY
+        SERVICE_NAME: aliceut-outbox-relay
+    image: aliceut-backend-outbox-relay:local
+    container_name: aliceut_outbox_relay
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVICE_NAME: aliceut-outbox-relay
+      PORT_OUTBOX_RELAY: ${PORT_OUTBOX_RELAY:-3003}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_MAX_BODY_BYTES: ${LOG_MAX_BODY_BYTES:-4096}
+      METRICS_PATH: ${METRICS_PATH:-/metrics}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aliceut_app}:${POSTGRES_PASSWORD:-change_me_postgres}@postgres:5432/${POSTGRES_DB:-aliceut}
+      KAFKA_BROKERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-500}
+    networks:
+      - aliceut_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+(process.env.PORT_OUTBOX_RELAY||3003)+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
   # ── Pricing: FX rate refresh scheduler ───────────────────
   # Single replica: the job also takes a Postgres advisory lock, so a second one would only skip its ticks.
-  # The single outbox relay stays in `workers`; this process only writes outbox rows.
+  # The single outbox relay is the `outbox-relay` service; this process only writes outbox rows.
   pricing-fx-refresh:
     build:
       context: .

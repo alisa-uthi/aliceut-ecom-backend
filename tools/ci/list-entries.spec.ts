@@ -46,16 +46,14 @@ describe('tools/ci/list-entries.mjs', () => {
     touch('apps/pricing/src/schedulers/fx-refresh/main.ts');
     touch('apps/pricing/src/schedulers/other-job/main.ts');
     touch('apps/orders/src/consumers/payment-captured/main.ts');
-    touch('apps/orders/src/outbox/main.ts');
 
     const entries = JSON.parse(
-      run(ports('pricing-other-job', 'orders-payment-captured-consumer', 'orders-outbox-relay')),
+      run(ports('pricing-other-job', 'orders-payment-captured-consumer')),
     ) as Entry[];
 
     expect(entries.map((e) => [e.image, e.mainPath])).toEqual([
       ['api', 'apps/api/src/main.ts'],
       ['orders-payment-captured-consumer', 'apps/orders/src/consumers/payment-captured/main.ts'],
-      ['orders-outbox-relay', 'apps/orders/src/outbox/main.ts'],
       ['pricing-fx-refresh', 'apps/pricing/src/schedulers/fx-refresh/main.ts'],
       ['pricing-other-job', 'apps/pricing/src/schedulers/other-job/main.ts'],
       ['workers', 'apps/workers/src/main.ts'],
@@ -85,6 +83,14 @@ describe('tools/ci/list-entries.mjs', () => {
       port: 3002,
       portVar: 'PORT_PRICING_FX_REFRESH',
     });
+  });
+
+  it('gives the outbox-relay app its own image, port 3003 and PORT_OUTBOX_RELAY', () => {
+    touch('apps/outbox-relay/src/main.ts');
+
+    const [entry] = JSON.parse(run()) as Entry[];
+
+    expect(entry).toMatchObject({ app: 'outbox-relay', entry: 'main', image: 'outbox-relay', port: 3003, portVar: 'PORT_OUTBOX_RELAY' });
   });
 
   it('prints a GitHub Actions matrix with --format=matrix', () => {
