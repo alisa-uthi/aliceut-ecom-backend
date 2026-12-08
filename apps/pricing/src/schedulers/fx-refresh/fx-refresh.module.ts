@@ -1,15 +1,18 @@
-import { Controller, Get, Module, type MiddlewareConsumer, type NestModule, type OnApplicationBootstrap } from '@nestjs/common';
+import { Module,type MiddlewareConsumer, type NestModule, type OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 
-import { HealthModule, HealthService, JobLock, JobRegistry, MetricsModule, PlatformModule, toHealthResponse, type HealthReport } from '@lib/platform';
-import { AppLoggerModule, CorrelationMiddleware, HttpLoggingModule, SkipJwtAuth } from '@lib/shared';
+import { HealthModule, MetricsModule, PlatformModule } from '@lib/platform';
+import { JobLock, JobRegistry } from '@lib/platform/scheduler';
+import { AppLoggerModule, CorrelationMiddleware, HttpLoggingModule } from '@lib/shared';
 
+import { assertDistinctJobLocks } from './assert-distinct-job-locks';
 import { PrometheusFxRateMetrics } from './fx-rate-metrics';
 import { FX_RATE_METRICS } from './fx-rate-metrics.port';
 import { FX_RATE_PROVIDER } from './fx-rate-provider.port';
 import { FxRateScheduler } from './fx-rate.scheduler';
+import { FxRefreshHealthController } from './fx-refresh-health.controller';
 import { fxRefreshEnvSchema } from './fx-refresh.env';
 import { OpenErApiProvider } from './open-er-api.provider';
 import { RefreshFxRatesHandler } from './refresh-fx-rates.handler';
@@ -18,18 +21,6 @@ import { PRICING_CLOCK, PRICING_OPTIONS, type PricingJobsOptions } from '../../c
 import { PRICING_REPOSITORY } from '../../domain/repositories/pricing.repository.interface';
 import { PricingDatabaseModule } from '../../persistence/pricing-database.module';
 import { PricingTypeOrmRepository } from '../../persistence/pricing.typeorm-repository';
-
-/** `GET /api/v1/health` of the fx-refresh process: Postgres only (see HealthModule.forScheduler). */
-@Controller('health')
-export class FxRefreshHealthController {
-  constructor(private readonly health: HealthService) {}
-
-  @Get()
-  @SkipJwtAuth()
-  async check(): Promise<{ data: HealthReport }> {
-    return toHealthResponse(await this.health.checkAll());
-  }
-}
 
 /**
  * Root module of the `pricing-fx-refresh` process. Validates only the environment it reads. `ScheduleModule.forRoot()`
@@ -86,9 +77,6 @@ export class FxRefreshModule implements NestModule, OnApplicationBootstrap {
 
   /** Every job registered itself in its own onModuleInit, so by now the list is complete. */
   async onApplicationBootstrap(): Promise<void> {
-    await this.registry.assertDistinctLockKeys(async (name) => {
-      const rows = await this.dataSource.query<Array<{ hash: number }>>('SELECT hashtext($1) AS hash', [name]);
-      return Number(rows[0]?.hash);
-    });
+    await assertDistinctJobLocks(this.registry, this.dataSource);
   }
 }

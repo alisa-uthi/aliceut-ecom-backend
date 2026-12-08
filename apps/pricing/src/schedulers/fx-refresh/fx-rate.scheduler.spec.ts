@@ -1,7 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 import type { SchedulerRegistry } from '@nestjs/schedule';
 
-import { JobRegistry, type JobLock, type JobLockResult } from '@lib/platform';
+import { JobRegistry, type JobLock, type JobLockResult } from '@lib/platform/scheduler';
 
 import { FxRateScheduler, FX_REFRESH_JOB } from './fx-rate.scheduler';
 import type { RefreshFxRatesHandler, RefreshFxRatesResult } from './refresh-fx-rates.handler';

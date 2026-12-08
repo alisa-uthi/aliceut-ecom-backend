@@ -18,6 +18,12 @@ describe('fx-refresh env: its own keys only', () => {
     expect(value).toMatchObject({ PORT_PRICING_FX_REFRESH: 3002, SERVICE_NAME: 'aliceut-pricing-fx-refresh', METRICS_PATH: '/metrics' });
   });
 
+  it('should default the pool to 4 and reject a pool below 2', () => {
+    expect(validate({}).value).toMatchObject({ DB_POOL_SIZE: 4 });
+    expect(validate({ DB_POOL_SIZE: '1' }).error?.details.map((d) => d.path[0])).toContain('DB_POOL_SIZE');
+    expect(validate({ DB_POOL_SIZE: '2' }).error).toBeUndefined();
+  });
+
   it.each(FX_REFRESH_REQUIRED_VARS)('should fail validation when %s is missing', (name) => {
     const env: Record<string, string> = { ...BASE_ENV };
     delete env[name];

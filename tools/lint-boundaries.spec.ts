@@ -39,6 +39,18 @@ const CASES = {
   inLibRelative: { dir: 'libs/orders/src', specifier: './y' },
   barrelFromApp: { dir: 'apps/api/src', specifier: '@lib/shared' },
   sharedImportsDomain: { dir: 'libs/shared/src', specifier: '@lib/catalog' },
+  pricingDeepPricing: { dir: 'apps/api/src', specifier: '@pricing/persistence/pricing.typeorm-repository' },
+  pricingHttpFromApi: { dir: 'apps/api/src', specifier: '@pricing/http' },
+  pricingImportsWorkers: { dir: 'apps/pricing/src/http', specifier: '@workers/main' },
+  pricingImportsApi: { dir: 'apps/pricing/src/http', specifier: '@app/main' },
+  pricingImportsSearch: { dir: 'apps/pricing/src/http', specifier: '@lib/search' },
+  pricingRelativeEscape: { dir: 'apps/pricing/src/http/x/y', specifier: '../../../../workers/src/main' },
+  pricingDeepLib: { dir: 'apps/pricing/src/http', specifier: '@lib/platform/src/health/describe-error' },
+  pricingBarrelOk: { dir: 'apps/pricing/src/http', specifier: '@lib/shared' },
+  pricingDomainImportsSearch: { dir: 'apps/pricing/src/domain', specifier: '@lib/search' },
+  workersImportsPricing: { dir: 'apps/workers/src', specifier: '@pricing/http' },
+  workersImportsApi: { dir: 'apps/workers/src', specifier: '@app/main' },
+  apiImportsWorkers: { dir: 'apps/api/src', specifier: '@workers/main' },
 } as const satisfies Record<string, Fixture>;
 
 type CaseName = keyof typeof CASES;
@@ -126,5 +138,32 @@ describe('module boundary lint', () => {
 
   it('should still keep shared from importing a domain module', () => {
     expect(reported.sharedImportsDomain.join(' ')).toContain('domain module');
+  });
+
+  it('should ban every @pricing path from apps/api except @pricing/http', () => {
+    expect(reported.pricingDeepPricing.join(' ')).toContain('only @pricing/http');
+    expect(reported.pricingHttpFromApi).toEqual([]);
+  });
+
+  it('should keep apps/pricing off the other apps', () => {
+    expect(reported.pricingImportsWorkers.join(' ')).toContain('apps/pricing must not import another app');
+    expect(reported.pricingImportsApi.join(' ')).toContain('apps/pricing must not import another app');
+  });
+
+  it('should keep apps/pricing off the domain libs, in http and in domain/', () => {
+    expect(reported.pricingImportsSearch.join(' ')).toContain('domain lib');
+    expect(reported.pricingDomainImportsSearch.join(' ')).toContain('domain lib');
+  });
+
+  it('should reject a relative escape and a deep lib import inside apps/pricing, and accept a lib barrel', () => {
+    expect(reported.pricingRelativeEscape.join(' ')).toContain('sibling');
+    expect(reported.pricingDeepLib.join(' ')).toContain('barrel');
+    expect(reported.pricingBarrelOk).toEqual([]);
+  });
+
+  it('should keep apps/workers off pricing and api, and apps/api off workers', () => {
+    expect(reported.workersImportsPricing.join(' ')).toContain('apps/workers must not import another app');
+    expect(reported.workersImportsApi.join(' ')).toContain('apps/workers must not import another app');
+    expect(reported.apiImportsWorkers.join(' ')).toContain('only @pricing/http');
   });
 });

@@ -28,6 +28,12 @@
       "@lib/platform/relay": [
         "libs/platform/relay"
       ],
+      "@lib/platform/scheduler": [
+        "libs/platform/scheduler"
+      ],
+      "@lib/platform/testing": [
+        "libs/platform/testing"
+      ],
       "@lib/*": [
         "libs/*"
       ]

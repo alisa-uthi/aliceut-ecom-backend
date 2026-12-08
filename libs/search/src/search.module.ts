@@ -1,4 +1,4 @@
-import { Module, type DynamicModule, type ModuleMetadata } from '@nestjs/common';
+import { Module, type DynamicModule, type Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { SearchController } from './query/http/search.controller';
@@ -13,7 +13,7 @@ import { ProductSearchService } from './query/product-search.service';
  */
 @Module({})
 export class SearchModule {
-  static register(options: { displayRates: NonNullable<ModuleMetadata['imports']> }): DynamicModule {
+  static register(options: { displayRates: Array<Type<unknown> | DynamicModule> }): DynamicModule {
     return {
       module: SearchModule,
       imports: options.displayRates,

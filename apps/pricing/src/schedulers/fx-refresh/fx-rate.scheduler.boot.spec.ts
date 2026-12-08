@@ -3,7 +3,8 @@ import { ScheduleModule, SchedulerRegistry } from '@nestjs/schedule';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 
-import { JobLock, JobRegistry, WorkerStateRegistry } from '@lib/platform';
+import { WorkerStateRegistry } from '@lib/platform';
+import { JobLock, JobRegistry } from '@lib/platform/scheduler';
 
 import { FX_REFRESH_JOB, FX_SCHEDULER_LOGGER, FxRateScheduler } from './fx-rate.scheduler';
 import { RefreshFxRatesHandler } from './refresh-fx-rates.handler';

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob, validateCronExpression } from 'cron';
 
-import { JobLock, JobRegistry } from '@lib/platform';
+import { JobLock, JobRegistry } from '@lib/platform/scheduler';
 import { runWithCorrelation, uuidv7 } from '@lib/shared';
 
 import { RefreshFxRatesHandler } from './refresh-fx-rates.handler';

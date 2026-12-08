@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { v5 } from 'uuid';
 
-import type { DomainEvent } from '@lib/platform';
+import { describeError, type DomainEvent } from '@lib/platform';
 import { getCorrelationId } from '@lib/shared';
 
 import { FX_RATE_EVENT_NAMESPACE, FX_RATE_UPDATED_TOPIC } from './fx-rate-events';
@@ -97,7 +97,7 @@ export class RefreshFxRatesHandler {
         message: 'FX staleness check failed',
         job: JOB,
         correlationId: getCorrelationId(),
-        context: { error: error instanceof Error ? error.message : String(error) },
+        context: { error: describeError(error) },
       });
       return null;
     }

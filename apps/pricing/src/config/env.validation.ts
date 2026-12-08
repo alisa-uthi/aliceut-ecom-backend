@@ -23,7 +23,7 @@ export function pricingBaseEnvSchema(options: { serviceName: string }): Record<s
     HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000).min(Joi.ref('HEALTH_PROBE_TIMEOUT_MS')),
     HEALTH_CACHE_MS: Joi.number().integer().min(0).default(2000),
     DATABASE_URL: Joi.string().uri().required(),
-    DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(16),
+    DB_POOL_SIZE: Joi.number().integer().min(2).max(50).default(4),
     DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
     DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
     DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),

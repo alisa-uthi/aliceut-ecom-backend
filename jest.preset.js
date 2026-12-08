@@ -24,6 +24,8 @@ module.exports = {
     '^@pricing/(.*)$': '<rootDir>/../../apps/pricing/src/$1',
     '^@workers/(.*)$': '<rootDir>/../../apps/workers/src/$1',
     '^@lib/platform/relay$': '<rootDir>/../../libs/platform/relay',
+    '^@lib/platform/scheduler$': '<rootDir>/../../libs/platform/scheduler',
+    '^@lib/platform/testing$': '<rootDir>/../../libs/platform/testing',
     '^@lib/(.*)$': '<rootDir>/../../libs/$1',
   },
   setupFiles: [require.resolve('reflect-metadata')],

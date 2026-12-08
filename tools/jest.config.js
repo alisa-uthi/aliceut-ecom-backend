@@ -8,7 +8,12 @@ module.exports = {
   ...testSelection(),
   // Tool specs import by relative path, but tools/outbox/redrive.ts reaches `platform`, whose own
   // files use the `@lib/*` aliases the runtime resolves through tsconfig-paths.
-  moduleNameMapper: { '^@lib/(.*)$': '<rootDir>/../libs/$1' },
+  moduleNameMapper: {
+    '^@lib/platform/relay$': '<rootDir>/../libs/platform/relay',
+    '^@lib/platform/scheduler$': '<rootDir>/../libs/platform/scheduler',
+    '^@lib/platform/testing$': '<rootDir>/../libs/platform/testing',
+    '^@lib/(.*)$': '<rootDir>/../libs/$1',
+  },
   // The preset's transforms, with this project's tsconfig path. The ESM-only @nestjs/axios that
   // `@lib/shared` pulls in must still be compiled to CommonJS, so the preset's rule is kept.
   transform: {

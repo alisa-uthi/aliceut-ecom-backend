@@ -142,6 +142,7 @@ describe('RefreshFxRatesHandler', () => {
       const failed = logs.find((l) => l.entry['message'] === 'FX staleness check failed');
       expect(failed?.level).toBe('error');
       expect(failed?.entry).toMatchObject({ job: 'refresh-fx-rates' });
+      expect(JSON.stringify(failed?.entry)).not.toContain('db down');
     });
 
     it('should still let a staleness failure propagate when nothing else failed', async () => {
