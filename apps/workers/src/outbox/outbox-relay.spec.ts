@@ -5,6 +5,28 @@ import { FakePublisher, FakeRelayStore, FakeSerializer, badPayload, brokerDown, 
 import { OutboxRelay } from './outbox-relay';
 import type { OutboxRelaySettings } from './outbox-relay.ports';
 
+// The relay's loop pause uses node:timers/promises, which Jest fake timers do not patch. Route it through
+// the global setTimeout (looked up per call) so the fake clock drives it; abort rejects like the real one.
+jest.mock('node:timers/promises', () => ({
+  setTimeout: (ms: number, value?: unknown, options?: { signal?: AbortSignal }) =>
+    new Promise((resolve, reject) => {
+      const signal = options?.signal;
+      if (signal?.aborted) {
+        reject(new Error('aborted'));
+        return;
+      }
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(new Error('aborted'));
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve(value);
+      }, ms);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    }),
+}));
+
 const SETTINGS: OutboxRelaySettings = {
   pollIntervalMs: 5,
   batchSize: 10,
@@ -336,26 +358,38 @@ describe('OutboxRelay', () => {
     });
 
     it('should back the whole loop off exponentially after infrastructure failures and reset on success (A1)', async () => {
-      const store = new FakeRelayStore([fakeRow(1)]);
-      const { relay, publisher } = build(store, { pollIntervalMs: 1, retryBaseMs: 40, retryMaxMs: 160 });
-      publisher.failFor.set(store.rows[0]?.id ?? '', brokerDown());
-      const stamps: number[] = [];
-      const realClaim = store.claimBatch.bind(store);
-      jest.spyOn(store, 'claimBatch').mockImplementation((...args) => {
-        stamps.push(Date.now());
-        return realClaim(...args);
-      });
+      // Fake clock: the backoff has no jitter, so every gap is exact (base * 2^(n-1), capped).
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+      try {
+        const store = new FakeRelayStore([fakeRow(1)]);
+        const { relay, publisher } = build(store, { pollIntervalMs: 1, retryBaseMs: 40, retryMaxMs: 160 });
+        publisher.failFor.set(store.rows[0]?.id ?? '', brokerDown());
+        const stamps: number[] = [];
+        const realClaim = store.claimBatch.bind(store);
+        jest.spyOn(store, 'claimBatch').mockImplementation((...args) => {
+          stamps.push(Date.now());
+          return realClaim(...args);
+        });
 
-      relay.start();
-      await waitFor(() => stamps.length >= 4, 3000);
-      const gaps = stamps.slice(1).map((t, i) => t - (stamps[i] ?? 0));
-      publisher.failFor.clear();
-      await waitFor(() => store.rows[0]?.status === 'PUBLISHED', 3000);
-      await relay.stop();
+        relay.start();
+        for (let i = 0; i < 1000 && stamps.length < 5; i += 1) {
+          await jest.advanceTimersByTimeAsync(1);
+        }
+        const gaps = stamps.slice(1).map((t, i) => t - (stamps[i] ?? 0));
+        publisher.failFor.clear();
+        for (let i = 0; i < 1000 && store.rows[0]?.status !== 'PUBLISHED'; i += 1) {
+          await jest.advanceTimersByTimeAsync(1);
+        }
+        await jest.advanceTimersByTimeAsync(1);
+        const stopping = relay.stop();
+        await jest.advanceTimersByTimeAsync(6000);
+        await stopping;
 
-      expect(gaps[1] ?? 0).toBeGreaterThanOrEqual((gaps[0] ?? 0) + 20); // growing
-      expect(gaps.every((g) => g < 600)).toBe(true); // capped near retryMaxMs
-      expect(store.rows[0]).toMatchObject({ status: 'PUBLISHED', attempt_count: 1 });
+        expect(gaps).toEqual([40, 80, 160, 160]); // doubling, then capped at retryMaxMs
+        expect(store.rows[0]).toMatchObject({ status: 'PUBLISHED', attempt_count: 1 });
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('should start only once', async () => {
