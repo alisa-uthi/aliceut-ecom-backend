@@ -9,7 +9,7 @@ import { OUTBOX_SERVICE } from './outbox/outbox.types';
 
 /**
  * Needs a TypeORM `DataSource` in the application (TypeOrmModule.forRoot is global); the module
- * owns no connection itself, so `api` and `workers` each bring their own.
+ * owns no connection itself, so every app brings its own.
  */
 @Module({
   providers: [

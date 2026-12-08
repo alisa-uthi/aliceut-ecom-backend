@@ -1,0 +1,14 @@
+{
+  "name": "search",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/search/src",
+  "tags": ["type:app"],
+  "targets": {
+    "build": { "executor": "nx:run-commands", "options": { "command": "tsc -p apps/search/tsconfig.app.json && tsc-alias -p apps/search/tsconfig.app.json" }, "outputs": ["{workspaceRoot}/dist/apps/search"] },
+    "serve": { "executor": "nx:run-commands", "options": { "command": "node tools/dev/serve-search-consumer.mjs --consumer={args.consumer}" } },
+    "lint": { "executor": "nx:run-commands", "options": { "command": "eslint apps/search" } },
+    "test": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/search/jest.config.js --coverage" }, "outputs": ["{workspaceRoot}/coverage/apps/search"] },
+    "test:integration": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/search/jest.config.js --runInBand", "env": { "JEST_INTEGRATION": "1" } }, "cache": false }
+  }
+}

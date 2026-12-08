@@ -22,11 +22,14 @@
       "@pricing/*": [
         "apps/pricing/src/*"
       ],
-      "@workers/*": [
-        "apps/workers/src/*"
+      "@search/*": [
+        "apps/search/src/*"
       ],
       "@outbox-relay/*": [
         "apps/outbox-relay/src/*"
+      ],
+      "@lib/platform/consumer": [
+        "libs/platform/consumer"
       ],
       "@lib/platform/relay": [
         "libs/platform/relay"

@@ -1,8 +1,8 @@
 import Decimal from 'decimal.js';
 
 /**
- * The V1 seller currencies (BRD 12). `libs/search` holds the same list as SUPPORTED_CURRENCIES but does not
- * export it through its barrel and a cross-lib deep import is forbidden, so pricing keeps its own copy here.
+ * The V1 seller currencies (BRD 12). `apps/search` holds the same list as SUPPORTED_CURRENCIES, but domain apps may not import each
+ * other, so pricing keeps its own copy here.
  */
 export const FX_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
 

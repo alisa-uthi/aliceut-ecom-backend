@@ -2,7 +2,7 @@ import { Global, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 
-/** Name shown in pg_stat_activity, so an operator can tell the api's connections from the workers'. */
+/** Name shown in pg_stat_activity, so an operator can tell the api's connections from the other processes'. */
 export const API_APPLICATION_NAME = 'aliceut-api';
 
 /**
@@ -10,7 +10,7 @@ export const API_APPLICATION_NAME = 'aliceut-api';
  *
  * `synchronize` is false and no entity is registered: the schema comes from the raw-SQL migrations
  * alone and each module reaches its tables through explicit SQL. Provided directly instead of through
- * @nestjs/typeorm, which is ESM-only, as the workers' DatabaseModule does.
+ * @nestjs/typeorm, which is ESM-only, as the DatabaseModule of every other app does.
  *
  * Server-side limits are set per session so one hung statement or a forgotten transaction cannot hold
  * a pooled connection (and any lock it holds) indefinitely.

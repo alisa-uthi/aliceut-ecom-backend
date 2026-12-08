@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepare": "node scripts/prepare.js",
     "dev:api": "nx run api:serve",
-    "dev:workers": "nx run workers:serve",
+    "dev:search-consumer": "node tools/dev/serve-search-consumer.mjs",
     "dev:outbox-relay": "nx run outbox-relay:serve",
     "schemas:register": "node tools/avro/register-schemas.js",
     "avro:types": "node tools/avro/generate-types.js",

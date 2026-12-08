@@ -12,10 +12,23 @@ groups:
         annotations:
           summary: "No outbox relay holds the advisory lock"
           description: "Outbox rows are not being published to Kafka. Check the outbox-relay service, its Kafka and Schema Registry reachability, and its logs."
+  - name: search
+    rules:
+      # aliceut_consumer_assigned_partitions is 0 for a consumer that joined no group or lost its partitions (a crashed or
+      # stopped consumer, a broker that never came back). 0 for 10 minutes is not a rebalance. A consumer process that is
+      # down exports nothing, which the up-based alerts of a deployment cover.
+      - alert: ConsumerNotAssigned
+        expr: aliceut_consumer_assigned_partitions{job=~"search-.*-consumer"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A search consumer holds no partition"
+          description: "Consumer group {{ $labels.consumer_group }} (job {{ $labels.job }}) has had no assigned partition for 10 minutes: its index updates are not being applied. Check that service's logs, its health endpoint and Kafka."
   - name: pricing
     rules:
       # The FX refresh runs hourly. Rates older than FX_STALE_AFTER_HOURS (default 24, so 86400 s) are served marked stale.
-      # Keep the threshold in step with FX_STALE_AFTER_HOURS * 3600. Do not reuse the 180 s workers scheduler window: an
+      # Keep the threshold in step with FX_STALE_AFTER_HOURS * 3600. Do not reuse the 180 s scheduler window: an
       # hourly job would always trip it. The age series is absent when no rate is stored, so that case is a separate alert.
       - alert: FxRatesStale
         expr: aliceut_fx_rate_age_seconds > 24 * 3600

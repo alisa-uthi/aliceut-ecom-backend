@@ -34,7 +34,7 @@ describe('the FX job advisory-lock key across processes', () => {
     expect(recorded).toBeDefined();
   });
 
-  it('should differ from the hashtext of every apps/workers job key and of the outbox relay', () => {
+  it('should differ from the hashtext of every other job key (the search bootstrap) and of the outbox relay', () => {
     const others = Object.entries(JOB_LOCK_KEY_HASHES).filter(([name]) => name !== FX_REFRESH_JOB);
 
     for (const [name, hash] of others) {

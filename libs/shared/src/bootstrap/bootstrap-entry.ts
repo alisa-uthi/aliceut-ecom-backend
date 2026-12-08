@@ -1,4 +1,4 @@
-import type { INestApplication, Type } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 
@@ -6,7 +6,7 @@ import { configureApp, type ConfigureAppOptions } from '../http/configure-app';
 import { configureObservability } from '../http/configure-observability';
 
 export interface BootstrapEntryOptions {
-  /** Config key holding the listen port (e.g. 'PORT_WORKERS'). */
+  /** Config key holding the listen port (e.g. 'PORT_OUTBOX_RELAY'). */
   portKey: string;
   /** Config key holding the metrics route path (e.g. 'METRICS_PATH'). */
   metricsPathKey: string;
@@ -25,7 +25,7 @@ export interface BootstrapEntryOptions {
  * Shared process bootstrap: buffered logger, observability, global app config, the metrics route
  * outside the prefix and version, shutdown hooks, then listen. Returns the listening app.
  */
-export async function bootstrapEntry(rootModule: Type<unknown>, options: BootstrapEntryOptions): Promise<INestApplication> {
+export async function bootstrapEntry(rootModule: Type<unknown> | DynamicModule, options: BootstrapEntryOptions): Promise<INestApplication> {
   const app = await NestFactory.create(rootModule, { bufferLogs: true });
   const logger = configureObservability(app);
   const config = app.get(ConfigService);

@@ -9,7 +9,7 @@
 
 NestJS 11+ monorepo (Nx), one app per domain. Phase 1. One shared HTTP API image (`apps/api`) mounts every domain's `http/` module; each scheduler, Kafka consumer and outbox relay is its own entry point and its own image. Shared code lives only in `libs/shared`, `libs/platform` and `libs/contracts`.
 
-> Migration in progress: `pricing` is already `apps/pricing`. `search` and the old `apps/workers` (now only the search consumers; PR 5b moves them) still follow the old layout and move in later PRs. The outbox relay is already `apps/outbox-relay`. The empty `libs/<domain>` stubs are deleted when their domain app is created.
+> Migration in progress: `pricing` and `search` are already domain apps (`apps/pricing`, `apps/search`), and the outbox relay is `apps/outbox-relay`. The other domains still follow the old layout and move in later PRs. The empty `libs/<domain>` stubs are deleted when their domain app is created.
 
 ## Stack (BRD §12 — the choices currently in force; change one by amending the BRD)
 
@@ -43,9 +43,8 @@ apps/<domain>/src/
   config/                    env schema shared by the domain's entries
 apps/api/                    composition root: global guards, filters, OpenAPI, health. One image, one port.
 apps/outbox-relay/           the single outbox relay image: one relay for every domain's outbox rows (not per domain)
-apps/workers/                temporary: only the search consumers, until PR 5b moves them
 libs/shared/                 errors, money, logging, pagination, guards, bootstrapEntry()
-libs/platform/               outbox, idempotency, health, metrics; entry points @lib/platform/relay and @lib/platform/scheduler
+libs/platform/               outbox, idempotency, health, metrics; entry points @lib/platform/relay, @lib/platform/scheduler and @lib/platform/consumer (the generic Kafka consumer runtime)
 libs/contracts/              Avro schemas, generated event types, cross-domain interfaces
 ```
 
@@ -68,10 +67,10 @@ Rules (ESLint `no-restricted-imports` enforces them; `tools/lint-boundaries.spec
 - Auth: every app validates the JWT itself with the `libs/shared` guards.
 
 Entry points and images:
-- Add an entry by creating its `main.ts`: `apps/<domain>/src/schedulers/<job>/main.ts`, `consumers/<topic>/main.ts` (there is no per-domain `outbox/` entry). The relay is the exception: it is the app `apps/outbox-relay` (one `main.ts` at the app root). It gets an image and a CI `images-check` job automatically. Image names: `<domain>-<job>`, `<domain>-<topic>-consumer` (`api`, `workers`, `outbox-relay` and `pricing-fx-refresh` are fixed names).
-- `node tools/ci/list-entries.mjs` prints every discovered entry (`--format=matrix` is the CI form). The names and ports of the existing four live in that script.
+- Add an entry by creating its `main.ts`: `apps/<domain>/src/schedulers/<job>/main.ts`, `consumers/<topic>/main.ts` (there is no per-domain `outbox/` entry). The relay is the exception: it is the app `apps/outbox-relay` (one `main.ts` at the app root). It gets an image and a CI `images-check` job automatically. Image names: `<domain>-<job>`, `<domain>-<topic>-consumer` (`api`, `outbox-relay` and `pricing-fx-refresh` are fixed names). A consumer entry's `main.ts` is about ten lines: it builds its group's root module with the app's shared helper (`apps/search/src/consumers/shared/`) and calls `bootstrapEntry`.
+- `node tools/ci/list-entries.mjs` prints every discovered entry (`--format=matrix` is the CI form). The names and ports of the three fixed entries (`api`, `outbox-relay`, `pricing-fx-refresh`) live in `PORTS`, and the consumer port of each app that has consumers in `CONSUMER_PORTS`, both in that script.
 - One `Dockerfile`: `docker build --target entry --build-arg ENTRY_IMAGE=<image> [--build-arg HEALTH_PORT=<n> --build-arg HEALTH_PORT_VAR=<env var>] .`. `tools/ci/build-entry.mjs --image=<image>` bundles the entry with esbuild into `dist/entries/<image>/main.js` (first-party code bundled, `node_modules` external and supplied by the production-deps layer) plus `externals.json`, the packages the bundle requires. TypeScript is compiled per file with `ts.transpileModule` (`isolatedModules` on) so Nest decorator metadata is emitted; type checking is `npm run typecheck` (`tsc --noEmit`, run in the `typecheck-and-build` CI job). The image holds only that bundle. CI (`images-check`) builds each image and smoke-checks that every external resolves in it.
-- `docker-compose.yml` selects an image with `target:` plus `args:` (`ENTRY_IMAGE`, `HEALTH_PORT`, `HEALTH_PORT_VAR`); the `target: api|workers|pricing-fx-refresh|outbox-relay` aliases need the same build args (a bare target fails: `ENTRY_IMAGE` is required). A new entry needs a `PORTS` entry (`port`, `portVar`) in `tools/ci/list-entries.mjs`, or discovery throws and CI fails; a new compose service also needs its args and runtime env.
+- `docker-compose.yml` selects an image with `target:` plus `args:` (`ENTRY_IMAGE`, `HEALTH_PORT`, `HEALTH_PORT_VAR`); the `target: api|pricing-fx-refresh|outbox-relay` aliases need the same build args (a bare target fails: `ENTRY_IMAGE` is required); consumer services use `target: entry` directly. A new scheduler or app entry needs a `PORTS` entry (`port`, `portVar`) in `tools/ci/list-entries.mjs`; the consumers of one app share a single `CONSUMER_PORTS` entry for the app (each runs in its own container). Without the entry discovery throws and CI fails. A new compose service also needs its args and runtime env (for search consumers, copy a service and change the four per-service fields; the rest comes from the `x-search-consumer` anchors).
 
 ---
 

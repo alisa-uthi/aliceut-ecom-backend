@@ -22,7 +22,7 @@
         "label": "service",
         "description": "Which app emitted the line.",
         "type": "custom",
-        "query": "aliceut-api,aliceut-workers,aliceut-outbox-relay,aliceut-pricing-fx-refresh",
+        "query": "aliceut-api,aliceut-search-product-changed,aliceut-search-offer-changed,aliceut-search-inventory-changed,aliceut-search-reservation-expired,aliceut-search-seller-suspended,aliceut-search-seller-reinstated,aliceut-search-suspension-expired,aliceut-search-seller-profile-changed,aliceut-search-listing-flagged,aliceut-search-listing-removed,aliceut-search-listing-soft-deleted,aliceut-search-fx-rate-updated,aliceut-outbox-relay,aliceut-pricing-fx-refresh",
         "includeAll": true,
         "allValue": ".+",
         "multi": true,
