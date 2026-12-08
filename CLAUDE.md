@@ -7,7 +7,9 @@
 
 ## Repo identity
 
-NestJS 11+ modular monolith. Phase 1. Single HTTP API (`apps/api`) + Kafka workers (`apps/workers`) + domain libs (`libs/`).
+NestJS 11+ monorepo (Nx), one app per domain. Phase 1. One shared HTTP API image (`apps/api`) mounts every domain's `http/` module; each scheduler, Kafka consumer and outbox relay is its own entry point and its own image. Shared code lives only in `libs/shared`, `libs/platform` and `libs/contracts`.
+
+> Migration in progress: `pricing` is already `apps/pricing`. `search` and the old `apps/workers` (outbox relay, search consumers) still follow the old layout and move in later PRs. The empty `libs/<domain>` stubs are deleted when their domain app is created.
 
 ## Stack (BRD §12 — the choices currently in force; change one by amending the BRD)
 
@@ -26,30 +28,42 @@ NestJS 11+ modular monolith. Phase 1. Single HTTP API (`apps/api`) + Kafka worke
 
 ---
 
-## Module tiers
+## Where code goes (app per domain)
 
-Three tiers. Pick based on domain complexity — never apply Tier 1 where Tier 2 suffices.
-
-| Tier | Pattern | Example Modules                                     |
-|------|---------|-----------------------------------------------------|
-| **1 — Full hexagonal** | `domain/` → `application/` → `infrastructure/` + repository interfaces | `catalog`, `orders`, `pricing`, `inventory`, `cart` |
-| **2 — Simplified service** | `service/` + TypeORM entity + controller | `identity`, `seller`, `admin`                       |
-| **3 — Thin / infra** | No owned domain entities; pure read models or event fan-out | `search`, `notifications`, `platform`               |
-
-`apps/workers` is a composition root, not a module — it owns no tier, and neither do `libs/contracts` and `libs/shared`.
-
-Full layout: `../aliceut-ecom-document/conventions/backend-module-architecture.md`
-
-## Layer dependency rules (Tier 1)
+The module tiers and the `domain/` → `application/` → `infrastructure/` layering in the sibling doc repo (`conventions/backend-module-architecture.md`) are **superseded** by this section. Where they disagree, this file wins.
 
 ```
-domain/ ← application/ ← infrastructure/
+apps/<domain>/src/
+  http/<feature>/            controller, dto, service. No main.ts: apps/api mounts it.
+  http/index.ts              exports <Domain>HttpModule, the only thing apps/api imports
+  schedulers/<job>/          one folder per cron job, with its own main.ts (own image)
+  consumers/<topic>/         one folder per Kafka topic or group, own main.ts (own image)
+  persistence/               TypeORM entities and repository, shared inside the domain
+  domain/                    pure logic only, no framework imports
+  config/                    env schema shared by the domain's entries
+apps/api/                    composition root: global guards, filters, OpenAPI, health. One image, one port.
+libs/shared/                 errors, money, logging, pagination, guards, bootstrapEntry()
+libs/platform/               outbox, idempotency, health, metrics; entry points @lib/platform/relay and @lib/platform/scheduler
+libs/contracts/              Avro schemas, generated event types, cross-domain interfaces
 ```
 
-- `domain/` has **zero** framework imports. No NestJS, no TypeORM, no class-validator.
-- `application/` imports only `domain/`. No TypeORM types leak through repository interfaces.
-- `infrastructure/` implements repository interfaces; TypeORM lives here only.
-- Cross-module access via `index.ts` public API only — no deep imports into another module's internals.
+Which file do I touch?
+- New endpoint: `apps/<domain>/src/http/<feature>/`.
+- New cron job: `apps/<domain>/src/schedulers/<job>/` (own `main.ts`, own `bootstrapEntry()` call).
+- New Kafka consumer: `apps/<domain>/src/consumers/<topic>/` (own `main.ts`).
+- New table or column: a raw-SQL migration plus the entity or repository in `persistence/`.
+- New event: Avro schema in `libs/contracts`, written through the outbox from `persistence/`.
+
+Rules (ESLint `no-restricted-imports` enforces them; `tools/lint-boundaries.spec.ts` proves each ban fires):
+- Domain apps never import each other, and `libs/*` never imports `apps/*`. Cross-domain calls go through an interface in `libs/contracts` (the API process binds it in-process) or through Kafka events.
+- `apps/api` may import only each domain's `http/index.ts` barrel. No deep imports.
+- A domain app may not import another domain's lib. Domains share only `libs/shared`, `libs/platform` and `libs/contracts`.
+- `domain/` has **zero** framework imports: no NestJS, no TypeORM, no class-validator. It stays pure and unit-testable.
+- No repository interface or port unless a test needs a fake. Otherwise inject the TypeORM repository directly.
+- One image per scheduler, consumer and outbox-relay entry; HTTP for all domains is the single `api` image.
+- Database: one shared Postgres instance, one schema per domain, no cross-schema joins or foreign keys.
+- Checkout reads price and stock through sync calls to the owning domain; the order snapshots the result into `FulfillmentItem`.
+- Auth: every app validates the JWT itself with the `libs/shared` guards.
 
 ---
 
@@ -138,7 +152,7 @@ All paths relative to the sibling `aliceut-ecom-document/` repo:
 
 | Concern | File |
 |---------|------|
-| Module tiers, layer rules, CQRS-lite, outbox | `conventions/backend-module-architecture.md` |
+| Outbox pattern (module tiers and layer rules in this file's "Where code goes" win) | `conventions/backend-module-architecture.md` |
 | TypeScript config, ESLint, money patterns, DTOs, errors | `conventions/backend-coding-standards.md` |
 | Kafka event envelope, Avro, consumer idempotency, DLQ | `conventions/kafka-events.md` |
 | JWT claims, refresh token storage, TTLs | `conventions/auth-jwt-design.md` |
@@ -177,4 +191,5 @@ Full checklist: `../aliceut-ecom-document/guidelines/development-flow.md §11`
 
 **Tests**
 - [ ] New API endpoint has Supertest integration test
-- [ ] New Tier 1 handler has unit tests (happy path + error path)
+- [ ] New handler or service has unit tests (happy path + error path)
+- [ ] New scheduler or consumer entry has its own `main.ts`, env schema and health/metrics port, and builds as its own image
