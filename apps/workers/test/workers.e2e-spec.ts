@@ -26,6 +26,8 @@ import {
   WORKERS_REQUIRED_VARS,
   workersEnvSchema,
 } from '../src/config/env.validation';
+import { FX_REFRESH_JOB, FxRateScheduler } from '../src/schedulers/fx-rate.scheduler';
+import { JobRegistry } from '../src/schedulers/job-registry';
 import { SEARCH_CONSUMERS } from '../src/search/search-consumers.tokens';
 
 const up = (name: string, fatal: boolean): DependencyProbe => ({ name, fatal, check: () => Promise.resolve(undefined) });
@@ -65,7 +67,8 @@ describe('workers health (integration, fake probes)', () => {
     // The relay itself is covered against a real database in the outbox-relay integration spec.
     const moduleRef = await Test.createTestingModule({ imports: [WorkersModule] })
       .overrideProvider(DataSource)
-      .useValue({ query: jest.fn(), destroy: jest.fn(), isInitialized: false })
+      // `query` answers the scheduler's boot check (SELECT hashtext($1)) with one row.
+      .useValue({ query: jest.fn().mockResolvedValue([{ hash: 1 }]), destroy: jest.fn(), isInitialized: false })
       .overrideProvider(OUTBOX_RELAY_STORE)
       .useValue({
         claimBatch: jest.fn().mockResolvedValue({ acquired: false }),
@@ -77,6 +80,16 @@ describe('workers health (integration, fake probes)', () => {
       // The search consumers need a broker; their lifecycle is covered in search-consumers.service.spec.ts.
       .overrideProvider(SEARCH_CONSUMERS)
       .useValue([])
+      // The FX scheduler would start a cron timer and call the provider; its own spec covers it. The
+      // stub registers the job so the scheduler probe reads one registered job, as in production.
+      .overrideProvider(FxRateScheduler)
+      .useFactory({
+        factory: (jobs: JobRegistry) => {
+          jobs.register(FX_REFRESH_JOB);
+          return { tick: jest.fn() };
+        },
+        inject: [JobRegistry],
+      })
       .overrideProvider(HEALTH_PROBES)
       .useFactory({ factory: build, inject: [WorkerStateRegistry] })
       .compile();
@@ -102,13 +115,14 @@ describe('workers health (integration, fake probes)', () => {
     restoreEnv();
   });
 
-  it('should be 503 on a fresh process: scheduler and consumers have not started and are fatal', async () => {
+  it('should be 503 on a fresh process: the scheduler has one job and no tick, consumers have not started, both fatal', async () => {
     const http = await boot(withState());
 
     const res = await request(http).get('/api/v1/health').expect(503);
 
     expect(res.body).toMatchObject({ statusCode: 503, error: 'SERVICE_UNAVAILABLE', data: { status: 'down' } });
-    expect(res.body.data.checks.scheduler).toMatchObject({ state: 'down', fatal: true, reason: 'not started' });
+    // The FX job registers itself at boot but has not ticked (hourly cron, 180 s probe window: see #262).
+    expect(res.body.data.checks.scheduler).toMatchObject({ state: 'down', fatal: true, reason: 'no tick within WORKERS_SCHEDULER_STALE_MS', registeredJobs: 1, lastTickAt: null });
     expect(res.body.data.checks.consumers).toMatchObject({ state: 'down', fatal: true, reason: 'not started' });
     // The relay registers itself on boot (B) and has not completed a pass yet, so the lock is not held.
     expect(res.body.data.checks.outboxRelay).toMatchObject({ state: 'down', fatal: false, reason: 'advisory lock not held' });
@@ -189,15 +203,10 @@ describe('workers health (integration, fake probes)', () => {
   });
 
   it('should treat a hung non-fatal probe as down with reason timeout, never hanging the request', async () => {
-    const http = await boot(
-      (r) => {
-        const probes = withState({ minio: hang('minio', false) })(r);
-        r.registerScheduler({ registeredJobs: () => 1, lastTickAt: () => new Date() });
-        r.registerConsumerGroup({ group: 'g', assignedPartitions: () => 1, lastEventAt: () => undefined });
-        r.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
-        return probes;
-      },
-    );
+    const http = await boot(withState({ minio: hang('minio', false) }));
+    registry.registerScheduler({ registeredJobs: () => 1, lastTickAt: () => new Date() });
+    registry.registerConsumerGroup({ group: 'g', assignedPartitions: () => 1, lastEventAt: () => undefined });
+    registry.registerRelay({ lockHeld: () => true, backlog: () => Promise.resolve({ pendingCount: 0, oldestPendingAgeMs: 0, failedCount: 0, oldestFailedAgeMs: 0 }) });
 
     const res = await request(http).get('/api/v1/health').expect(200);
 

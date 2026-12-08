@@ -6,7 +6,7 @@ const OFFER_ID = '019b0000-0000-7000-8000-000000000001';
 
 function repositoryReturning(rows: unknown[]): { repository: PricingTypeOrmRepository; query: jest.Mock } {
   const query = jest.fn().mockResolvedValue(rows);
-  return { repository: new PricingTypeOrmRepository({ query } as unknown as DataSource), query };
+  return { repository: new PricingTypeOrmRepository({ query } as unknown as DataSource, { append: jest.fn() }), query };
 }
 
 /** The SQL is exercised against real Postgres in pricing.integration.spec.ts; these pin the row mapping and the bound parameters. */
@@ -79,6 +79,60 @@ describe('PricingTypeOrmRepository', () => {
       const { repository } = repositoryReturning([]);
 
       await expect(repository.findFxRate('SGD', 'THB')).resolves.toBeNull();
+    });
+  });
+
+  describe('FX refresh persistence', () => {
+    it('should read the oldest and newest as_of, null for an empty table', async () => {
+      const d = new Date('2026-12-07T00:00:01Z');
+      await expect(repositoryReturning([{ as_of: d }]).repository.findOldestFxAsOf()).resolves.toBe(d);
+      await expect(repositoryReturning([{ as_of: d }]).repository.findNewestFxAsOf()).resolves.toBe(d);
+      await expect(repositoryReturning([{ as_of: null }]).repository.findNewestFxAsOf()).resolves.toBeNull();
+      await expect(repositoryReturning([]).repository.findOldestFxAsOf()).resolves.toBeNull();
+    });
+
+    it('should read the stored USD-based rates as write records', async () => {
+      const { repository } = repositoryReturning([{ base_currency_code: 'USD', quote_currency_code: 'THB', rate: '33.99427900' }]);
+
+      await expect(repository.findStoredRates()).resolves.toEqual([{ base: 'USD', quote: 'THB', rate: '33.99427900' }]);
+    });
+
+    function transactional(stored: Date | null) {
+      const manager = {
+        query: jest.fn<Promise<unknown>, [string, unknown[]?]>((sql) => Promise.resolve(sql.includes('MAX(as_of)') ? [{ as_of: stored }] : [])),
+      };
+      const transaction = jest.fn((fn: (m: unknown) => Promise<boolean>) => fn(manager));
+      const append = jest.fn().mockResolvedValue(undefined);
+      const repository = new PricingTypeOrmRepository({ transaction } as unknown as DataSource, { append });
+      return { manager, append, repository };
+    }
+    const asOf = new Date('2026-12-07T00:00:01Z');
+    const event = { aggregateType: 'fx_rate', aggregateId: 'x', topic: 't', eventType: 't', eventVersion: 1, payload: {} };
+    const pair = { base: 'USD', quote: 'THB', rate: '33.99427900' };
+
+    it('should lock, recheck, upsert every pair with bound parameters and append each event with the transaction manager', async () => {
+      const { manager, append, repository } = transactional(null);
+
+      await expect(repository.replaceFxRates([pair], asOf, 'p', [event])).resolves.toBe(true);
+
+      const sqls = manager.query.mock.calls.map((c) => c[0]);
+      expect(sqls[0]).toContain('pg_advisory_xact_lock');
+      expect(sqls[1]).toContain('MAX(as_of)');
+      const upsert = manager.query.mock.calls[2]!;
+      expect(upsert[0]).toContain('ON CONFLICT (base_currency_code, quote_currency_code) DO UPDATE');
+      expect(upsert[0]).toContain('WHERE pricing.fx_rate.as_of < EXCLUDED.as_of');
+      expect(upsert[0]).not.toMatch(/SET[^)]*created_at/);
+      expect(upsert[1]).toEqual(['USD', 'THB', '33.99427900', asOf, 'p']);
+      expect(append).toHaveBeenCalledWith(event, manager);
+    });
+
+    it.each([['equal', asOf], ['newer', new Date('2026-12-08T00:00:00Z')]])('should write nothing and return false when the stored as_of is %s', async (_n, stored) => {
+      const { manager, append, repository } = transactional(stored);
+
+      await expect(repository.replaceFxRates([pair], asOf, 'p', [event])).resolves.toBe(false);
+
+      expect(manager.query).toHaveBeenCalledTimes(2);
+      expect(append).not.toHaveBeenCalled();
     });
   });
 });

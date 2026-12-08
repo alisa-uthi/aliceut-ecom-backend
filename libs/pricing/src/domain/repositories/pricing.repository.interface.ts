@@ -1,3 +1,5 @@
+import type { DomainEvent } from '@lib/platform';
+
 import type { LivePrice } from '../services/price-resolver';
 
 /** The slice of an offer pricing needs: whether it can be bought and the one currency it is priced in. */
@@ -32,6 +34,26 @@ export interface IPricingRepository {
   findLivePrices(offerId: string): Promise<LivePrice[]>;
   /** The single stored row for the ordered pair, or null. One row per pair, no history. */
   findFxRate(baseCurrencyCode: string, quoteCurrencyCode: string): Promise<FxRateRecord | null>;
+  /** The oldest `as_of` over every stored pair, or null when the table is empty (staleness check). */
+  findOldestFxAsOf(): Promise<Date | null>;
+  /** The newest `as_of` over every stored pair, or null when the table is empty (unchanged check). */
+  findNewestFxAsOf(): Promise<Date | null>;
+  /** The stored USD-based rows, for the plausibility check of a new quote. Empty on a first run. */
+  findStoredRates(): Promise<FxRateWrite[]>;
+  /**
+   * ONE transaction: under a transaction-scoped advisory lock, re-read the newest stored `as_of`; if it is
+   * already at or after `asOf` write nothing and return false. Otherwise upsert every pair (never over a
+   * newer row) and append every event to the outbox with the same transaction handle, and return true.
+   * Anything that throws rolls back all of it.
+   */
+  replaceFxRates(pairs: readonly FxRateWrite[], asOf: Date, provider: string, events: readonly DomainEvent[]): Promise<boolean>;
+}
+
+export interface FxRateWrite {
+  base: string;
+  quote: string;
+  /** Decimal string with 8 fractional digits. */
+  rate: string;
 }
 
 export const PRICING_REPOSITORY = Symbol('IPricingRepository');
