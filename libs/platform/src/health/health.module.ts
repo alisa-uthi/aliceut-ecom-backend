@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
 import { HEALTH_OPTIONS, HEALTH_PROBES, type DependencyProbe, type HealthOptions } from './health.types';
-import { buildApiProbes, buildWorkersProbes } from './probe-factories';
+import { buildApiProbes, buildSchedulerProbes, buildWorkersProbes } from './probe-factories';
 import { WorkerStateRegistry } from './worker-state.registry';
 
 const DEFAULT_PROBE_TIMEOUT_MS = 2000;
@@ -86,11 +86,33 @@ export class HealthModule {
                 minioEndpoint: config.getOrThrow<string>('MINIO_ENDPOINT'),
                 smtpHost: config.getOrThrow<string>('SMTP_HOST'),
                 smtpPort: config.getOrThrow<number>('SMTP_PORT'),
-                schedulerStaleMs: config.getOrThrow<number>('WORKERS_SCHEDULER_STALE_MS'),
               },
               registry,
             ),
           inject: [ConfigService, HEALTH_OPTIONS, WorkerStateRegistry],
+        },
+        HealthService,
+      ],
+      exports: [HealthService, WorkerStateRegistry],
+    };
+  }
+
+  /**
+   * For a single-purpose scheduler process (no Kafka, Mongo, Elasticsearch or SMTP): a Postgres probe only, plus the
+   * global WorkerStateRegistry that `JobRegistry` registers with. The entry owns its own controller.
+   */
+  static forScheduler(): DynamicModule {
+    return {
+      module: HealthModule,
+      global: true,
+      providers: [
+        optionsProvider,
+        WorkerStateRegistry,
+        {
+          provide: HEALTH_PROBES,
+          useFactory: (config: ConfigService, options: HealthOptions): DependencyProbe[] =>
+            buildSchedulerProbes({ ...options, databaseUrl: config.getOrThrow<string>('DATABASE_URL') }),
+          inject: [ConfigService, HEALTH_OPTIONS],
         },
         HealthService,
       ],

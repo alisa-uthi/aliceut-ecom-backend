@@ -21,6 +21,7 @@ module.exports = {
   transformIgnorePatterns: ['[\\\\/]node_modules[\\\\/](?!@nestjs[\\\\/](?:axios|schedule)[\\\\/])'],
   moduleNameMapper: {
     '^@app/(.*)$': '<rootDir>/../../apps/api/src/$1',
+    '^@pricing/(.*)$': '<rootDir>/../../apps/pricing/src/$1',
     '^@workers/(.*)$': '<rootDir>/../../apps/workers/src/$1',
     '^@lib/platform/relay$': '<rootDir>/../../libs/platform/relay',
     '^@lib/(.*)$': '<rootDir>/../../libs/$1',

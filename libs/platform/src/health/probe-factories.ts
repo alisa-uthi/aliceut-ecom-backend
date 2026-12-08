@@ -6,7 +6,7 @@ import { RedisPing } from './adapters/redis.ping';
 import { TcpPing } from './adapters/tcp.ping';
 import type { DependencyProbe, HealthOptions, PingPort } from './health.types';
 import { PingProbe } from './ping.probe';
-import { ConsumersProbe, OutboxRelayProbe, SchedulerProbe, type WorkerStateRegistry } from './worker-state.registry';
+import { ConsumersProbe, OutboxRelayProbe, type WorkerStateRegistry } from './worker-state.registry';
 
 /** Plain values the factories need, read from validated config by the module. */
 export interface ApiHealthConfig extends HealthOptions {
@@ -30,7 +30,10 @@ export interface WorkersHealthConfig extends HealthOptions {
   minioEndpoint: string;
   smtpHost: string;
   smtpPort: number;
-  schedulerStaleMs: number;
+}
+
+export interface SchedulerHealthConfig extends HealthOptions {
+  databaseUrl: string;
 }
 
 const probe = (name: string, fatal: boolean, port: PingPort): DependencyProbe => new PingProbe(name, fatal, port);
@@ -49,6 +52,14 @@ export function buildApiProbes(config: ApiHealthConfig): DependencyProbe[] {
   ];
 }
 
+/**
+ * A scheduler-only process reports Postgres alone. No SchedulerProbe: an hourly job would read as down between
+ * ticks and before its first one, and a restart cures neither.
+ */
+export function buildSchedulerProbes(config: SchedulerHealthConfig): DependencyProbe[] {
+  return [probe('postgres', true, new PostgresPing(config.databaseUrl, config.probeTimeoutMs))];
+}
+
 /** The workers checks of health.md "DB Mapping > workers": dependencies, then in-process state. */
 export function buildWorkersProbes(config: WorkersHealthConfig, registry: WorkerStateRegistry): DependencyProbe[] {
   const timeout = config.probeTimeoutMs;
@@ -60,7 +71,6 @@ export function buildWorkersProbes(config: WorkersHealthConfig, registry: Worker
     probe('elasticsearch', false, elasticsearchPing(config.elasticsearchNode)),
     probe('minio', false, minioPing(config.minioEndpoint)),
     probe('smtp', false, new TcpPing(config.smtpHost, config.smtpPort)),
-    new SchedulerProbe(registry, config.schedulerStaleMs),
     new ConsumersProbe(registry),
     new OutboxRelayProbe(registry),
   ];

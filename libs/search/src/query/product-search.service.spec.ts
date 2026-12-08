@@ -1,4 +1,4 @@
-import type { PricingApplicationService, DisplayRate } from '@lib/pricing';
+import type { DisplayRate } from '@lib/contracts';
 import { InvalidCursorError, ServiceUnavailableError } from '@lib/shared';
 
 import { HttpProductSearchClient, type IProductSearchClient, type ProductHit, type SearchFetch } from './product-search.client';
@@ -45,7 +45,7 @@ function setup(hits: ProductHit[], rates: Record<string, DisplayRate> = {}) {
     const rate = rates[`${native}>${display}`] ?? (native === display ? SAME : undefined);
     return rate === undefined ? Promise.reject(new Error(`no rate ${native}>${display}`)) : Promise.resolve(rate);
   });
-  const service = new ProductSearchService(client, { getDisplayRate } as unknown as PricingApplicationService);
+  const service = new ProductSearchService(client, { getDisplayRate });
   return { service, requests, getDisplayRate };
 }
 

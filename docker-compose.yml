@@ -153,12 +153,6 @@ services:
       RESERVATION_EXPIRY_INTERVAL_MS: ${RESERVATION_EXPIRY_INTERVAL_MS:-300000}
       SUSPENSION_EXPIRY_CRON: "${SUSPENSION_EXPIRY_CRON:-0 * * * *}"
       NOTIFICATION_DIGEST_CRON: "${NOTIFICATION_DIGEST_CRON:-0 23 * * *}"
-      FX_RATE_REFRESH_CRON: "${FX_RATE_REFRESH_CRON:-0 * * * *}"
-      FX_PROVIDER_URL: ${FX_PROVIDER_URL:-https://open.er-api.com/v6/latest/USD}
-      FX_PROVIDER_TIMEOUT_MS: ${FX_PROVIDER_TIMEOUT_MS:-10000}
-      FX_STALE_AFTER_HOURS: ${FX_STALE_AFTER_HOURS:-24}
-      FX_MAX_MOVE_FACTOR: ${FX_MAX_MOVE_FACTOR:-1.5}
-      FX_RATE_REFRESH_ON_START: ${FX_RATE_REFRESH_ON_START:-true}
       CLEANUP_REFRESH_SESSIONS_CRON: "${CLEANUP_REFRESH_SESSIONS_CRON:-0 3 * * *}"
       CLEANUP_EMAIL_VERIFICATION_TOKENS_CRON: "${CLEANUP_EMAIL_VERIFICATION_TOKENS_CRON:-5 3 * * *}"
       CLEANUP_PASSWORD_RESET_TOKENS_CRON: "${CLEANUP_PASSWORD_RESET_TOKENS_CRON:-10 3 * * *}"
@@ -179,7 +173,6 @@ services:
       # 14, strictly greater than the broker's 168 h (7 d) log retention.
       PROCESSED_EVENT_RETENTION_DAYS: ${PROCESSED_EVENT_RETENTION_DAYS:-14}
       IN_APP_NOTIFICATION_READ_RETENTION_DAYS: ${IN_APP_NOTIFICATION_READ_RETENTION_DAYS:-90}
-      WORKERS_SCHEDULER_STALE_MS: ${WORKERS_SCHEDULER_STALE_MS:-180000}
     networks:
       - aliceut_backend
     depends_on:
@@ -202,6 +195,43 @@ services:
     healthcheck:
       # /api/v1/health, not /health: the endpoint sits under the global prefix, no alias.
       test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+(process.env.PORT_WORKERS||3001)+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ── Pricing: FX rate refresh scheduler ───────────────────
+  # Single replica: the job also takes a Postgres advisory lock, so a second one would only skip its ticks.
+  # The single outbox relay stays in `workers`; this process only writes outbox rows.
+  pricing-fx-refresh:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: pricing-fx-refresh
+    image: aliceut-backend-pricing-fx-refresh:local
+    container_name: aliceut_pricing_fx_refresh
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      SERVICE_NAME: aliceut-pricing-fx-refresh
+      PORT_PRICING_FX_REFRESH: ${PORT_PRICING_FX_REFRESH:-3002}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_MAX_BODY_BYTES: ${LOG_MAX_BODY_BYTES:-4096}
+      METRICS_PATH: ${METRICS_PATH:-/metrics}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aliceut_app}:${POSTGRES_PASSWORD:-change_me_postgres}@postgres:5432/${POSTGRES_DB:-aliceut}
+      FX_RATE_REFRESH_CRON: "${FX_RATE_REFRESH_CRON:-0 * * * *}"
+      FX_PROVIDER_URL: ${FX_PROVIDER_URL:-https://open.er-api.com/v6/latest/USD}
+      FX_PROVIDER_TIMEOUT_MS: ${FX_PROVIDER_TIMEOUT_MS:-10000}
+      FX_STALE_AFTER_HOURS: ${FX_STALE_AFTER_HOURS:-24}
+      FX_MAX_MOVE_FACTOR: ${FX_MAX_MOVE_FACTOR:-1.5}
+      FX_RATE_REFRESH_ON_START: ${FX_RATE_REFRESH_ON_START:-true}
+    networks:
+      - aliceut_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+(process.env.PORT_PRICING_FX_REFRESH||3002)+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
       interval: 30s
       timeout: 10s
       retries: 3

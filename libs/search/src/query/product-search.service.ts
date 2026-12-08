@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
-import { PricingApplicationService, type DisplayRate } from '@lib/pricing';
+import { PRICING_DISPLAY_RATE_READER, type DisplayRate, type DisplayRateReader } from '@lib/contracts';
 import {
   buildCursorPage,
   decodeCursor,
@@ -67,7 +67,7 @@ export function cursorScope(q: string | undefined): string {
 export class ProductSearchService {
   constructor(
     @Inject(PRODUCT_SEARCH_CLIENT) private readonly client: IProductSearchClient,
-    private readonly pricing: PricingApplicationService,
+    @Inject(PRICING_DISPLAY_RATE_READER) private readonly pricing: DisplayRateReader,
   ) {}
 
   async searchProducts(params: ProductSearchParams): Promise<CursorPage<ProductSearchResult>> {

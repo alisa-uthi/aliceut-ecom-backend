@@ -19,6 +19,9 @@
       "@app/*": [
         "apps/api/src/*"
       ],
+      "@pricing/*": [
+        "apps/pricing/src/*"
+      ],
       "@workers/*": [
         "apps/workers/src/*"
       ],
