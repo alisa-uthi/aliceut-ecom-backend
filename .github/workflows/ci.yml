@@ -97,12 +97,66 @@ jobs:
             exit 1
           fi
 
+  # Entry points come from the file tree (tools/ci/list-entries.mjs), so a new main.ts gets an image check without
+  # editing this file. The script is plain Node with no dependencies: no npm install needed.
+  entries:
+    name: entries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: echo "matrix=$(node tools/ci/list-entries.mjs --format=matrix)" >> "$GITHUB_OUTPUT"
+
+  # Builds every entry's image (nothing is pushed). A bundle or Dockerfile break fails the PR here.
+  images-check:
+    name: images-check (${{ matrix.image }})
+    needs: entries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.entries.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: entry
+          push: false
+          load: true
+          tags: entry-smoke:${{ matrix.image }}
+          build-args: |
+            ENTRY_IMAGE=${{ matrix.image }}
+            HEALTH_PORT=${{ matrix.port }}
+            HEALTH_PORT_VAR=${{ matrix.portVar }}
+          # One shared read scope; only main writes it, so matrix jobs never race to overwrite one scope.
+          cache-from: type=gha,scope=images
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=images,mode=min' || '' }}
+      # Cheap runtime smoke, no infra: every package the bundle requires must resolve from the image's node_modules.
+      - name: Smoke (bundle externals resolve in the image)
+        run: |
+          docker run --rm --entrypoint node "entry-smoke:${{ matrix.image }}" -e "
+            const list = require('/app/dist/externals.json');
+            const fs = require('fs');
+            const missing = list.filter((p) => !fs.existsSync('/app/node_modules/' + p + '/package.json'));
+            if (missing.length) { console.error('missing from image: ' + missing.join(', ')); process.exit(1); }
+            console.log(list.length + ' externals resolve');
+          "
+
   # The single required-check name. It keeps the name the branch rules and docs already use, and it passes only
   # when every parallel job passed. `always()` makes it run (and fail) when one of them failed or was skipped,
   # instead of being skipped itself, which a required check would treat as passing.
   build-and-test:
     name: build-and-test
-    needs: [lint, unit-tests, typecheck-and-build]
+    needs: [lint, unit-tests, typecheck-and-build, entries, images-check]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

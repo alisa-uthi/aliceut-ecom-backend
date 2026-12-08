@@ -20,6 +20,12 @@ logs
 docker
 docker-compose*.yml
 Dockerfile
+# Not build inputs (the bundle reads no migrations, docs or collections).
+.claude
+docs
+bruno
+.github
+migrations
 .dockerignore
 CLAUDE.md
 README.md

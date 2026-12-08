@@ -65,6 +65,12 @@ Rules (ESLint `no-restricted-imports` enforces them; `tools/lint-boundaries.spec
 - Checkout reads price and stock through sync calls to the owning domain; the order snapshots the result into `FulfillmentItem`.
 - Auth: every app validates the JWT itself with the `libs/shared` guards.
 
+Entry points and images:
+- Add an entry by creating its `main.ts`: `apps/<domain>/src/schedulers/<job>/main.ts`, `consumers/<topic>/main.ts` or `outbox/main.ts`. It gets an image and a CI `images-check` job automatically. Image names: `<domain>-<job>`, `<domain>-<topic>-consumer`, `<domain>-outbox-relay` (`api`, `workers` and `pricing-fx-refresh` are fixed legacy names).
+- `node tools/ci/list-entries.mjs` prints every discovered entry (`--format=matrix` is the CI form). The names and ports of the existing three live in that script.
+- One `Dockerfile`: `docker build --target entry --build-arg ENTRY_IMAGE=<image> [--build-arg HEALTH_PORT=<n> --build-arg HEALTH_PORT_VAR=<env var>] .`. `tools/ci/build-entry.mjs --image=<image>` bundles the entry with esbuild into `dist/entries/<image>/main.js` (first-party code bundled, `node_modules` external and supplied by the production-deps layer) plus `externals.json`, the packages the bundle requires. TypeScript is compiled per file with `ts.transpileModule` (`isolatedModules` on) so Nest decorator metadata is emitted; type checking is `npm run typecheck` (`tsc --noEmit`, run in the `typecheck-and-build` CI job). The image holds only that bundle. CI (`images-check`) builds each image and smoke-checks that every external resolves in it.
+- `docker-compose.yml` selects an image with `target:` plus `args:` (`ENTRY_IMAGE`, `HEALTH_PORT`, `HEALTH_PORT_VAR`); the `target: api|workers|pricing-fx-refresh` aliases need the same build args (a bare target fails: `ENTRY_IMAGE` is required). A new entry needs a `PORTS` entry (`port`, `portVar`) in `tools/ci/list-entries.mjs`, or discovery throws and CI fails; a new compose service also needs its args and runtime env.
+
 ---
 
 ## Core rules — read before writing any code
