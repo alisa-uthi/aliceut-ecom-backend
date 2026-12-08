@@ -23,10 +23,10 @@ const moneyRules = [
   { selector: `Identifier[name=${MONEY_NAME}] > TSTypeAnnotation TSUnionType > TSNumberKeyword`, message: MONEY_MESSAGE },
 ];
 
-const APPS_PATTERN = { group: ['@app/*', '@workers/*', '**/apps/**'], message: 'libs must not import from apps.' };
+const APPS_PATTERN = { group: ['@app/*', '@workers/*', '@pricing/*', '**/apps/**'], message: 'libs must not import from apps.' };
 const DOMAIN_MODULES_PATTERN = {
   // '@lib/platform*' covers the barrel and the '@lib/platform/relay' entry: shared must not depend on platform.
-  group: ['@lib/catalog*', '@lib/orders*', '@lib/pricing*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*', '@lib/platform*'],
+  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*', '@lib/platform*'],
   message: 'shared and contracts must never import a domain module.',
 };
 // Cross-module access goes through a lib's index.ts only (module-architecture 7 and 9.2): no
@@ -44,6 +44,23 @@ const FRAMEWORK_PATTERN = {
   group: ['@nestjs/*', 'typeorm', 'class-validator', 'class-transformer'],
   message: 'domain/ must have zero framework imports.',
 };
+
+const DOMAIN_LIB_BARRELS_PATTERN = {
+  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/search*', '@lib/notifications*'],
+  message: 'A domain app must not import another domain lib. Talk through libs/contracts, Kafka events or HTTP.',
+};
+const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@workers/**'], message: 'apps/pricing must not import another app.' };
+const OTHER_APPS_FROM_WORKERS = { group: ['@app/**', '@pricing/**'], message: 'apps/workers must not import another app.' };
+// apps/api is the composition root: it may import one thing from the pricing app, its http entry.
+const OTHER_APPS_FROM_API = {
+  group: ['@workers/**', '@pricing/**', '!@pricing/http'],
+  message: 'apps/api may import only @pricing/http from another app, never @workers/* or a deeper @pricing/* path.',
+};
+const PER_APP = [
+  { files: ['apps/pricing/**/*.ts'], extra: [OTHER_APPS_FROM_PRICING, DOMAIN_LIB_BARRELS_PATTERN] },
+  { files: ['apps/workers/**/*.ts'], extra: [OTHER_APPS_FROM_WORKERS] },
+  { files: ['apps/api/**/*.ts'], extra: [OTHER_APPS_FROM_API] },
+];
 
 export default tseslint.config(
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**', '.nx/**', '**/*.js', '**/*.mjs'] },
@@ -117,6 +134,12 @@ export default tseslint.config(
       ],
     },
   },
+  // Apps: no deep imports, no relative escape, and no import of another app or domain lib (per app below).
+  // Flat config lets the last matching block win, so these come before the domain/ block, which restates them.
+  ...PER_APP.map(({ files, extra }) => ({
+    files,
+    rules: { 'no-restricted-imports': ['error', { patterns: [DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, ...extra] }] },
+  })),
   {
     files: ['libs/*/src/domain/**/*.ts'],
     rules: {
@@ -127,8 +150,12 @@ export default tseslint.config(
     },
   },
   {
-    // Apps compose libs through their barrels too.
-    files: ['apps/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [DEEP_IMPORT_PATTERN] }] },
+    files: ['apps/*/src/domain/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, FRAMEWORK_PATTERN, DOMAIN_LIB_BARRELS_PATTERN] },
+      ],
+    },
   },
 );

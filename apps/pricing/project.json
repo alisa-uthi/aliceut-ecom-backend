@@ -1,0 +1,14 @@
+{
+  "name": "pricing",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/pricing/src",
+  "tags": ["type:app"],
+  "targets": {
+    "build": { "executor": "nx:run-commands", "options": { "command": "tsc -p apps/pricing/tsconfig.app.json && tsc-alias -p apps/pricing/tsconfig.app.json" }, "outputs": ["{workspaceRoot}/dist/apps/pricing"] },
+    "serve:fx-refresh": { "executor": "nx:run-commands", "options": { "command": "ts-node -r tsconfig-paths/register -P apps/pricing/tsconfig.app.json apps/pricing/src/schedulers/fx-refresh/main.ts" } },
+    "lint": { "executor": "nx:run-commands", "options": { "command": "eslint apps/pricing" } },
+    "test": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/pricing/jest.config.js --coverage" }, "outputs": ["{workspaceRoot}/coverage/apps/pricing"] },
+    "test:integration": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/pricing/jest.config.js --runInBand", "env": { "JEST_INTEGRATION": "1" } }, "cache": false }
+  }
+}

@@ -1,29 +1,6 @@
-import { CronTime, validateCronExpression } from 'cron';
 import * as Joi from 'joi';
 
 import { outboxRelayEnvSchema } from '@lib/platform/relay';
-
-/** A cron expression the scheduler will accept (UTC); the message names the variable so a typo is found at boot. */
-const cronExpression = Joi.string().custom((value: string, helpers) => {
-  const result = validateCronExpression(value);
-  if (!result.valid) return helpers.error('any.invalid');
-  // Reuse the library to find the next two fire times: a gap under a minute is a typo, not a schedule.
-  const [first, second] = new CronTime(value, 'UTC').sendAt(2);
-  if (first === undefined || second === undefined || second.toMillis() - first.toMillis() < 60_000) return helpers.error('any.invalid');
-  return value;
-});
-
-/** https only; a plain-http localhost stub is accepted in development and test (local provider stubs). */
-const providerUrl = Joi.string()
-  .uri({ scheme: ['http', 'https'] })
-  .custom((value: string, helpers) => {
-    const url = new URL(value);
-    if (url.protocol === 'https:') return value;
-    const ancestors = helpers.state.ancestors as Array<Record<string, unknown> | undefined>;
-    const env = ancestors[0]?.['NODE_ENV'];
-    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-    return (env === 'development' || env === 'test') && local ? value : helpers.error('any.invalid');
-  });
 
 /** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
 export const WORKERS_ENV_FILE_PATHS = ['apps/workers/.env', '.env'];
@@ -44,8 +21,6 @@ export const workersEnvSchema = Joi.object({
   // The probe budget must fit inside the total budget: a per-probe timeout above it could never fire.
   HEALTH_PROBE_TIMEOUT_MS: Joi.number().integer().min(100).default(2000),
   HEALTH_TOTAL_TIMEOUT_MS: Joi.number().integer().min(100).default(5000).min(Joi.ref('HEALTH_PROBE_TIMEOUT_MS')),
-  // Scheduler check is down when the shortest-interval job has not ticked within this window.
-  WORKERS_SCHEDULER_STALE_MS: Joi.number().integer().positive().default(180000),
 
   DATABASE_URL: Joi.string().uri().required(),
   MONGODB_URI: Joi.string().uri().required(),
@@ -69,16 +44,6 @@ export const workersEnvSchema = Joi.object({
   DB_CONNECT_TIMEOUT_MS: Joi.number().integer().min(500).default(5000),
   DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
   DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
-  // FX rate refresh (US-P-19): hourly by default, UTC. The provider is keyless; a compatible one is an env change.
-  FX_RATE_REFRESH_CRON: cronExpression.default('0 * * * *'),
-  FX_PROVIDER_URL: providerUrl.default('https://open.er-api.com/v6/latest/USD'),
-  FX_PROVIDER_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).default(10000),
-  // Whole hours, the same schema as the api's value.
-  FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(24),
-  // A provider update moving a stored USD rate by more than this factor (1.5 = 50%) is rejected whole.
-  FX_MAX_MOVE_FACTOR: Joi.number().greater(1).default(1.5),
-  // Run one refresh right after start-up when the stored rates are missing or older than an hour.
-  FX_RATE_REFRESH_ON_START: Joi.boolean().default(true),
   CLEANUP_BATCH_SIZE: Joi.number().integer().min(1).max(10000).default(1000),
   CLEANUP_BATCH_PAUSE_MS: Joi.number().integer().min(0).default(50),
   CLEANUP_MAX_BATCHES_PER_RUN: Joi.number().integer().min(1).default(1000),

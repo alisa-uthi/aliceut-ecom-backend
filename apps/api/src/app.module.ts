@@ -1,8 +1,8 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { PricingHttpModule } from '@pricing/http';
 
 import { HealthModule, MetricsModule } from '@lib/platform';
-import { PricingModule } from '@lib/pricing';
 import { SearchModule } from '@lib/search';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
 
@@ -25,8 +25,8 @@ import { DatabaseModule } from './database/database.module';
     DatabaseModule,
     HealthModule.forApi(),
     MetricsModule,
-    PricingModule,
-    SearchModule,
+    PricingHttpModule,
+    SearchModule.register({ displayRates: [PricingHttpModule] }),
   ],
 })
 export class AppModule implements NestModule {

@@ -19,11 +19,20 @@
       "@app/*": [
         "apps/api/src/*"
       ],
+      "@pricing/*": [
+        "apps/pricing/src/*"
+      ],
       "@workers/*": [
         "apps/workers/src/*"
       ],
       "@lib/platform/relay": [
         "libs/platform/relay"
+      ],
+      "@lib/platform/scheduler": [
+        "libs/platform/scheduler"
+      ],
+      "@lib/platform/testing": [
+        "libs/platform/testing"
       ],
       "@lib/*": [
         "libs/*"

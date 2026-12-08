@@ -1,5 +1,7 @@
 # FX rate refresh scheduler (#246, BE-US-P-19)
 
+> Update: the job now lives in `apps/pricing/src/schedulers/fx-refresh` and ships as the `pricing-fx-refresh` image, not in `libs/pricing` or `apps/workers`. The text below describes the original design and still says workers in places.
+
 A scheduled job in `apps/workers` refreshes `pricing.fx_rate` from a public rate API and tells the search index
 through the transactional outbox. It is also the first scheduled job in the repository, so it brings the scheduler
 infrastructure. Source of truth: US-P-19 (`phase-1/requirements/user-stories/platform.md`), ADR-0016 (pair
