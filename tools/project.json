@@ -5,9 +5,7 @@
   "sourceRoot": "tools",
   "tags": ["type:tooling"],
   "implicitDependencies": [
-    "api", "outbox-relay", "shared", "contracts", "platform",
-    "catalog", "orders", "pricing", "inventory", "cart",
-    "identity", "seller", "admin", "search", "notifications"
+    "api", "outbox-relay", "pricing", "search", "shared", "contracts", "platform"
   ],
   "targets": {
     "test": {

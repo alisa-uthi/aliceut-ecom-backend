@@ -9,7 +9,7 @@
 
 NestJS 11+ monorepo (Nx), one app per domain. Phase 1. One shared HTTP API image (`apps/api`) mounts every domain's `http/` module; each scheduler, Kafka consumer and outbox relay is its own entry point and its own image. Shared code lives only in `libs/shared`, `libs/platform` and `libs/contracts`.
 
-> Migration in progress: `pricing` and `search` are already domain apps (`apps/pricing`, `apps/search`), and the outbox relay is `apps/outbox-relay`. The other domains still follow the old layout and move in later PRs. The empty `libs/<domain>` stubs are deleted when their domain app is created.
+> Migration in progress: `pricing` and `search` are already domain apps (`apps/pricing`, `apps/search`), and the outbox relay is `apps/outbox-relay`. The other domains (catalog, orders, inventory, cart, identity, seller, admin, notifications) have no code yet: each is created as `apps/<domain>` when it is built, and its name is then added to the lint patterns in `eslint.config.mjs` (`DOMAIN_MODULES_PATTERN`, `DOMAIN_LIB_BARRELS_PATTERN`).
 
 ## Stack (BRD §12 — the choices currently in force; change one by amending the BRD)
 
