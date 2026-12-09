@@ -7,9 +7,9 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "editable": false,
-  "refresh": "10s",
+  "refresh": "30s",
   "time": {
     "from": "now-1h",
     "to": "now"
@@ -263,7 +263,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=~\"$service\", level=~\"$level\"} | json message, direction, correlationId, userId, method, url, status, durationMs, module, context, requestBody, responseBody, error=\"context.error\" | direction=\"incoming\" | json errCode=\"responseBody.error\", errMessage=\"responseBody.message\" | label_format error=`{{ if .errCode }}{{ .errCode }}: {{ .errMessage }}{{ end }}` | correlationId=~\"(?i).*$correlationId.*\" | userId=~\"(?i).*$userId.*\" | method=~\"$method\" | url=~\"(?i).*$url.*\" | url!~\"$hideNoise\" | status=~\"$status.*\"",
+          "expr": "{service=~\"$service\", level=~\"$level\"} |= \"\\\"direction\\\":\\\"incoming\\\"\" |~ \"(?i)$correlationId\" | json message, direction, correlationId, userId, method, url, status, durationMs, module, context, requestBody, responseBody, error=\"context.error\" | direction=\"incoming\" | correlationId=~\"(?i).*$correlationId.*\" | userId=~\"(?i).*$userId.*\" | method=~\"$method\" | url=~\"(?i).*$url.*\" | url!~\"$hideNoise\" | status=~\"$status.*\" | json errCode=\"responseBody.error\", errMessage=\"responseBody.message\" | label_format error=`{{ if .errCode }}{{ .errCode }}: {{ .errMessage }}{{ end }}`",
           "queryType": "range",
           "maxLines": 500
         }
@@ -557,7 +557,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=~\"$service\", level=~\"$level\"} | json message, direction, correlationId, userId, method, url, status, durationMs, module, context, requestBody, responseBody, error=\"context.error\" | direction=\"outgoing\" | correlationId=~\"(?i).*$correlationId.*\" | userId=~\"(?i).*$userId.*\" | method=~\"$method\" | url=~\"(?i).*$url.*\" | url!~\"$hideNoise\" | status=~\"$status.*\"",
+          "expr": "{service=~\"$service\", level=~\"$level\"} |= \"\\\"direction\\\":\\\"outgoing\\\"\" |~ \"(?i)$correlationId\" | json message, direction, correlationId, userId, method, url, status, durationMs, module, context, requestBody, responseBody, error=\"context.error\" | direction=\"outgoing\" | correlationId=~\"(?i).*$correlationId.*\" | userId=~\"(?i).*$userId.*\" | method=~\"$method\" | url=~\"(?i).*$url.*\" | url!~\"$hideNoise\" | status=~\"$status.*\"",
           "queryType": "range",
           "maxLines": 500
         }
@@ -862,7 +862,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=\"aliceut-outbox-relay\", level=~\"$level\"} |~ \"(?i)$text\" | json module, message, correlationId, eventId=\"context.eventId\", eventType=\"context.eventType\", topic=\"context.topic\", kafkaPartitionKey=\"context.key\", attempts=\"context.attempts\", terminal=\"context.terminal\", error=\"context.error\", payload=\"context.payload\" | module=~\"OutboxRelay.*\" | correlationId=~\"(?i).*$correlationId.*\"",
+          "expr": "{service=\"aliceut-outbox-relay\", level=~\"$level\"} |~ \"(?i)$text\" |~ \"(?i)$correlationId\" | json module, message, correlationId, eventId=\"context.eventId\", eventType=\"context.eventType\", topic=\"context.topic\", kafkaPartitionKey=\"context.key\", attempts=\"context.attempts\", terminal=\"context.terminal\", error=\"context.error\", payload=\"context.payload\" | module=~\"OutboxRelay.*\" | correlationId=~\"(?i).*$correlationId.*\"",
           "queryType": "range",
           "maxLines": 500
         }
@@ -1231,7 +1231,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=~\"$scheduler\", service!~\"aliceut-(api|outbox-relay|workers|search-.*)\", level=~\"$level\"} |= \"\\\"job\\\":\" | json message, job, outcome, skipped, durationMs, correlationId, module, error=\"context.error\" | job != \"\" | correlationId=~\"(?i).*$correlationId.*\"",
+          "expr": "{service=~\"$scheduler\", service!~\"aliceut-(api|outbox-relay|workers|search-.*)\", level=~\"$level\"} |= \"\\\"job\\\":\" |~ \"(?i)$correlationId\" | json job | job != \"\" | json message, outcome, skipped, durationMs, correlationId, module, error=\"context.error\" | correlationId=~\"(?i).*$correlationId.*\"",
           "queryType": "range",
           "maxLines": 500
         }
@@ -1522,7 +1522,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service=~\"$service\", level=~\"$level\"} |~ \"(?i)$text\" | json message, direction, module, correlationId, userId, method, url, status, durationMs, context, error=\"context.error\" | correlationId=~\"(?i).*$correlationId.*\" | userId=~\"(?i).*$userId.*\" | url!~\"$hideNoise\"",
+          "expr": "{service=~\"$service\", level=~\"$level\"} |~ \"(?i)$text\" |~ \"(?i)$correlationId\" | json message, direction, module, correlationId, userId, method, url, status, durationMs, context, error=\"context.error\" | correlationId=~\"(?i).*$correlationId.*\" | userId=~\"(?i).*$userId.*\" | url!~\"$hideNoise\"",
           "queryType": "range",
           "maxLines": 500
         }
