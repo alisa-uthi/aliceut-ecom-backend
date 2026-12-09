@@ -1,5 +1,5 @@
 # Targets and path are literals: Prometheus does no env substitution in this file
-# (docker-compose-topology 10). Change PORT / PORT_SEARCH_CONSUMER / PORT_OUTBOX_RELAY / PORT_PRICING_FX_REFRESH / METRICS_PATH => edit here.
+# (docker-compose-topology 10). Change the per-service PORT in docker-compose.yml / METRICS_PATH => edit here.
 # These are container-network addresses; they are down while api/search consumers/outbox-relay/pricing-fx-refresh run
 # on the host (nx serve) rather than as containers, which is expected.
 global:

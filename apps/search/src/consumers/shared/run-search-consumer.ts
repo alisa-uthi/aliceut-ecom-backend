@@ -31,7 +31,6 @@ export async function runSearchConsumer(buildRootModule: () => DynamicModule, op
     await (options.sleep ?? ((ms: number) => sleepFor(ms)))(delay);
   }
   return bootstrapEntry(buildRootModule(), {
-    portKey: 'PORT_SEARCH_CONSUMER',
     metricsPathKey: 'METRICS_PATH',
     mountMetrics: (app, path) => mountMetricsRoute(app, path, app.get(MetricsRegistry)),
   });

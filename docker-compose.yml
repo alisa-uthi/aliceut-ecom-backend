@@ -45,7 +45,7 @@ x-search-consumer-env: &search-consumer-env
   LOG_LEVEL: ${LOG_LEVEL:-info}
   LOG_MAX_BODY_BYTES: ${LOG_MAX_BODY_BYTES:-4096}
   METRICS_PATH: ${METRICS_PATH:-/metrics}
-  PORT_SEARCH_CONSUMER: ${PORT_SEARCH_CONSUMER:-3010}
+  PORT: 3010
   DATABASE_URL: postgresql://${POSTGRES_USER:-aliceut_app}:${POSTGRES_PASSWORD:-change_me_postgres}@postgres:5432/${POSTGRES_DB:-aliceut}
   ELASTICSEARCH_NODE: http://elasticsearch:9200
   KAFKA_BROKERS: kafka:9092
@@ -58,7 +58,6 @@ x-search-consumer-build: &search-consumer-build
 
 x-search-consumer-args: &search-consumer-args
   HEALTH_PORT: 3010
-  HEALTH_PORT_VAR: PORT_SEARCH_CONSUMER
 
 x-search-consumer: &search-consumer
   # Opt-in: a plain `docker compose up -d` skips the 12 consumers (up to 12 x 256 MB of RAM). Use `docker compose --profile search up -d`.
@@ -113,7 +112,6 @@ services:
       args:
         ENTRY_IMAGE: api
         HEALTH_PORT: 3000
-        HEALTH_PORT_VAR: PORT
         SERVICE_NAME: aliceut-api
     image: aliceut-backend-api:local
     container_name: aliceut_api
@@ -359,7 +357,6 @@ services:
       args:
         ENTRY_IMAGE: outbox-relay
         HEALTH_PORT: 3003
-        HEALTH_PORT_VAR: PORT_OUTBOX_RELAY
         SERVICE_NAME: aliceut-outbox-relay
     image: aliceut-backend-outbox-relay:local
     container_name: aliceut_outbox_relay
@@ -367,7 +364,7 @@ services:
     environment:
       NODE_ENV: production
       SERVICE_NAME: aliceut-outbox-relay
-      PORT_OUTBOX_RELAY: ${PORT_OUTBOX_RELAY:-3003}
+      PORT: 3003
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_MAX_BODY_BYTES: ${LOG_MAX_BODY_BYTES:-4096}
       METRICS_PATH: ${METRICS_PATH:-/metrics}
@@ -389,7 +386,7 @@ services:
       schema-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+(process.env.PORT_OUTBOX_RELAY||3003)+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+process.env.PORT+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -406,7 +403,6 @@ services:
       args:
         ENTRY_IMAGE: pricing-fx-refresh
         HEALTH_PORT: 3002
-        HEALTH_PORT_VAR: PORT_PRICING_FX_REFRESH
         SERVICE_NAME: aliceut-pricing-fx-refresh
     image: aliceut-backend-pricing-fx-refresh:local
     container_name: aliceut_pricing_fx_refresh
@@ -414,7 +410,7 @@ services:
     environment:
       NODE_ENV: production
       SERVICE_NAME: aliceut-pricing-fx-refresh
-      PORT_PRICING_FX_REFRESH: ${PORT_PRICING_FX_REFRESH:-3002}
+      PORT: 3002
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_MAX_BODY_BYTES: ${LOG_MAX_BODY_BYTES:-4096}
       METRICS_PATH: ${METRICS_PATH:-/metrics}
@@ -431,7 +427,7 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+(process.env.PORT_PRICING_FX_REFRESH||3002)+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:'+process.env.PORT+'/api/v1/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
       interval: 30s
       timeout: 10s
       retries: 3

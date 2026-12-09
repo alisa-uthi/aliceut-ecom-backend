@@ -6,8 +6,6 @@ import { configureApp, type ConfigureAppOptions } from '../http/configure-app';
 import { configureObservability } from '../http/configure-observability';
 
 export interface BootstrapEntryOptions {
-  /** Config key holding the listen port (e.g. 'PORT_OUTBOX_RELAY'). */
-  portKey: string;
   /** Config key holding the metrics route path (e.g. 'METRICS_PATH'). */
   metricsPathKey: string;
   /**
@@ -34,6 +32,6 @@ export async function bootstrapEntry(rootModule: Type<unknown> | DynamicModule, 
   options.beforeListen?.(app, config);
 
   app.enableShutdownHooks();
-  await app.listen(config.getOrThrow<number>(options.portKey));
+  await app.listen(config.getOrThrow<number>('PORT'));
   return app;
 }

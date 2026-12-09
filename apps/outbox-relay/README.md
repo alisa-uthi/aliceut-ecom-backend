@@ -2,7 +2,7 @@
 
 The one outbox relay for every domain: it reads `platform.outbox_event` rows (all domains, unfiltered), serialises them with Avro through the Schema Registry and publishes them to Kafka. It holds a Postgres advisory lock, so a second replica only idles. It is NOT one relay per domain.
 
-One image (`outbox-relay`), one Nest process on port 3003 (`PORT_OUTBOX_RELAY`). The process serves HTTP only for `GET /api/v1/health` and the Prometheus route.
+One image (`outbox-relay`), one Nest process on port 3003 (`PORT`). The process serves HTTP only for `GET /api/v1/health` and the Prometheus route.
 
 | Path | What it holds |
 |------|---------------|

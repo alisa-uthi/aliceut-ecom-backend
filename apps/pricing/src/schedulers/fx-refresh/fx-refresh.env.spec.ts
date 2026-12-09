@@ -15,7 +15,7 @@ describe('fx-refresh env: its own keys only', () => {
     const { error, value } = validate({});
 
     expect(error).toBeUndefined();
-    expect(value).toMatchObject({ PORT_PRICING_FX_REFRESH: 3002, SERVICE_NAME: 'aliceut-pricing-fx-refresh', METRICS_PATH: '/metrics' });
+    expect(value).toMatchObject({ PORT: 3002, SERVICE_NAME: 'aliceut-pricing-fx-refresh', METRICS_PATH: '/metrics' });
   });
 
   it('should default the pool to 4 and reject a pool below 2', () => {

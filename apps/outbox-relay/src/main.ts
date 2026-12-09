@@ -9,7 +9,6 @@ import { OutboxRelayAppModule } from './outbox-relay.module';
 // the other processes, so the probe path is /api/v1/health. No origins: the relay serves no browser. The metrics route
 // sits outside the prefix and the version.
 void bootstrapEntry(OutboxRelayAppModule, {
-  portKey: 'PORT_OUTBOX_RELAY',
   metricsPathKey: 'METRICS_PATH',
   mountMetrics: (app, path) => mountMetricsRoute(app, path, app.get(MetricsRegistry)),
 });

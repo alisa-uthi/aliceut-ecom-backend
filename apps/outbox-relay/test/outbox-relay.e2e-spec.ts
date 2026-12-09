@@ -150,9 +150,9 @@ describe('outbox-relay health (integration, fake probes)', () => {
 });
 
 describe('outbox-relay env', () => {
-  it('should default PORT_OUTBOX_RELAY to 3003, the health budget', () => {
+  it('should default PORT to 3003, the health budget', () => {
     expect(outboxRelayAppEnvSchema.validate(buildOutboxRelayTestEnv()).value).toMatchObject({
-      PORT_OUTBOX_RELAY: 3003,
+      PORT: 3003,
       HEALTH_PROBE_TIMEOUT_MS: 2000,
       HEALTH_TOTAL_TIMEOUT_MS: 5000,
     });

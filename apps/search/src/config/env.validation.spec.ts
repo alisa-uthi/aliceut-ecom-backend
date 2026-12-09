@@ -65,10 +65,10 @@ describe('search consumer env: ELASTICSEARCH_NODE', () => {
 });
 
 describe('search consumer env: identity', () => {
-  it('should default SERVICE_NAME to the one the entry passes, and PORT_SEARCH_CONSUMER to 3010', () => {
+  it('should default SERVICE_NAME to the one the entry passes, and PORT to 3010', () => {
     const { value } = searchConsumerEnvSchema('aliceut-search-offer-changed').validate(buildSearchConsumerTestEnv(), SEARCH_CONSUMER_ENV_VALIDATION_OPTIONS);
 
-    expect(value).toMatchObject({ SERVICE_NAME: 'aliceut-search-offer-changed', PORT_SEARCH_CONSUMER: 3010 });
+    expect(value).toMatchObject({ SERVICE_NAME: 'aliceut-search-offer-changed', PORT: 3010 });
   });
 
   it('should validate without the Mongo, MinIO or SMTP variables the old workers app held', () => {

@@ -13,17 +13,19 @@ import { fileURLToPath } from 'node:url';
 const IMAGE_OVERRIDES = {
   'apps/pricing/src/schedulers/fx-refresh/main.ts': 'pricing-fx-refresh',
 };
-// Listen port and the env var the process reads it from, per image (see docker-compose.yml). A new entry MUST be
-// added here: discovery throws without it, so an image is never built with a guessed port.
+// LOCAL default listen port per image (see docker-compose.yml). Every process reads it from the one env var PORT.
+// Each entry gets its own port so entries can also run side by side on the host with nx serve; deployed environments
+// such as Kubernetes set PORT themselves and may share one number, because every pod has its own IP.
+// A new entry MUST be added here: discovery throws without it, so an image is never built with a guessed port.
 const PORTS = {
-  api: { port: 3000, portVar: 'PORT' },
-  'pricing-fx-refresh': { port: 3002, portVar: 'PORT_PRICING_FX_REFRESH' },
-  'outbox-relay': { port: 3003, portVar: 'PORT_OUTBOX_RELAY' },
+  api: { port: 3000 },
+  'pricing-fx-refresh': { port: 3002 },
+  'outbox-relay': { port: 3003 },
 };
 // Consumers of one app share ONE port config: each runs in its own container (own network namespace), so the same
-// port and env var work for every entry. An app with consumers but no entry here makes discovery throw.
+// port works for every entry. An app with consumers but no entry here makes discovery throw.
 const CONSUMER_PORTS = {
-  search: { port: 3010, portVar: 'PORT_SEARCH_CONSUMER' },
+  search: { port: 3010 },
 };
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 

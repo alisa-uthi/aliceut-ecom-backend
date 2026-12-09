@@ -177,9 +177,9 @@ describe('search consumer health (integration, fake probes)', () => {
 describe('search consumer env', () => {
   const schema = searchConsumerEnvSchema('aliceut-search-test');
 
-  it('should default PORT_SEARCH_CONSUMER to 3010, the health budget', () => {
+  it('should default PORT to 3010, the health budget', () => {
     expect(schema.validate(buildSearchConsumerTestEnv()).value).toMatchObject({
-      PORT_SEARCH_CONSUMER: 3010,
+      PORT: 3010,
       HEALTH_PROBE_TIMEOUT_MS: 2000,
       HEALTH_TOTAL_TIMEOUT_MS: 5000,
     });

@@ -11,7 +11,6 @@ interface Entry {
   mainPath: string;
   image: string;
   port: number;
-  portVar: string;
 }
 
 describe('tools/ci/list-entries.mjs', () => {
@@ -33,9 +32,9 @@ describe('tools/ci/list-entries.mjs', () => {
     throw new Error('expected the script to fail');
   };
   const ports = (...images: string[]): string =>
-    `--ports=${JSON.stringify(Object.fromEntries(images.map((image, i) => [image, { port: 3100 + i, portVar: `PORT_${i}` }])))}`;
+    `--ports=${JSON.stringify(Object.fromEntries(images.map((image, i) => [image, { port: 3100 + i }])))}`;
   const consumerPorts = (...apps: string[]): string =>
-    `--consumer-ports=${JSON.stringify(Object.fromEntries(apps.map((app, i) => [app, { port: 3200 + i, portVar: `PORT_CONSUMER_${i}` }])))}`;
+    `--consumer-ports=${JSON.stringify(Object.fromEntries(apps.map((app, i) => [app, { port: 3200 + i }])))}`;
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'entries-'));
@@ -68,27 +67,26 @@ describe('tools/ci/list-entries.mjs', () => {
     expect(failure()).toContain('no entry points found');
   });
 
-  it('keeps the stable names, ports and port variables of the existing entries', () => {
+  it('keeps the stable names, ports of the existing entries', () => {
     touch('apps/api/src/main.ts');
     touch('apps/pricing/src/schedulers/fx-refresh/main.ts');
 
     const byImage = Object.fromEntries((JSON.parse(run()) as Entry[]).map((e) => [e.image, e]));
 
-    expect(byImage['api']).toMatchObject({ port: 3000, portVar: 'PORT' });
+    expect(byImage['api']).toMatchObject({ port: 3000 });
     expect(byImage['pricing-fx-refresh']).toMatchObject({
       app: 'pricing',
       entry: 'schedulers/fx-refresh',
       port: 3002,
-      portVar: 'PORT_PRICING_FX_REFRESH',
     });
   });
 
-  it('gives the outbox-relay app its own image, port 3003 and PORT_OUTBOX_RELAY', () => {
+  it('gives the outbox-relay app its own image, port 3003', () => {
     touch('apps/outbox-relay/src/main.ts');
 
     const [entry] = JSON.parse(run()) as Entry[];
 
-    expect(entry).toMatchObject({ app: 'outbox-relay', entry: 'main', image: 'outbox-relay', port: 3003, portVar: 'PORT_OUTBOX_RELAY' });
+    expect(entry).toMatchObject({ app: 'outbox-relay', entry: 'main', image: 'outbox-relay', port: 3003 });
   });
 
   it('prints a GitHub Actions matrix with --format=matrix', () => {
@@ -97,7 +95,8 @@ describe('tools/ci/list-entries.mjs', () => {
     const matrix = JSON.parse(run('--format=matrix')) as { include: Entry[] };
 
     expect(matrix.include).toHaveLength(1);
-    expect(matrix.include[0]).toMatchObject({ image: 'api', port: 3000, portVar: 'PORT' });
+    expect(matrix.include[0]).toMatchObject({ image: 'api', port: 3000 });
+    expect(matrix.include[0]).not.toHaveProperty('portVar');
   });
 
   it('throws when a discovered entry has no port config', () => {
@@ -120,9 +119,9 @@ describe('tools/ci/list-entries.mjs', () => {
 
     const entries = JSON.parse(run()) as Entry[];
 
-    expect(entries.map((e) => [e.image, e.port, e.portVar])).toEqual([
-      ['search-offer-changed-consumer', 3010, 'PORT_SEARCH_CONSUMER'],
-      ['search-product-changed-consumer', 3010, 'PORT_SEARCH_CONSUMER'],
+    expect(entries.map((e) => [e.image, e.port])).toEqual([
+      ['search-offer-changed-consumer', 3010],
+      ['search-product-changed-consumer', 3010],
     ]);
   });
 
