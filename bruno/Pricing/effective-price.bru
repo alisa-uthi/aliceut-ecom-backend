@@ -354,7 +354,7 @@ example {
 
 example {
   name: FX display: stale rate still converts
-  description: The THB to SGD row is 3 days old, past FX_STALE_AFTER_HOURS (24). It is still returned and used, marked stale.
+  description: The THB to SGD row is 3 days old, past FX_STALE_AFTER_HOURS (36). It is still returned and used, marked stale.
   
   request: {
     url: {{baseUrl}}{{apiPrefix}}/pricing/offers/{{offerThbStaleRate}}/effective-price?currency=SGD

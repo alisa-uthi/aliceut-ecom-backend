@@ -37,7 +37,7 @@ The `Pricing` request and its examples name fixed offer ids (`019b1000-…`), se
 | `…0308` | USD | live SALE only, no LIST |
 | `…0309` | THB | LIST 350.00, and a THB to SGD rate that is 3 days old (stale) |
 
-FX rates: `USD→THB 34.4`, `USD→JPY 150.12345678`, `THB→USD`, and the stale `THB→SGD`. The rates carry timestamps, so the stale one stays stale but the fresh ones age: after 24 hours a request that converts with a fresh rate (for example `currency=THB`) returns `fxStale: true` where its saved example says `false`. The default request uses the same currency, which reads no rate, so `bru run` keeps passing. Refresh them with `UPDATE pricing.fx_rate SET as_of = now() WHERE provider = 'sandbox' AND NOT (base_currency_code = 'THB' AND quote_currency_code = 'SGD');` (the THB to SGD row must stay old).
+FX rates: `USD→THB 34.4`, `USD→JPY 150.12345678`, `THB→USD`, and the stale `THB→SGD`. The rates carry timestamps, so the stale one stays stale but the fresh ones age: after 36 hours a request that converts with a fresh rate (for example `currency=THB`) returns `fxStale: true` where its saved example says `false`. The default request uses the same currency, which reads no rate, so `bru run` keeps passing. Refresh them with `UPDATE pricing.fx_rate SET as_of = now() WHERE provider = 'sandbox' AND NOT (base_currency_code = 'THB' AND quote_currency_code = 'SGD');` (the THB to SGD row must stay old).
 
 ## Notes
 

@@ -40,7 +40,7 @@ describe('fx-refresh env: FX rate refresh', () => {
       FX_RATE_REFRESH_CRON: '0 * * * *',
       FX_PROVIDER_URL: 'https://open.er-api.com/v6/latest/USD',
       FX_PROVIDER_TIMEOUT_MS: 10000,
-      FX_STALE_AFTER_HOURS: 24,
+      FX_STALE_AFTER_HOURS: 36,
     });
   });
 

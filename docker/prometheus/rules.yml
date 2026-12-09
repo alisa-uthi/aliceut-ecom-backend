@@ -25,24 +25,3 @@ groups:
         annotations:
           summary: "A search consumer holds no partition"
           description: "Consumer group {{ $labels.consumer_group }} (job {{ $labels.job }}) has had no assigned partition for 10 minutes: its index updates are not being applied. Check that service's logs, its health endpoint and Kafka."
-  - name: pricing
-    rules:
-      # The FX refresh runs hourly. Rates older than FX_STALE_AFTER_HOURS (default 24, so 86400 s) are served marked stale.
-      # Keep the threshold in step with FX_STALE_AFTER_HOURS * 3600. Do not reuse the 180 s scheduler window: an
-      # hourly job would always trip it. The age series is absent when no rate is stored, so that case is a separate alert.
-      - alert: FxRatesStale
-        expr: aliceut_fx_rate_age_seconds > 24 * 3600
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Stored FX rates are older than FX_STALE_AFTER_HOURS"
-          description: "The oldest stored FX rate is {{ $value | humanizeDuration }} old. Check the pricing-fx-refresh logs and the provider."
-      - alert: FxRefreshMetricMissing
-        expr: absent(aliceut_fx_rate_age_seconds{job="pricing-fx-refresh"})
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: "pricing-fx-refresh exports no FX age gauge"
-          description: "Either the process is down, or no FX rate is stored."

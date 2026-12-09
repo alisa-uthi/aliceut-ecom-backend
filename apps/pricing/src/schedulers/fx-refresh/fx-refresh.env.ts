@@ -37,7 +37,7 @@ export const fxRefreshEnvSchema = Joi.object({
   FX_PROVIDER_URL: providerUrl.default('https://open.er-api.com/v6/latest/USD'),
   FX_PROVIDER_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).default(10000),
   // Whole hours, the same schema as the api's value.
-  FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(24),
+  FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(36),
   // A provider update moving a stored USD rate by more than this factor (1.5 = 50%) is rejected whole.
   FX_MAX_MOVE_FACTOR: Joi.number().greater(1).default(1.5),
   // Run one refresh right after start-up when the stored rates are missing or older than an hour.
