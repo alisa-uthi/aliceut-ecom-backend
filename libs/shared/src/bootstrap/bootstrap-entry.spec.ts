@@ -39,7 +39,7 @@ describe('bootstrapEntry', () => {
   });
 
   it('wires observability, app config, metrics and shutdown hooks, then listens on the configured port', async () => {
-    const { app, raw, calls } = buildApp({ PORT_X: 3100, METRICS_X: '/metrics' });
+    const { app, raw, calls } = buildApp({ PORT: 3100, METRICS_X: '/metrics' });
     (NestFactory.create as jest.Mock).mockResolvedValue(app);
     (configureApp as jest.Mock).mockImplementation(() => calls.push('configureApp'));
     (configureObservability as jest.Mock).mockImplementation(() => {
@@ -48,7 +48,7 @@ describe('bootstrapEntry', () => {
     });
     const mountMetrics = jest.fn(() => calls.push('metrics'));
 
-    const result = await bootstrapEntry(RootModule, { portKey: 'PORT_X', metricsPathKey: 'METRICS_X', mountMetrics });
+    const result = await bootstrapEntry(RootModule, { metricsPathKey: 'METRICS_X', mountMetrics });
 
     expect(NestFactory.create).toHaveBeenCalledWith(RootModule, { bufferLogs: true });
     expect(configureApp).toHaveBeenCalledWith(app, logger, undefined);
@@ -74,7 +74,6 @@ describe('bootstrapEntry', () => {
     const mountMetrics = jest.fn(() => calls.push('metrics'));
 
     await bootstrapEntry(RootModule, {
-      portKey: 'PORT',
       metricsPathKey: 'METRICS_PATH',
       mountMetrics,
       appOptions,
@@ -92,7 +91,7 @@ describe('bootstrapEntry', () => {
     (NestFactory.create as jest.Mock).mockResolvedValue(app);
 
     await expect(
-      bootstrapEntry(RootModule, { portKey: 'PORT', metricsPathKey: 'METRICS_PATH', mountMetrics: jest.fn() }),
+      bootstrapEntry(RootModule, { metricsPathKey: 'METRICS_PATH', mountMetrics: jest.fn() }),
     ).rejects.toThrow('missing PORT');
     expect(raw.listen).not.toHaveBeenCalled();
   });

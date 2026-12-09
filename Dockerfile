@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # One parameterized image per runtime entry point:
-#   docker build --target entry --build-arg ENTRY_IMAGE=<image> [--build-arg HEALTH_PORT=.. HEALTH_PORT_VAR=..] .
+#   docker build --target entry --build-arg ENTRY_IMAGE=<image> [--build-arg HEALTH_PORT=..] .
 # Entries come from the file tree (`node tools/ci/list-entries.mjs`); the bundle comes from `tools/ci/build-entry.mjs`.
 # The runtime stage copies node_modules from `prod-deps`, so devDependencies never reach an image.
 
@@ -37,16 +37,15 @@ USER node
 
 # ── The entry image ───────────────────────────────────────
 # Holds only this entry's bundle, sourcemap and externals.json (the packages the bundle requires, for the CI smoke).
-# HEALTH_PORT is baked into the probe; the app reads its own port from env var HEALTH_PORT_VAR (same value by default).
+# HEALTH_PORT is baked into the probe, and into the env var PORT every process reads its listen port from.
 FROM runtime AS entry
 ARG ENTRY_IMAGE
 ARG HEALTH_PORT=3000
-ARG HEALTH_PORT_VAR=PORT
 ARG HEALTH_PATH=/api/v1/health
 ARG SERVICE_NAME
 COPY --from=entry-build --chown=node:node /app/dist/entries/${ENTRY_IMAGE}/ ./dist/
 ENV HEALTH_PORT=${HEALTH_PORT} HEALTH_PATH=${HEALTH_PATH} SERVICE_NAME=${SERVICE_NAME:-aliceut-${ENTRY_IMAGE}}
-ENV ${HEALTH_PORT_VAR}=${HEALTH_PORT}
+ENV PORT=${HEALTH_PORT}
 EXPOSE ${HEALTH_PORT}
 # One timing for every entry (the old per-target values differed: api 60s/5 retries, the others 30s/3).
 # Busybox wget (no node start-up per probe) on the numeric port baked from HEALTH_PORT. HEALTHCHECK flags cannot

@@ -19,7 +19,7 @@ export function searchConsumerEnvSchema(serviceName: string): Joi.ObjectSchema {
     HEALTH_CACHE_MS: Joi.number().integer().min(0).default(2000),
     NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
     // All consumer entries share one port variable: every process runs in its own container (own network namespace).
-    PORT_SEARCH_CONSUMER: Joi.number().port().default(3010),
+    PORT: Joi.number().port().default(3010),
     LOG_LEVEL: Joi.string().valid('fatal', 'error', 'warn', 'info', 'debug', 'trace').default('info'),
     LOG_SENSITIVE_KEYS: Joi.string().allow('').optional(),
     LOG_MAX_BODY_BYTES: Joi.number().integer().min(256).default(4096),

@@ -31,7 +31,7 @@ const providerUrl = Joi.string()
  */
 export const fxRefreshEnvSchema = Joi.object({
   ...pricingBaseEnvSchema({ serviceName: 'aliceut-pricing-fx-refresh' }),
-  PORT_PRICING_FX_REFRESH: Joi.number().port().default(3002),
+  PORT: Joi.number().port().default(3002),
   // FX rate refresh (US-P-19): hourly by default, UTC. The provider is keyless; a compatible one is an env change.
   FX_RATE_REFRESH_CRON: cronExpression.default('0 * * * *'),
   FX_PROVIDER_URL: providerUrl.default('https://open.er-api.com/v6/latest/USD'),

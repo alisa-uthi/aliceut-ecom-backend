@@ -136,7 +136,6 @@ jobs:
           build-args: |
             ENTRY_IMAGE=${{ matrix.image }}
             HEALTH_PORT=${{ matrix.port }}
-            HEALTH_PORT_VAR=${{ matrix.portVar }}
           # One shared read scope; only main writes it, so matrix jobs never race to overwrite one scope. mode=max also caches
           # the intermediate deps and prod-deps stages (mode=min kept only the final layers, so every job ran two npm ci).
           cache-from: type=gha,scope=images

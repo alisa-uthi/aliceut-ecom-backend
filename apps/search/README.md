@@ -21,7 +21,7 @@ The generic consumer runtime (envelope decoder, dedupe, retry, dead-letter, the 
 
 ## How a consumer process runs
 
-Each `consumers/<topic>/main.ts` boots one process: its own env (`PORT_SEARCH_CONSUMER`, `SERVICE_NAME` default `aliceut-search-<topic>`), a small DB pool, `/api/v1/health` (Postgres, Kafka, Schema Registry and Elasticsearch fatal, plus the consumer's partition assignment) and `/metrics` (`aliceut_consumer_assigned_partitions`). Before its consumer starts, every process runs `ProductsIndexBootstrap` in `onModuleInit`: it creates or verifies the index under a Postgres advisory lock, so twelve simultaneous starts are safe, and a failure (Elasticsearch down, mapping drift) stops the process.
+Each `consumers/<topic>/main.ts` boots one process: its own env (`PORT`, `SERVICE_NAME` default `aliceut-search-<topic>`), a small DB pool, `/api/v1/health` (Postgres, Kafka, Schema Registry and Elasticsearch fatal, plus the consumer's partition assignment) and `/metrics` (`aliceut_consumer_assigned_partitions`). Before its consumer starts, every process runs `ProductsIndexBootstrap` in `onModuleInit`: it creates or verifies the index under a Postgres advisory lock, so twelve simultaneous starts are safe, and a failure (Elasticsearch down, mapping drift) stops the process.
 
 Image names follow `search-<topic>-consumer`; compose services use the same names and sit behind the `search` profile (`docker compose --profile search up -d`). Each process sleeps a random 0-3 s before it starts, so twelve do not hit Postgres and Elasticsearch together; waiters for the bootstrap lock poll `pg_try_advisory_lock` for up to 120 s instead of blocking.
 

@@ -12,7 +12,7 @@ export const OUTBOX_RELAY_ENV_FILE_PATHS = ['apps/outbox-relay/.env', '.env'];
 export const outboxRelayAppEnvSchema = Joi.object({
   ...outboxRelayEnvSchema({ serviceName: 'aliceut-outbox-relay' }),
   NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
-  PORT_OUTBOX_RELAY: Joi.number().port().default(3003),
+  PORT: Joi.number().port().default(3003),
   LOG_LEVEL: Joi.string().valid('fatal', 'error', 'warn', 'info', 'debug', 'trace').default('info'),
   LOG_SENSITIVE_KEYS: Joi.string().allow('').optional(),
   LOG_MAX_BODY_BYTES: Joi.number().integer().min(256).default(4096),
