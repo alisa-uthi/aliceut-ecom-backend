@@ -36,7 +36,7 @@ export const apiEnvSchema = Joi.object({
   DB_STATEMENT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
   DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(60000),
   // A stored FX rate older than this many hours is still returned, marked stale (api-design/pricing.md).
-  FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(24),
+  FX_STALE_AFTER_HOURS: Joi.number().integer().min(1).default(36),
   MONGODB_URI: Joi.string().uri().required(),
   REDIS_URL: Joi.string().uri().optional(),
   REDIS_HOST: Joi.string().optional(),

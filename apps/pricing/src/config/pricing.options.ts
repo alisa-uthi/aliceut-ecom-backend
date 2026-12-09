@@ -1,6 +1,6 @@
 /** Tunables the pricing module reads, supplied by the module so the application layer never touches ConfigService. */
 export interface PricingOptions {
-  /** `FX_STALE_AFTER_HOURS` (default 24): a stored FX rate older than this is returned marked stale. */
+  /** `FX_STALE_AFTER_HOURS` (default 36): a stored FX rate older than this is returned marked stale. */
   fxStaleAfterHours: number;
 }
 
