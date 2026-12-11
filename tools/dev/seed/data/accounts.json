@@ -1,0 +1,18 @@
+{
+  "_comment": "Demo accounts (US-P-06, BRD 11) and seeded sellers. The passwords are the documented demo values from the user story, not secrets. DEV ONLY.",
+  "accounts": [
+    { "email": "consumer@aliceut.dev", "password": "Consumer1234!", "full_name": "Demo Consumer", "roles": ["BUYER"], "account_type": "B2C", "business_name": null, "preferred_currency": "USD" },
+    { "email": "business@aliceut.dev", "password": "Business1234!", "full_name": "Demo Business Buyer", "roles": ["BUYER"], "account_type": "B2B", "business_name": "Aliceut Demo Trading Co.", "preferred_currency": "USD" },
+    { "email": "seller@aliceut.dev", "password": "Seller1234!", "full_name": "Demo Seller", "roles": ["SELLER"], "account_type": "B2C", "business_name": null, "preferred_currency": "USD" },
+    { "email": "admin@aliceut.dev", "password": "Admin1234!", "full_name": "Demo Admin", "roles": ["ADMIN"], "account_type": "B2C", "business_name": null, "preferred_currency": "USD" },
+    { "email": "seller.th@aliceut.dev", "password": null, "full_name": "Bangkok Seller", "roles": ["SELLER"], "account_type": "B2C", "business_name": null, "preferred_currency": "THB" },
+    { "email": "seller.jp@aliceut.dev", "password": null, "full_name": "Tokyo Seller", "roles": ["SELLER"], "account_type": "B2C", "business_name": null, "preferred_currency": "JPY" },
+    { "email": "seller.sg@aliceut.dev", "password": null, "full_name": "Singapore Seller", "roles": ["SELLER"], "account_type": "B2C", "business_name": null, "preferred_currency": "SGD" }
+  ],
+  "sellers": [
+    { "key": "demo", "email": "seller@aliceut.dev", "business_name": "Aliceut Demo Store", "native_currency": "USD", "country_code": "US", "tax_id": "SEED-US-0001", "address_line_1": "1 Demo Street", "city": "Austin", "state_region": "TX", "postal_code": "73301" },
+    { "key": "bangkok", "email": "seller.th@aliceut.dev", "business_name": "Bangkok Bazaar Co.", "native_currency": "THB", "country_code": "TH", "tax_id": "SEED-TH-0002", "address_line_1": "88 Sukhumvit Road", "city": "Bangkok", "state_region": null, "postal_code": "10110" },
+    { "key": "tokyo", "email": "seller.jp@aliceut.dev", "business_name": "Tokyo Select Ltd.", "native_currency": "JPY", "country_code": "JP", "tax_id": "SEED-JP-0003", "address_line_1": "2-1 Chiyoda", "city": "Tokyo", "state_region": null, "postal_code": "100-0001" },
+    { "key": "singapore", "email": "seller.sg@aliceut.dev", "business_name": "Lion City Goods Pte Ltd", "native_currency": "SGD", "country_code": "SG", "tax_id": "SEED-SG-0004", "address_line_1": "10 Collyer Quay", "city": "Singapore", "state_region": null, "postal_code": "049315" }
+  ]
+}

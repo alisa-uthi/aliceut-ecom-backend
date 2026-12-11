@@ -59,6 +59,12 @@ const INTEGRATIONS_NO_SIBLING_PATTERN = {
   message: 'A provider must not import another provider; only ../_http is shared inside libs/integrations.',
 };
 
+// tools/dev/seed is dev-only tooling (demo accounts, direct cross-schema writes): never reachable from shipped code.
+const DEV_SEED_PATTERN = {
+  group: ['**/tools/dev/**', '@tools/dev/**'],
+  message: 'tools/dev/seed is dev-only tooling and must never be imported from apps or libs.',
+};
+
 const FRAMEWORK_PATTERN = {
   group: ['@nestjs/*', 'typeorm', 'class-validator', 'class-transformer'],
   message: 'domain/ must have zero framework imports.',
@@ -147,14 +153,14 @@ export default tseslint.config(
   // blocks (the last match wins), so every block restates the patterns that apply to its files.
   {
     files: ['libs/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, DEV_SEED_PATTERN] }] },
   },
   {
     files: ['libs/integrations/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_NO_ALIAS_PATTERN, INTEGRATIONS_NO_PLATFORM_PATTERN, INTEGRATIONS_NO_SIBLING_PATTERN] },
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_NO_ALIAS_PATTERN, INTEGRATIONS_NO_PLATFORM_PATTERN, INTEGRATIONS_NO_SIBLING_PATTERN, DEV_SEED_PATTERN] },
       ],
     },
   },
@@ -163,7 +169,7 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, DOMAIN_MODULES_PATTERN] },
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, DOMAIN_MODULES_PATTERN, DEV_SEED_PATTERN] },
       ],
     },
   },
@@ -171,7 +177,7 @@ export default tseslint.config(
   // Flat config lets the last matching block win, so these come before the domain/ block, which restates them.
   ...PER_APP.map(({ files, extra }) => ({
     files,
-    rules: { 'no-restricted-imports': ['error', { patterns: [DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, ...extra] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, DEV_SEED_PATTERN, ...extra] }] },
   })),
   {
     files: ['libs/*/src/domain/**/*.ts'],
