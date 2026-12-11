@@ -25,3 +25,20 @@ export { SELLER_DIRECTORY } from './src/seller/seller-directory';
 export type { EligibleSeller, SellerDirectory } from './src/seller/seller-directory';
 export { INVENTORY_STOCK_READER } from './src/inventory/stock-reader';
 export type { StockReader } from './src/inventory/stock-reader';
+// Object storage port and key/TTL policy: libs/integrations/minio implements it. Keys only are stored, never URLs.
+export { OBJECT_STORAGE, ObjectStorageError } from './src/storage/object-storage';
+export type { BucketPolicy } from './src/storage/object-policy';
+export type { ObjectStat, ObjectStorage, ObjectStorageErrorReason, StorageBucket } from './src/storage/object-storage';
+export {
+  BUCKET_POLICY,
+  DEFAULT_LOGO_URL_TTL_SECONDS,
+  MAX_PRESIGN_TTL_SECONDS,
+  PRESIGN_TTL_SECONDS,
+  clampPresignTtl,
+  contentTypeForExtension,
+  kycDocumentObjectKey,
+  logoObjectKey,
+  logoUrlTtlFromEnv,
+  parseObjectKey,
+  productImageObjectKey,
+} from './src/storage/object-policy';

@@ -187,6 +187,21 @@ jobs:
           nx-cache-scope: integration
       - name: Integration tests (real Postgres via testcontainers)
         run: npm run test:integration
+      # The MinIO spec is opt-in (MINIO_INTEGRATION=1) and fails loudly without MinIO, so it gets its own step:
+      # only minio + minio-init start (compose defaults, dev-only credentials), then the one spec runs.
+      - name: MinIO integration (real MinIO via compose)
+        env:
+          MINIO_INTEGRATION: '1'
+          JEST_INTEGRATION: '1'
+          MINIO_ENDPOINT: localhost:9000
+          MINIO_PUBLIC_ENDPOINT: http://localhost:9000
+          MINIO_ACCESS_KEY: aliceut_app
+          MINIO_SECRET_KEY: change_me_minio_app
+        run: |
+          docker compose up -d --wait minio
+          docker compose run --rm minio-init
+          npx jest -c libs/integrations/jest.config.js --runInBand minio
+          docker compose down -v
 
   commitlint:
     name: commitlint
