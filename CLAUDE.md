@@ -200,4 +200,5 @@ Full checklist: `../aliceut-ecom-document/guidelines/development-flow.md §11`
 **Tests**
 - [ ] New API endpoint has Supertest integration test
 - [ ] New handler or service has unit tests (happy path + error path)
-- [ ] New scheduler or consumer entry has its own `main.ts`, env schema and health/metrics port, and builds as its own image
+- [ ] New scheduler has its own `main.ts`, env schema and health/metrics port, and builds as its own image
+- [ ] New search consumer group is a `consumers/<topic>/<topic>.consumer.ts` plus one line in `consumers/registry.ts` (it runs from the shared `search-consumer` image via `CONSUMER_GROUP`)
