@@ -26,6 +26,8 @@ docs
 bruno
 .github
 migrations
+# Dev-only tooling (seed) never ships in an image.
+tools/dev
 .dockerignore
 CLAUDE.md
 README.md

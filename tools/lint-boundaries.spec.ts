@@ -101,6 +101,9 @@ const CASES = {
   appImportsIntegrationsOk: { dir: 'apps/search/src/http', specifier: '@lib/integrations/elasticsearch' },
   libImportsIntegrationsHttp: { dir: 'libs/platform/src', specifier: '@lib/integrations/_http' },
   sharedImportsIntegrations: { dir: 'libs/shared/src', specifier: '@lib/integrations/open-er-api' },
+  appImportsDevSeed: { dir: 'apps/search/src/http', specifier: '../../../../tools/dev/seed/ids' },
+  libImportsDevSeed: { dir: 'libs/shared/src', specifier: '../../../tools/dev/seed/ids' },
+  apiImportsDevSeed: { dir: 'apps/api/src', specifier: '../../../tools/dev/seed/ids' },
 } as const satisfies Record<string, Fixture>;
 
 type CaseName = keyof typeof CASES;
@@ -290,5 +293,11 @@ describe('module boundary lint', () => {
 
   it('should keep libs/shared off libs/integrations', () => {
     expect(reported.sharedImportsIntegrations.join(' ')).toContain('domain module');
+  });
+
+  it('should keep tools/dev/seed out of apps and libs', () => {
+    expect(reported.appImportsDevSeed.join(' ')).toContain('dev-only tooling');
+    expect(reported.libImportsDevSeed.join(' ')).toContain('dev-only tooling');
+    expect(reported.apiImportsDevSeed.join(' ')).toContain('dev-only tooling');
   });
 });

@@ -1,0 +1,3042 @@
+{
+  "_comment": "Curated stand-in modelled on the Kaggle Amazon Product Data shape. NOT the real dataset; see README.md.",
+  "categories": [
+    {
+      "slug": "electronics",
+      "name": "Electronics",
+      "children": [
+        {
+          "slug": "audio",
+          "name": "Audio"
+        },
+        {
+          "slug": "cameras",
+          "name": "Cameras"
+        },
+        {
+          "slug": "computers",
+          "name": "Computers"
+        },
+        {
+          "slug": "accessories",
+          "name": "Accessories"
+        }
+      ]
+    },
+    {
+      "slug": "books",
+      "name": "Books",
+      "children": [
+        {
+          "slug": "fiction",
+          "name": "Fiction"
+        },
+        {
+          "slug": "non-fiction",
+          "name": "Non-fiction"
+        },
+        {
+          "slug": "children",
+          "name": "Children"
+        },
+        {
+          "slug": "cooking",
+          "name": "Cooking"
+        }
+      ]
+    },
+    {
+      "slug": "home",
+      "name": "Home",
+      "children": [
+        {
+          "slug": "furniture",
+          "name": "Furniture"
+        },
+        {
+          "slug": "decor",
+          "name": "Decor"
+        },
+        {
+          "slug": "bedding",
+          "name": "Bedding"
+        },
+        {
+          "slug": "cleaning",
+          "name": "Cleaning"
+        }
+      ]
+    },
+    {
+      "slug": "apparel",
+      "name": "Apparel",
+      "children": [
+        {
+          "slug": "mens",
+          "name": "Men"
+        },
+        {
+          "slug": "womens",
+          "name": "Women"
+        },
+        {
+          "slug": "shoes",
+          "name": "Shoes"
+        },
+        {
+          "slug": "accessories",
+          "name": "Accessories"
+        }
+      ]
+    },
+    {
+      "slug": "kitchen",
+      "name": "Kitchen",
+      "children": [
+        {
+          "slug": "cookware",
+          "name": "Cookware"
+        },
+        {
+          "slug": "appliances",
+          "name": "Appliances"
+        },
+        {
+          "slug": "dining",
+          "name": "Dining"
+        },
+        {
+          "slug": "storage",
+          "name": "Storage"
+        }
+      ]
+    },
+    {
+      "slug": "sports",
+      "name": "Sports",
+      "children": [
+        {
+          "slug": "fitness",
+          "name": "Fitness"
+        },
+        {
+          "slug": "outdoor",
+          "name": "Outdoor"
+        },
+        {
+          "slug": "cycling",
+          "name": "Cycling"
+        },
+        {
+          "slug": "team-sports",
+          "name": "Team Sports"
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "source_reference": "curated:001",
+      "title": "Wireless Over-Ear Headphones",
+      "brand": "Sonivo",
+      "description": "Bluetooth 5.3 headphones with active noise cancelling and 40 hours of battery life.",
+      "category": [
+        "electronics",
+        "audio"
+      ],
+      "price_usd": "89.99",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-001-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-001-2",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        },
+        {
+          "sku": "AU-001-3",
+          "label": "Navy",
+          "attributes": {
+            "color": "Navy"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:002",
+      "title": "True Wireless Earbuds",
+      "brand": "Sonivo",
+      "description": "Compact earbuds with a charging case, IPX4 sweat resistance and touch controls.",
+      "category": [
+        "electronics",
+        "audio"
+      ],
+      "price_usd": "59.90",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-002-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-002-2",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:003",
+      "title": "Portable Bluetooth Speaker",
+      "brand": "Tonewave",
+      "description": "Pocket speaker with 12 hours of playback and a splash-proof body.",
+      "category": [
+        "electronics",
+        "audio"
+      ],
+      "price_usd": "45.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-003-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-003-2",
+          "label": "Teal",
+          "attributes": {
+            "color": "Teal"
+          }
+        },
+        {
+          "sku": "AU-003-3",
+          "label": "Red",
+          "attributes": {
+            "color": "Red"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:004",
+      "title": "Soundbar 2.1 with Wireless Subwoofer",
+      "brand": "Tonewave",
+      "description": "Slim 2.1 soundbar with HDMI ARC input and a wireless subwoofer for movie nights.",
+      "category": [
+        "electronics",
+        "audio"
+      ],
+      "price_usd": "149.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-004-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:005",
+      "title": "USB Condenser Microphone",
+      "brand": "Auralis",
+      "description": "Plug-and-play cardioid microphone with a desk stand and pop filter for streaming and calls.",
+      "category": [
+        "electronics",
+        "audio"
+      ],
+      "price_usd": "69.50",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-005-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-005-2",
+          "label": "Silver",
+          "attributes": {
+            "color": "Silver"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:006",
+      "title": "Mirrorless Camera 24MP Body",
+      "brand": "Lumio",
+      "description": "24 megapixel APS-C mirrorless body with in-body stabilisation and 4K video.",
+      "category": [
+        "electronics",
+        "cameras"
+      ],
+      "price_usd": "749.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-006-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-006-2",
+          "label": "Silver",
+          "attributes": {
+            "color": "Silver"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:007",
+      "title": "Action Camera 4K Waterproof",
+      "brand": "Lumio",
+      "description": "Rugged 4K action camera, waterproof to 10 metres without a case, with a mounting kit.",
+      "category": [
+        "electronics",
+        "cameras"
+      ],
+      "price_usd": "129.99",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-007-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:008",
+      "title": "Compact Tripod with Phone Mount",
+      "brand": "Pixelor",
+      "description": "Lightweight aluminium tripod that folds to 30 cm, with a Bluetooth shutter remote.",
+      "category": [
+        "electronics",
+        "cameras"
+      ],
+      "price_usd": "24.95",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-008-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-008-2",
+          "label": "Grey",
+          "attributes": {
+            "color": "Grey"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:009",
+      "title": "Instant Print Camera",
+      "brand": "Pixelor",
+      "description": "Instant film camera with a selfie mirror and automatic flash.",
+      "category": [
+        "electronics",
+        "cameras"
+      ],
+      "price_usd": "79.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-009-1",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        },
+        {
+          "sku": "AU-009-2",
+          "label": "Pink",
+          "attributes": {
+            "color": "Pink"
+          }
+        },
+        {
+          "sku": "AU-009-3",
+          "label": "Mint",
+          "attributes": {
+            "color": "Mint"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:010",
+      "title": "14-inch Ultrabook, 16GB RAM, 512GB SSD",
+      "brand": "Nexbit",
+      "description": "Thin and light 14 inch laptop with a 12 hour battery and a backlit keyboard.",
+      "category": [
+        "electronics",
+        "computers"
+      ],
+      "price_usd": "899.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-010-1",
+          "label": "Silver",
+          "attributes": {
+            "color": "Silver"
+          }
+        },
+        {
+          "sku": "AU-010-2",
+          "label": "Space Grey",
+          "attributes": {
+            "color": "Space Grey"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:011",
+      "title": "Wireless Ergonomic Mouse",
+      "brand": "Nexbit",
+      "description": "Vertical wireless mouse with adjustable DPI and a rechargeable battery.",
+      "category": [
+        "electronics",
+        "computers"
+      ],
+      "price_usd": "29.99",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-011-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-011-2",
+          "label": "Grey",
+          "attributes": {
+            "color": "Grey"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:012",
+      "title": "Mechanical Keyboard, Tactile Switches",
+      "brand": "Keyron",
+      "description": "Compact 75 percent mechanical keyboard with hot-swappable switches and USB-C.",
+      "category": [
+        "electronics",
+        "computers"
+      ],
+      "price_usd": "74.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-012-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-012-2",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:013",
+      "title": "27-inch QHD IPS Monitor",
+      "brand": "Keyron",
+      "description": "27 inch 1440p monitor with a 75 Hz refresh rate, adjustable stand and HDMI and DisplayPort.",
+      "category": [
+        "electronics",
+        "computers"
+      ],
+      "price_usd": "229.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-013-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:014",
+      "title": "The Lantern Keeper (Novel)",
+      "brand": "Harbor Lane Press",
+      "description": "A lighthouse keeper discovers that every lamp she lights shows a different year.",
+      "category": [
+        "books",
+        "fiction"
+      ],
+      "price_usd": "14.99",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-014-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        },
+        {
+          "sku": "AU-014-2",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:015",
+      "title": "Salt and Cinder (Novel)",
+      "brand": "Harbor Lane Press",
+      "description": "A slow-burning historical novel set in a coastal salt-making town.",
+      "category": [
+        "books",
+        "fiction"
+      ],
+      "price_usd": "12.50",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-015-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:016",
+      "title": "The Cartographer of Small Things",
+      "brand": "Northfield Books",
+      "description": "A mapmaker is hired to chart a village that keeps rearranging itself.",
+      "category": [
+        "books",
+        "fiction"
+      ],
+      "price_usd": "16.95",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-016-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        },
+        {
+          "sku": "AU-016-2",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:017",
+      "title": "Quiet Orbit (Science Fiction)",
+      "brand": "Northfield Books",
+      "description": "Six crew members on a long-haul station learn that silence has a cost.",
+      "category": [
+        "books",
+        "fiction"
+      ],
+      "price_usd": "13.99",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-017-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:018",
+      "title": "Letters from the Orchard",
+      "brand": "Greywater Publishing",
+      "description": "An epistolary story of two neighbours separated by a shared fence.",
+      "category": [
+        "books",
+        "fiction"
+      ],
+      "price_usd": "11.75",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-018-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:019",
+      "title": "A Short History of Salt",
+      "brand": "Northfield Books",
+      "description": "How a humble mineral shaped trade routes, taxes and empires.",
+      "category": [
+        "books",
+        "non-fiction"
+      ],
+      "price_usd": "18.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-019-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        },
+        {
+          "sku": "AU-019-2",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:020",
+      "title": "The Habit Workshop",
+      "brand": "Greywater Publishing",
+      "description": "A practical guide to building routines that survive a busy week.",
+      "category": [
+        "books",
+        "non-fiction"
+      ],
+      "price_usd": "15.99",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-020-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:021",
+      "title": "Mastering Home Budgeting",
+      "brand": "Harbor Lane Press",
+      "description": "Plain-language methods for tracking spending and building a savings buffer.",
+      "category": [
+        "books",
+        "non-fiction"
+      ],
+      "price_usd": "17.50",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-021-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:022",
+      "title": "Field Guide to Backyard Birds",
+      "brand": "Greywater Publishing",
+      "description": "Illustrated identification guide to 150 common garden birds.",
+      "category": [
+        "books",
+        "non-fiction"
+      ],
+      "price_usd": "19.95",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-022-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        },
+        {
+          "sku": "AU-022-2",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:023",
+      "title": "The Moon Who Lost Her Way (Picture Book)",
+      "brand": "Little Kite Books",
+      "description": "A bedtime picture book about a moon that takes a wrong turn.",
+      "category": [
+        "books",
+        "children"
+      ],
+      "price_usd": "9.99",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-023-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        },
+        {
+          "sku": "AU-023-2",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:024",
+      "title": "Counting Fireflies",
+      "brand": "Little Kite Books",
+      "description": "A sturdy board book for toddlers with glow-in-the-dark illustrations.",
+      "category": [
+        "books",
+        "children"
+      ],
+      "price_usd": "8.50",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-024-1",
+          "label": "Board Book",
+          "attributes": {
+            "format": "Board Book"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:025",
+      "title": "My First Atlas of the World",
+      "brand": "Little Kite Books",
+      "description": "A colourful atlas with maps, flags and animals for young readers.",
+      "category": [
+        "books",
+        "children"
+      ],
+      "price_usd": "14.50",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-025-1",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:026",
+      "title": "The Great Sandwich Mystery",
+      "brand": "Greywater Publishing",
+      "description": "A funny early-reader mystery for ages 6 to 8.",
+      "category": [
+        "books",
+        "children"
+      ],
+      "price_usd": "7.99",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-026-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:027",
+      "title": "Solid Wood Bookshelf, 5 Tier",
+      "brand": "Oakmere",
+      "description": "Five tier bookshelf in solid rubberwood with an anti-tip wall fixing.",
+      "category": [
+        "home",
+        "furniture"
+      ],
+      "price_usd": "139.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-027-1",
+          "label": "Walnut",
+          "attributes": {
+            "color": "Walnut"
+          }
+        },
+        {
+          "sku": "AU-027-2",
+          "label": "Natural Oak",
+          "attributes": {
+            "color": "Natural Oak"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:028",
+      "title": "Compact Writing Desk",
+      "brand": "Oakmere",
+      "description": "A 100 cm writing desk with a cable tray and a single drawer.",
+      "category": [
+        "home",
+        "furniture"
+      ],
+      "price_usd": "119.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-028-1",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        },
+        {
+          "sku": "AU-028-2",
+          "label": "Walnut",
+          "attributes": {
+            "color": "Walnut"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:029",
+      "title": "Upholstered Accent Chair",
+      "brand": "Hearthly",
+      "description": "Comfortable accent chair with a high back and tapered wooden legs.",
+      "category": [
+        "home",
+        "furniture"
+      ],
+      "price_usd": "165.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-029-1",
+          "label": "Sage",
+          "attributes": {
+            "color": "Sage"
+          }
+        },
+        {
+          "sku": "AU-029-2",
+          "label": "Charcoal",
+          "attributes": {
+            "color": "Charcoal"
+          }
+        },
+        {
+          "sku": "AU-029-3",
+          "label": "Cream",
+          "attributes": {
+            "color": "Cream"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:030",
+      "title": "Folding Storage Ottoman",
+      "brand": "Hearthly",
+      "description": "Foldable ottoman with a lift-off lid and 60 litres of hidden storage.",
+      "category": [
+        "home",
+        "furniture"
+      ],
+      "price_usd": "49.90",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-030-1",
+          "label": "Grey",
+          "attributes": {
+            "color": "Grey"
+          }
+        },
+        {
+          "sku": "AU-030-2",
+          "label": "Beige",
+          "attributes": {
+            "color": "Beige"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:031",
+      "title": "Floating Wall Shelves, Set of 3",
+      "brand": "Oakmere",
+      "description": "Three wall-mounted floating shelves with hidden brackets.",
+      "category": [
+        "home",
+        "furniture"
+      ],
+      "price_usd": "34.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-031-1",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        },
+        {
+          "sku": "AU-031-2",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:032",
+      "title": "Woven Cotton Throw Blanket",
+      "brand": "Hearthly",
+      "description": "Soft woven throw with fringe edges, machine washable.",
+      "category": [
+        "home",
+        "decor"
+      ],
+      "price_usd": "32.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-032-1",
+          "label": "Small",
+          "attributes": {
+            "size": "Small"
+          }
+        },
+        {
+          "sku": "AU-032-2",
+          "label": "Large",
+          "attributes": {
+            "size": "Large"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:033",
+      "title": "Ceramic Table Lamp with Linen Shade",
+      "brand": "Lumenhaus",
+      "description": "Handmade-look ceramic base with a linen drum shade and warm LED bulb included.",
+      "category": [
+        "home",
+        "decor"
+      ],
+      "price_usd": "54.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-033-1",
+          "label": "White",
+          "attributes": {
+            "size": "White"
+          }
+        },
+        {
+          "sku": "AU-033-2",
+          "label": "Sand",
+          "attributes": {
+            "size": "Sand"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:034",
+      "title": "Round Wall Mirror",
+      "brand": "Lumenhaus",
+      "description": "Frameless round mirror with a brushed brass-effect edge.",
+      "category": [
+        "home",
+        "decor"
+      ],
+      "price_usd": "68.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-034-1",
+          "label": "50 cm",
+          "attributes": {
+            "size": "50 cm"
+          }
+        },
+        {
+          "sku": "AU-034-2",
+          "label": "70 cm",
+          "attributes": {
+            "size": "70 cm"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:035",
+      "title": "Scented Soy Candle Trio",
+      "brand": "Hearthly",
+      "description": "Three hand-poured soy candles in reusable glass jars, 40 hours each.",
+      "category": [
+        "home",
+        "decor"
+      ],
+      "price_usd": "27.50",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-035-1",
+          "label": "Citrus",
+          "attributes": {
+            "size": "Citrus"
+          }
+        },
+        {
+          "sku": "AU-035-2",
+          "label": "Cedar",
+          "attributes": {
+            "size": "Cedar"
+          }
+        },
+        {
+          "sku": "AU-035-3",
+          "label": "Lavender",
+          "attributes": {
+            "size": "Lavender"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:036",
+      "title": "Organic Cotton Duvet Cover Set",
+      "brand": "Slumbr",
+      "description": "Percale weave duvet cover with matching pillowcases, certified organic cotton.",
+      "category": [
+        "home",
+        "bedding"
+      ],
+      "price_usd": "79.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-036-1",
+          "label": "Single",
+          "attributes": {
+            "size": "Single"
+          }
+        },
+        {
+          "sku": "AU-036-2",
+          "label": "Double",
+          "attributes": {
+            "size": "Double"
+          }
+        },
+        {
+          "sku": "AU-036-3",
+          "label": "Queen",
+          "attributes": {
+            "size": "Queen"
+          }
+        },
+        {
+          "sku": "AU-036-4",
+          "label": "King",
+          "attributes": {
+            "size": "King"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:037",
+      "title": "Memory Foam Pillow",
+      "brand": "Slumbr",
+      "description": "Contouring memory foam pillow with a removable bamboo cover.",
+      "category": [
+        "home",
+        "bedding"
+      ],
+      "price_usd": "35.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-037-1",
+          "label": "Standard",
+          "attributes": {
+            "size": "Standard"
+          }
+        },
+        {
+          "sku": "AU-037-2",
+          "label": "King",
+          "attributes": {
+            "size": "King"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:038",
+      "title": "All-Season Down Alternative Comforter",
+      "brand": "Slumbr",
+      "description": "Lightweight hypoallergenic comforter with box stitching to stop shifting.",
+      "category": [
+        "home",
+        "bedding"
+      ],
+      "price_usd": "89.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-038-1",
+          "label": "Double",
+          "attributes": {
+            "size": "Double"
+          }
+        },
+        {
+          "sku": "AU-038-2",
+          "label": "Queen",
+          "attributes": {
+            "size": "Queen"
+          }
+        },
+        {
+          "sku": "AU-038-3",
+          "label": "King",
+          "attributes": {
+            "size": "King"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:039",
+      "title": "Microfibre Sheet Set",
+      "brand": "Slumbr",
+      "description": "Brushed microfibre fitted and flat sheet with two pillowcases.",
+      "category": [
+        "home",
+        "bedding"
+      ],
+      "price_usd": "39.90",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-039-1",
+          "label": "Double",
+          "attributes": {
+            "size": "Double"
+          }
+        },
+        {
+          "sku": "AU-039-2",
+          "label": "Queen",
+          "attributes": {
+            "size": "Queen"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:040",
+      "title": "Classic Fit Cotton T-Shirt",
+      "brand": "Northline",
+      "description": "Midweight combed cotton crew neck tee with a relaxed fit.",
+      "category": [
+        "apparel",
+        "mens"
+      ],
+      "price_usd": "19.90",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-040-1",
+          "label": "Navy / M",
+          "attributes": {
+            "color": "Navy",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-040-2",
+          "label": "Navy / L",
+          "attributes": {
+            "color": "Navy",
+            "size": "L"
+          }
+        },
+        {
+          "sku": "AU-040-3",
+          "label": "White / M",
+          "attributes": {
+            "color": "White",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-040-4",
+          "label": "White / L",
+          "attributes": {
+            "color": "White",
+            "size": "L"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:041",
+      "title": "Slim Stretch Chino Trousers",
+      "brand": "Northline",
+      "description": "Stretch cotton chinos with a tapered leg and a flat front.",
+      "category": [
+        "apparel",
+        "mens"
+      ],
+      "price_usd": "49.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-041-1",
+          "label": "Khaki / 32",
+          "attributes": {
+            "color": "Khaki",
+            "size": "32"
+          }
+        },
+        {
+          "sku": "AU-041-2",
+          "label": "Khaki / 34",
+          "attributes": {
+            "color": "Khaki",
+            "size": "34"
+          }
+        },
+        {
+          "sku": "AU-041-3",
+          "label": "Navy / 32",
+          "attributes": {
+            "color": "Navy",
+            "size": "32"
+          }
+        },
+        {
+          "sku": "AU-041-4",
+          "label": "Navy / 34",
+          "attributes": {
+            "color": "Navy",
+            "size": "34"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:042",
+      "title": "Lightweight Packable Rain Jacket",
+      "brand": "Northline",
+      "description": "Water-resistant shell that packs into its own pocket.",
+      "category": [
+        "apparel",
+        "mens"
+      ],
+      "price_usd": "84.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-042-1",
+          "label": "Black / M",
+          "attributes": {
+            "color": "Black",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-042-2",
+          "label": "Black / L",
+          "attributes": {
+            "color": "Black",
+            "size": "L"
+          }
+        },
+        {
+          "sku": "AU-042-3",
+          "label": "Olive / M",
+          "attributes": {
+            "color": "Olive",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-042-4",
+          "label": "Olive / L",
+          "attributes": {
+            "color": "Olive",
+            "size": "L"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:043",
+      "title": "Merino Wool Crewneck Sweater",
+      "brand": "Cedar & Co",
+      "description": "Fine-gauge merino sweater, breathable and naturally odour resistant.",
+      "category": [
+        "apparel",
+        "mens"
+      ],
+      "price_usd": "95.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-043-1",
+          "label": "Charcoal / M",
+          "attributes": {
+            "color": "Charcoal",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-043-2",
+          "label": "Charcoal / L",
+          "attributes": {
+            "color": "Charcoal",
+            "size": "L"
+          }
+        },
+        {
+          "sku": "AU-043-3",
+          "label": "Forest / M",
+          "attributes": {
+            "color": "Forest",
+            "size": "M"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:044",
+      "title": "Everyday Cotton Socks, 5 Pack",
+      "brand": "Cedar & Co",
+      "description": "Cushioned cotton-blend crew socks in a five pair pack.",
+      "category": [
+        "apparel",
+        "mens"
+      ],
+      "price_usd": "16.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-044-1",
+          "label": "Black / One Size",
+          "attributes": {
+            "color": "Black",
+            "size": "One Size"
+          }
+        },
+        {
+          "sku": "AU-044-2",
+          "label": "White / One Size",
+          "attributes": {
+            "color": "White",
+            "size": "One Size"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:045",
+      "title": "Linen Blend Wrap Dress",
+      "brand": "Willowmark",
+      "description": "Breathable linen blend wrap dress with a midi length and side pockets.",
+      "category": [
+        "apparel",
+        "womens"
+      ],
+      "price_usd": "72.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-045-1",
+          "label": "Terracotta / S",
+          "attributes": {
+            "color": "Terracotta",
+            "size": "S"
+          }
+        },
+        {
+          "sku": "AU-045-2",
+          "label": "Terracotta / M",
+          "attributes": {
+            "color": "Terracotta",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-045-3",
+          "label": "Sage / S",
+          "attributes": {
+            "color": "Sage",
+            "size": "S"
+          }
+        },
+        {
+          "sku": "AU-045-4",
+          "label": "Sage / M",
+          "attributes": {
+            "color": "Sage",
+            "size": "M"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:046",
+      "title": "High-Rise Straight Jeans",
+      "brand": "Willowmark",
+      "description": "Rigid-feel denim with a high waist and a straight leg.",
+      "category": [
+        "apparel",
+        "womens"
+      ],
+      "price_usd": "64.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-046-1",
+          "label": "Indigo / 28",
+          "attributes": {
+            "color": "Indigo",
+            "size": "28"
+          }
+        },
+        {
+          "sku": "AU-046-2",
+          "label": "Indigo / 30",
+          "attributes": {
+            "color": "Indigo",
+            "size": "30"
+          }
+        },
+        {
+          "sku": "AU-046-3",
+          "label": "Black / 28",
+          "attributes": {
+            "color": "Black",
+            "size": "28"
+          }
+        },
+        {
+          "sku": "AU-046-4",
+          "label": "Black / 30",
+          "attributes": {
+            "color": "Black",
+            "size": "30"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:047",
+      "title": "Ribbed Knit Cardigan",
+      "brand": "Cedar & Co",
+      "description": "Soft ribbed cardigan with pearl-effect buttons.",
+      "category": [
+        "apparel",
+        "womens"
+      ],
+      "price_usd": "58.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-047-1",
+          "label": "Oat / S",
+          "attributes": {
+            "color": "Oat",
+            "size": "S"
+          }
+        },
+        {
+          "sku": "AU-047-2",
+          "label": "Oat / M",
+          "attributes": {
+            "color": "Oat",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-047-3",
+          "label": "Plum / S",
+          "attributes": {
+            "color": "Plum",
+            "size": "S"
+          }
+        },
+        {
+          "sku": "AU-047-4",
+          "label": "Plum / M",
+          "attributes": {
+            "color": "Plum",
+            "size": "M"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:048",
+      "title": "Seamless Sports Leggings",
+      "brand": "Willowmark",
+      "description": "Four-way stretch leggings with a wide waistband and a hidden pocket.",
+      "category": [
+        "apparel",
+        "womens"
+      ],
+      "price_usd": "38.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-048-1",
+          "label": "Black / S",
+          "attributes": {
+            "color": "Black",
+            "size": "S"
+          }
+        },
+        {
+          "sku": "AU-048-2",
+          "label": "Black / M",
+          "attributes": {
+            "color": "Black",
+            "size": "M"
+          }
+        },
+        {
+          "sku": "AU-048-3",
+          "label": "Teal / S",
+          "attributes": {
+            "color": "Teal",
+            "size": "S"
+          }
+        },
+        {
+          "sku": "AU-048-4",
+          "label": "Teal / M",
+          "attributes": {
+            "color": "Teal",
+            "size": "M"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:049",
+      "title": "Lightweight Running Shoes",
+      "brand": "Stridewell",
+      "description": "Breathable mesh trainers with a cushioned midsole for daily runs.",
+      "category": [
+        "apparel",
+        "shoes"
+      ],
+      "price_usd": "79.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-049-1",
+          "label": "Grey / 40",
+          "attributes": {
+            "color": "Grey",
+            "size": "40"
+          }
+        },
+        {
+          "sku": "AU-049-2",
+          "label": "Grey / 42",
+          "attributes": {
+            "color": "Grey",
+            "size": "42"
+          }
+        },
+        {
+          "sku": "AU-049-3",
+          "label": "Blue / 40",
+          "attributes": {
+            "color": "Blue",
+            "size": "40"
+          }
+        },
+        {
+          "sku": "AU-049-4",
+          "label": "Blue / 42",
+          "attributes": {
+            "color": "Blue",
+            "size": "42"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:050",
+      "title": "Leather Court Sneakers",
+      "brand": "Stridewell",
+      "description": "Minimal leather sneakers with a durable rubber cupsole.",
+      "category": [
+        "apparel",
+        "shoes"
+      ],
+      "price_usd": "89.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-050-1",
+          "label": "White / 41",
+          "attributes": {
+            "color": "White",
+            "size": "41"
+          }
+        },
+        {
+          "sku": "AU-050-2",
+          "label": "White / 43",
+          "attributes": {
+            "color": "White",
+            "size": "43"
+          }
+        },
+        {
+          "sku": "AU-050-3",
+          "label": "Black / 41",
+          "attributes": {
+            "color": "Black",
+            "size": "41"
+          }
+        },
+        {
+          "sku": "AU-050-4",
+          "label": "Black / 43",
+          "attributes": {
+            "color": "Black",
+            "size": "43"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:051",
+      "title": "Suede Chelsea Boots",
+      "brand": "Cedar & Co",
+      "description": "Suede ankle boots with elastic side panels and a stacked heel.",
+      "category": [
+        "apparel",
+        "shoes"
+      ],
+      "price_usd": "129.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-051-1",
+          "label": "Tan / 41",
+          "attributes": {
+            "color": "Tan",
+            "size": "41"
+          }
+        },
+        {
+          "sku": "AU-051-2",
+          "label": "Tan / 43",
+          "attributes": {
+            "color": "Tan",
+            "size": "43"
+          }
+        },
+        {
+          "sku": "AU-051-3",
+          "label": "Dark Brown / 41",
+          "attributes": {
+            "color": "Dark Brown",
+            "size": "41"
+          }
+        },
+        {
+          "sku": "AU-051-4",
+          "label": "Dark Brown / 43",
+          "attributes": {
+            "color": "Dark Brown",
+            "size": "43"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:052",
+      "title": "Waterproof Hiking Boots",
+      "brand": "Stridewell",
+      "description": "Waterproof membrane boots with an aggressive grip outsole.",
+      "category": [
+        "apparel",
+        "shoes"
+      ],
+      "price_usd": "139.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-052-1",
+          "label": "Brown / 41",
+          "attributes": {
+            "color": "Brown",
+            "size": "41"
+          }
+        },
+        {
+          "sku": "AU-052-2",
+          "label": "Brown / 43",
+          "attributes": {
+            "color": "Brown",
+            "size": "43"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:053",
+      "title": "Non-Stick Frying Pan",
+      "brand": "Copperleaf",
+      "description": "PFOA-free non-stick pan with an induction-ready base and a stay-cool handle.",
+      "category": [
+        "kitchen",
+        "cookware"
+      ],
+      "price_usd": "29.90",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-053-1",
+          "label": "24 cm",
+          "attributes": {
+            "size": "24 cm"
+          }
+        },
+        {
+          "sku": "AU-053-2",
+          "label": "28 cm",
+          "attributes": {
+            "size": "28 cm"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:054",
+      "title": "Stainless Steel Saucepan Set, 3 Piece",
+      "brand": "Copperleaf",
+      "description": "Tri-ply stainless saucepans with lids, oven safe to 230 degrees Celsius.",
+      "category": [
+        "kitchen",
+        "cookware"
+      ],
+      "price_usd": "89.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-054-1",
+          "label": "3 Piece",
+          "attributes": {
+            "size": "3 Piece"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:055",
+      "title": "Cast Iron Dutch Oven",
+      "brand": "Ironvale",
+      "description": "Enamelled cast iron casserole for braising and bread baking.",
+      "category": [
+        "kitchen",
+        "cookware"
+      ],
+      "price_usd": "74.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-055-1",
+          "label": "4 L",
+          "attributes": {
+            "size": "4 L"
+          }
+        },
+        {
+          "sku": "AU-055-2",
+          "label": "6 L",
+          "attributes": {
+            "size": "6 L"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:056",
+      "title": "Bamboo Cutting Board Set",
+      "brand": "Copperleaf",
+      "description": "Three bamboo boards in graduated sizes with juice grooves.",
+      "category": [
+        "kitchen",
+        "cookware"
+      ],
+      "price_usd": "26.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-056-1",
+          "label": "Set of 3",
+          "attributes": {
+            "size": "Set of 3"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:057",
+      "title": "Programmable Drip Coffee Maker",
+      "brand": "Brewhaus",
+      "description": "12 cup coffee maker with a 24 hour timer and a thermal carafe.",
+      "category": [
+        "kitchen",
+        "appliances"
+      ],
+      "price_usd": "59.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-057-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-057-2",
+          "label": "Steel",
+          "attributes": {
+            "color": "Steel"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:058",
+      "title": "Electric Kettle 1.7L",
+      "brand": "Brewhaus",
+      "description": "Fast-boil kettle with a temperature display and automatic shut-off.",
+      "category": [
+        "kitchen",
+        "appliances"
+      ],
+      "price_usd": "34.99",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-058-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-058-2",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        },
+        {
+          "sku": "AU-058-3",
+          "label": "Mint",
+          "attributes": {
+            "color": "Mint"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:059",
+      "title": "Countertop Blender 1200W",
+      "brand": "Whirlo",
+      "description": "High-power blender with a 1.5 litre jug and pulse control.",
+      "category": [
+        "kitchen",
+        "appliances"
+      ],
+      "price_usd": "79.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-059-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-059-2",
+          "label": "Red",
+          "attributes": {
+            "color": "Red"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:060",
+      "title": "4-Slice Toaster",
+      "brand": "Whirlo",
+      "description": "Wide-slot toaster with a bagel setting and removable crumb tray.",
+      "category": [
+        "kitchen",
+        "appliances"
+      ],
+      "price_usd": "42.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-060-1",
+          "label": "Cream",
+          "attributes": {
+            "color": "Cream"
+          }
+        },
+        {
+          "sku": "AU-060-2",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:061",
+      "title": "5L Digital Air Fryer",
+      "brand": "Whirlo",
+      "description": "Digital air fryer with eight presets and a dishwasher-safe basket.",
+      "category": [
+        "kitchen",
+        "appliances"
+      ],
+      "price_usd": "99.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-061-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:062",
+      "title": "Stoneware Dinner Set, 12 Piece",
+      "brand": "Tablemere",
+      "description": "Reactive glaze stoneware plates and bowls for four, microwave and dishwasher safe.",
+      "category": [
+        "kitchen",
+        "dining"
+      ],
+      "price_usd": "64.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-062-1",
+          "label": "Cream",
+          "attributes": {
+            "color": "Cream"
+          }
+        },
+        {
+          "sku": "AU-062-2",
+          "label": "Slate Blue",
+          "attributes": {
+            "color": "Slate Blue"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:063",
+      "title": "Stemless Wine Glasses, Set of 6",
+      "brand": "Tablemere",
+      "description": "Durable stemless glasses that stack neatly for storage.",
+      "category": [
+        "kitchen",
+        "dining"
+      ],
+      "price_usd": "28.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-063-1",
+          "label": "Clear",
+          "attributes": {
+            "color": "Clear"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:064",
+      "title": "Stainless Steel Cutlery Set, 24 Piece",
+      "brand": "Tablemere",
+      "description": "Mirror-polished cutlery for six, with a gift box.",
+      "category": [
+        "kitchen",
+        "dining"
+      ],
+      "price_usd": "39.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-064-1",
+          "label": "Silver",
+          "attributes": {
+            "color": "Silver"
+          }
+        },
+        {
+          "sku": "AU-064-2",
+          "label": "Matte Black",
+          "attributes": {
+            "color": "Matte Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:065",
+      "title": "Insulated Travel Mug 450ml",
+      "brand": "Brewhaus",
+      "description": "Double-wall vacuum mug that keeps drinks hot for 6 hours.",
+      "category": [
+        "kitchen",
+        "dining"
+      ],
+      "price_usd": "22.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-065-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-065-2",
+          "label": "Forest",
+          "attributes": {
+            "color": "Forest"
+          }
+        },
+        {
+          "sku": "AU-065-3",
+          "label": "Coral",
+          "attributes": {
+            "color": "Coral"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:066",
+      "title": "Non-Slip Yoga Mat 6mm",
+      "brand": "Pulsefit",
+      "description": "Cushioned eco-friendly mat with alignment lines and a carry strap.",
+      "category": [
+        "sports",
+        "fitness"
+      ],
+      "price_usd": "27.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-066-1",
+          "label": "Purple",
+          "attributes": {
+            "color": "Purple"
+          }
+        },
+        {
+          "sku": "AU-066-2",
+          "label": "Teal",
+          "attributes": {
+            "color": "Teal"
+          }
+        },
+        {
+          "sku": "AU-066-3",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:067",
+      "title": "Adjustable Dumbbell Pair 20kg",
+      "brand": "Pulsefit",
+      "description": "Dial-adjustable dumbbells that replace several fixed weights.",
+      "category": [
+        "sports",
+        "fitness"
+      ],
+      "price_usd": "119.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-067-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:068",
+      "title": "Resistance Band Set, 5 Levels",
+      "brand": "Pulsefit",
+      "description": "Five latex bands with handles, door anchor and a carry bag.",
+      "category": [
+        "sports",
+        "fitness"
+      ],
+      "price_usd": "18.50",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-068-1",
+          "label": "Multicolour",
+          "attributes": {
+            "color": "Multicolour"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:069",
+      "title": "Foam Roller 33cm",
+      "brand": "Pulsefit",
+      "description": "High-density foam roller for warm-up and recovery.",
+      "category": [
+        "sports",
+        "fitness"
+      ],
+      "price_usd": "19.90",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-069-1",
+          "label": "Grey",
+          "attributes": {
+            "color": "Grey"
+          }
+        },
+        {
+          "sku": "AU-069-2",
+          "label": "Blue",
+          "attributes": {
+            "color": "Blue"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:070",
+      "title": "Smart Jump Rope with Counter",
+      "brand": "Pulsefit",
+      "description": "Tangle-free rope with a built-in rotation counter.",
+      "category": [
+        "sports",
+        "fitness"
+      ],
+      "price_usd": "14.99",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-070-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-070-2",
+          "label": "Pink",
+          "attributes": {
+            "color": "Pink"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:071",
+      "title": "2-Person Backpacking Tent",
+      "brand": "Trailmark",
+      "description": "Three-season freestanding tent that weighs 2.1 kg with a full rain fly.",
+      "category": [
+        "sports",
+        "outdoor"
+      ],
+      "price_usd": "159.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-071-1",
+          "label": "Green",
+          "attributes": {
+            "color": "Green"
+          }
+        },
+        {
+          "sku": "AU-071-2",
+          "label": "Orange",
+          "attributes": {
+            "color": "Orange"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:072",
+      "title": "40L Hiking Backpack",
+      "brand": "Trailmark",
+      "description": "Ventilated back panel, rain cover and a hydration sleeve.",
+      "category": [
+        "sports",
+        "outdoor"
+      ],
+      "price_usd": "89.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-072-1",
+          "label": "Grey",
+          "attributes": {
+            "color": "Grey"
+          }
+        },
+        {
+          "sku": "AU-072-2",
+          "label": "Blue",
+          "attributes": {
+            "color": "Blue"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:073",
+      "title": "Insulated Stainless Water Bottle 1L",
+      "brand": "Trailmark",
+      "description": "Keeps drinks cold for 24 hours or hot for 12.",
+      "category": [
+        "sports",
+        "outdoor"
+      ],
+      "price_usd": "25.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-073-1",
+          "label": "Silver",
+          "attributes": {
+            "color": "Silver"
+          }
+        },
+        {
+          "sku": "AU-073-2",
+          "label": "Navy",
+          "attributes": {
+            "color": "Navy"
+          }
+        },
+        {
+          "sku": "AU-073-3",
+          "label": "Sand",
+          "attributes": {
+            "color": "Sand"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:074",
+      "title": "Rechargeable LED Headlamp",
+      "brand": "Trailmark",
+      "description": "300 lumen headlamp with a red night mode and a USB-C port.",
+      "category": [
+        "sports",
+        "outdoor"
+      ],
+      "price_usd": "21.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-074-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:075",
+      "title": "Road Cycling Helmet",
+      "brand": "Velorise",
+      "description": "Lightweight in-mould helmet with 18 vents and a fit dial.",
+      "category": [
+        "sports",
+        "cycling"
+      ],
+      "price_usd": "69.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-075-1",
+          "label": "Matte Black",
+          "attributes": {
+            "color": "Matte Black"
+          }
+        },
+        {
+          "sku": "AU-075-2",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        },
+        {
+          "sku": "AU-075-3",
+          "label": "Blue",
+          "attributes": {
+            "color": "Blue"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:076",
+      "title": "Compact Bike Pump with Gauge",
+      "brand": "Velorise",
+      "description": "Mini frame pump with a pressure gauge for Presta and Schrader valves.",
+      "category": [
+        "sports",
+        "cycling"
+      ],
+      "price_usd": "23.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-076-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-076-2",
+          "label": "Silver",
+          "attributes": {
+            "color": "Silver"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:077",
+      "title": "LED Bike Light Set, Front and Rear",
+      "brand": "Velorise",
+      "description": "USB rechargeable light pair with five modes and a quick-release mount.",
+      "category": [
+        "sports",
+        "cycling"
+      ],
+      "price_usd": "19.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-077-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:078",
+      "title": "Padded Cycling Shorts",
+      "brand": "Velorise",
+      "description": "Breathable shorts with a multi-density chamois pad.",
+      "category": [
+        "sports",
+        "cycling"
+      ],
+      "price_usd": "44.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-078-1",
+          "label": "Black / M",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-078-2",
+          "label": "Black / L",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:079",
+      "title": "65W USB-C GaN Charger",
+      "brand": "Voltix",
+      "description": "Compact dual-port GaN charger that powers a laptop and a phone together.",
+      "category": [
+        "electronics",
+        "accessories"
+      ],
+      "price_usd": "32.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-079-1",
+          "label": "White",
+          "attributes": {
+            "color": "White"
+          }
+        },
+        {
+          "sku": "AU-079-2",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:080",
+      "title": "10000mAh Power Bank",
+      "brand": "Voltix",
+      "description": "Slim power bank with USB-C power delivery and a digital charge indicator.",
+      "category": [
+        "electronics",
+        "accessories"
+      ],
+      "price_usd": "27.90",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-080-1",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-080-2",
+          "label": "Blue",
+          "attributes": {
+            "color": "Blue"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:081",
+      "title": "Braided USB-C Cable 2m, 3 Pack",
+      "brand": "Voltix",
+      "description": "Nylon braided cables rated for 100W charging and 480 Mbps data.",
+      "category": [
+        "electronics",
+        "accessories"
+      ],
+      "price_usd": "15.50",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-081-1",
+          "label": "Grey",
+          "attributes": {
+            "color": "Grey"
+          }
+        },
+        {
+          "sku": "AU-081-2",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:082",
+      "title": "Laptop Sleeve 14-inch",
+      "brand": "Nexbit",
+      "description": "Padded water-resistant sleeve with a soft microfibre lining.",
+      "category": [
+        "electronics",
+        "accessories"
+      ],
+      "price_usd": "21.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-082-1",
+          "label": "Grey",
+          "attributes": {
+            "color": "Grey"
+          }
+        },
+        {
+          "sku": "AU-082-2",
+          "label": "Navy",
+          "attributes": {
+            "color": "Navy"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:083",
+      "title": "One-Pan Weeknight Dinners",
+      "brand": "Greywater Publishing",
+      "description": "Seventy simple recipes that use a single pan and under forty minutes.",
+      "category": [
+        "books",
+        "cooking"
+      ],
+      "price_usd": "21.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-083-1",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        },
+        {
+          "sku": "AU-083-2",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:084",
+      "title": "The Bread Baker Handbook",
+      "brand": "Harbor Lane Press",
+      "description": "Step-by-step sourdough and yeast breads with troubleshooting photos.",
+      "category": [
+        "books",
+        "cooking"
+      ],
+      "price_usd": "24.95",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-084-1",
+          "label": "Hardcover",
+          "attributes": {
+            "format": "Hardcover"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:085",
+      "title": "Plant-Forward Pantry",
+      "brand": "Northfield Books",
+      "description": "Vegetable-led cooking built around a well-stocked pantry.",
+      "category": [
+        "books",
+        "cooking"
+      ],
+      "price_usd": "19.50",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-085-1",
+          "label": "Paperback",
+          "attributes": {
+            "format": "Paperback"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:086",
+      "title": "Cordless Stick Vacuum",
+      "brand": "Tidyly",
+      "description": "Lightweight cordless vacuum with a 40 minute run time and a washable filter.",
+      "category": [
+        "home",
+        "cleaning"
+      ],
+      "price_usd": "179.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-086-1",
+          "label": "Standard",
+          "attributes": {
+            "size": "Standard"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:087",
+      "title": "Microfibre Cleaning Cloths, 12 Pack",
+      "brand": "Tidyly",
+      "description": "Lint-free reusable cloths for glass, surfaces and kitchens.",
+      "category": [
+        "home",
+        "cleaning"
+      ],
+      "price_usd": "12.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-087-1",
+          "label": "12 Pack",
+          "attributes": {
+            "size": "12 Pack"
+          }
+        },
+        {
+          "sku": "AU-087-2",
+          "label": "24 Pack",
+          "attributes": {
+            "size": "24 Pack"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:088",
+      "title": "Spin Mop and Bucket Set",
+      "brand": "Tidyly",
+      "description": "Foot-pedal spin mop with two washable heads.",
+      "category": [
+        "home",
+        "cleaning"
+      ],
+      "price_usd": "36.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-088-1",
+          "label": "Standard",
+          "attributes": {
+            "size": "Standard"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:089",
+      "title": "Full-Grain Leather Belt",
+      "brand": "Cedar & Co",
+      "description": "Classic leather belt with a solid brass buckle.",
+      "category": [
+        "apparel",
+        "accessories"
+      ],
+      "price_usd": "35.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-089-1",
+          "label": "Brown",
+          "attributes": {
+            "color": "Brown"
+          }
+        },
+        {
+          "sku": "AU-089-2",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:090",
+      "title": "Merino Blend Scarf",
+      "brand": "Willowmark",
+      "description": "Lightweight scarf in a soft merino blend with a brushed finish.",
+      "category": [
+        "apparel",
+        "accessories"
+      ],
+      "price_usd": "29.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-090-1",
+          "label": "Camel",
+          "attributes": {
+            "color": "Camel"
+          }
+        },
+        {
+          "sku": "AU-090-2",
+          "label": "Charcoal",
+          "attributes": {
+            "color": "Charcoal"
+          }
+        },
+        {
+          "sku": "AU-090-3",
+          "label": "Rose",
+          "attributes": {
+            "color": "Rose"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:091",
+      "title": "Canvas Everyday Backpack",
+      "brand": "Northline",
+      "description": "Waxed canvas backpack with a padded 15 inch laptop compartment.",
+      "category": [
+        "apparel",
+        "accessories"
+      ],
+      "price_usd": "54.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-091-1",
+          "label": "Olive",
+          "attributes": {
+            "color": "Olive"
+          }
+        },
+        {
+          "sku": "AU-091-2",
+          "label": "Black",
+          "attributes": {
+            "color": "Black"
+          }
+        },
+        {
+          "sku": "AU-091-3",
+          "label": "Navy",
+          "attributes": {
+            "color": "Navy"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:092",
+      "title": "Polarised Aviator Sunglasses",
+      "brand": "Northline",
+      "description": "UV400 polarised lenses in a lightweight metal frame.",
+      "category": [
+        "apparel",
+        "accessories"
+      ],
+      "price_usd": "42.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-092-1",
+          "label": "Gold / Green",
+          "attributes": {
+            "color": "Gold"
+          }
+        },
+        {
+          "sku": "AU-092-2",
+          "label": "Silver / Grey",
+          "attributes": {
+            "color": "Silver"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:093",
+      "title": "Glass Food Containers, 10 Piece Set",
+      "brand": "Ironvale",
+      "description": "Borosilicate glass containers with snap-lock lids, oven and freezer safe.",
+      "category": [
+        "kitchen",
+        "storage"
+      ],
+      "price_usd": "37.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-093-1",
+          "label": "10 Piece",
+          "attributes": {
+            "size": "10 Piece"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:094",
+      "title": "Airtight Pantry Canisters, Set of 6",
+      "brand": "Copperleaf",
+      "description": "Stackable canisters with silicone seals and chalk labels.",
+      "category": [
+        "kitchen",
+        "storage"
+      ],
+      "price_usd": "31.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-094-1",
+          "label": "Set of 6",
+          "attributes": {
+            "size": "Set of 6"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:095",
+      "title": "Stainless Steel Lunch Box",
+      "brand": "Tablemere",
+      "description": "Leak-proof stainless lunch box with removable dividers.",
+      "category": [
+        "kitchen",
+        "storage"
+      ],
+      "price_usd": "24.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-095-1",
+          "label": "Single",
+          "attributes": {
+            "size": "Single"
+          }
+        },
+        {
+          "sku": "AU-095-2",
+          "label": "Two Tier",
+          "attributes": {
+            "size": "Two Tier"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:096",
+      "title": "Size 5 Match Football",
+      "brand": "Goalpost",
+      "description": "Thermally bonded match ball with a butyl bladder for air retention.",
+      "category": [
+        "sports",
+        "team-sports"
+      ],
+      "price_usd": "27.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-096-1",
+          "label": "Size 5",
+          "attributes": {
+            "size": "Size 5"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:097",
+      "title": "Indoor Basketball Size 7",
+      "brand": "Goalpost",
+      "description": "Composite leather indoor ball with deep channels for grip.",
+      "category": [
+        "sports",
+        "team-sports"
+      ],
+      "price_usd": "31.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-097-1",
+          "label": "Size 7",
+          "attributes": {
+            "size": "Size 7"
+          }
+        },
+        {
+          "sku": "AU-097-2",
+          "label": "Size 6",
+          "attributes": {
+            "size": "Size 6"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:098",
+      "title": "Badminton Racket Pair with Shuttles",
+      "brand": "Goalpost",
+      "description": "Two graphite-blend rackets, six shuttlecocks and a carry bag.",
+      "category": [
+        "sports",
+        "team-sports"
+      ],
+      "price_usd": "36.00",
+      "image_count": 4,
+      "variants": [
+        {
+          "sku": "AU-098-1",
+          "label": "Standard",
+          "attributes": {
+            "size": "Standard"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:099",
+      "title": "Table Tennis Paddle Set, 4 Players",
+      "brand": "Goalpost",
+      "description": "Four paddles, six balls and a net that clamps onto any table.",
+      "category": [
+        "sports",
+        "team-sports"
+      ],
+      "price_usd": "33.00",
+      "image_count": 2,
+      "variants": [
+        {
+          "sku": "AU-099-1",
+          "label": "Standard",
+          "attributes": {
+            "size": "Standard"
+          }
+        }
+      ]
+    },
+    {
+      "source_reference": "curated:100",
+      "title": "Swim Goggles Anti-Fog",
+      "brand": "Goalpost",
+      "description": "Anti-fog lenses with UV protection and a comfortable silicone strap.",
+      "category": [
+        "sports",
+        "team-sports"
+      ],
+      "price_usd": "13.00",
+      "image_count": 3,
+      "variants": [
+        {
+          "sku": "AU-100-1",
+          "label": "Blue",
+          "attributes": {
+            "size": "Blue"
+          }
+        },
+        {
+          "sku": "AU-100-2",
+          "label": "Black",
+          "attributes": {
+            "size": "Black"
+          }
+        }
+      ]
+    }
+  ]
+}
