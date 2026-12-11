@@ -1,0 +1,30 @@
+meta {
+  name: Get product detail
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/catalog/products/:productId
+  body: none
+  auth: none
+}
+
+params:path {
+  productId: {{productId}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.id: eq {{productId}}
+  res.body.data.status: eq ACTIVE
+  res.body.data.variants: isArray
+  res.body.data.images: isArray
+  res.body.data.offers: isArray
+}
+
+docs {
+  GET /catalog/products/:productId (PUBLIC). Variants, images and active offers from eligible sellers. The only prices are offers[].effectivePrice, in each offer's own currency (no FX here). variantLabel comes from the variant's attributes.variantLabel.
+
+  404 PRODUCT_NOT_FOUND for an unknown, malformed or REMOVED product. Sandbox data: see bruno/README.md.
+}

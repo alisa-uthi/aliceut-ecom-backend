@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../../dist/apps/catalog",
+    "rootDir": "../..",
+    "declaration": false,
+    "types": [
+      "node"
+    ],
+    "incremental": true,
+    "tsBuildInfoFile": "../../dist/apps/catalog/.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "**/*.spec.ts",
+    "**/*.e2e-spec.ts",
+    "test/**",
+    "../../libs/**/*.spec.ts"
+  ]
+}

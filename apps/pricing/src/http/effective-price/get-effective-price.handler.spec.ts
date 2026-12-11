@@ -33,6 +33,7 @@ class FakeRepository implements IPricingRepository {
   findOffer = jest.fn((): Promise<OfferPricingRecord | null> => Promise.resolve(this.offer));
   findCurrencies = jest.fn((codes: readonly string[]): Promise<CurrencyRecord[]> => Promise.resolve(this.currencies.filter((c) => codes.includes(c.code))));
   findLivePrices = jest.fn((): Promise<LivePrice[]> => Promise.resolve(this.prices));
+  findLivePricesForOffers = jest.fn((): Promise<never[]> => Promise.reject(new Error('not used by this handler')));
   findFxRate = jest.fn((base: string, quote: string): Promise<FxRateRecord | null> => {
     this.fxCalls.push([base, quote]);
     return Promise.resolve(this.fx);

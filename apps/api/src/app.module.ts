@@ -1,3 +1,4 @@
+import { CatalogHttpModule } from '@catalog/http';
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PricingHttpModule } from '@pricing/http';
@@ -9,6 +10,7 @@ import { SearchHttpModule } from '@search/http';
 
 import { API_ENV_FILE_PATHS, API_ENV_VALIDATION_OPTIONS, apiEnvSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { InterimReadersModule } from './interim/interim-readers.module';
 
 /**
  * Composition root. Each feature module lands here in the commit that implements it
@@ -27,6 +29,7 @@ import { DatabaseModule } from './database/database.module';
     HealthModule.forApi(),
     MetricsModule,
     PricingHttpModule,
+    CatalogHttpModule.register({ providers: [PricingHttpModule, InterimReadersModule] }),
     SearchHttpModule.register({ displayRates: [PricingHttpModule] }),
   ],
 })

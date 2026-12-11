@@ -41,6 +41,25 @@ describe('PricingTypeOrmRepository', () => {
       expect(query).toHaveBeenCalledWith(expect.stringContaining('FROM pricing.currency'), [['USD', 'JPY']]);
     });
 
+    it('should serve a repeated read from the cache and share one query', async () => {
+      const { repository, query } = repositoryReturning([{ code: 'USD', minor_unit_scale: 2, is_seller_price_allowed: true }]);
+
+      await Promise.all([repository.findCurrencies(['USD', 'THB']), repository.findCurrencies(['THB', 'USD'])]);
+      await repository.findCurrencies(['USD', 'THB']);
+
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not cache a failed read', async () => {
+      const query = jest.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue([]);
+      const repository = new PricingTypeOrmRepository({ query } as unknown as DataSource, { append: jest.fn() });
+
+      await expect(repository.findCurrencies(['USD'])).rejects.toThrow('down');
+      await new Promise((r) => setImmediate(r));
+      await expect(repository.findCurrencies(['USD'])).resolves.toEqual([]);
+      expect(query).toHaveBeenCalledTimes(2);
+    });
+
     it('should return an empty list when no code exists', async () => {
       const { repository } = repositoryReturning([]);
 
@@ -63,6 +82,23 @@ describe('PricingTypeOrmRepository', () => {
       ]);
       expect(String(query.mock.calls[0]?.[0])).toContain('inactive_at IS NULL');
       expect(query.mock.calls[0]?.[1]).toEqual([OFFER_ID]);
+    });
+  });
+
+  describe('findLivePricesForOffers', () => {
+    it('should map the rows with their offer id, bind the ids as one array, and only ask for live rows', async () => {
+      const { repository, query } = repositoryReturning([{ offer_id: OFFER_ID, price_type: 'LIST', amount: '9.9900', starts_at: null, ends_at: null }]);
+
+      await expect(repository.findLivePricesForOffers([OFFER_ID])).resolves.toEqual([{ offerId: OFFER_ID, priceType: 'LIST', amount: '9.9900', startsAt: null, endsAt: null }]);
+      expect(String(query.mock.calls[0]?.[0])).toContain('inactive_at IS NULL');
+      expect(query.mock.calls[0]?.[1]).toEqual([[OFFER_ID]]);
+    });
+
+    it('should not query at all for an empty list', async () => {
+      const { repository, query } = repositoryReturning([]);
+
+      await expect(repository.findLivePricesForOffers([])).resolves.toEqual([]);
+      expect(query).not.toHaveBeenCalled();
     });
   });
 

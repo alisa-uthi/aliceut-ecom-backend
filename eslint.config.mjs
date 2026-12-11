@@ -23,7 +23,7 @@ const moneyRules = [
   { selector: `Identifier[name=${MONEY_NAME}] > TSTypeAnnotation TSUnionType > TSNumberKeyword`, message: MONEY_MESSAGE },
 ];
 
-const APPS_PATTERN = { group: ['@app/*', '@search/*', '@pricing/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
+const APPS_PATTERN = { group: ['@app/*', '@search/*', '@pricing/*', '@catalog/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
 const DOMAIN_MODULES_PATTERN = {
   // '@lib/platform*' covers the barrel and the '@lib/platform/relay' entry: shared must not depend on platform.
   group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*', '@lib/platform*', '@lib/integrations*'],
@@ -68,17 +68,19 @@ const DOMAIN_LIB_BARRELS_PATTERN = {
   group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*'],
   message: 'A domain app must not import another domain lib. Talk through libs/contracts, Kafka events or HTTP.',
 };
-const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@search/**', '@outbox-relay/**'], message: 'apps/pricing must not import another app.' };
-const OTHER_APPS_FROM_SEARCH = { group: ['@app/**', '@pricing/**', '@outbox-relay/**'], message: 'apps/search must not import another app.' };
-const OTHER_APPS_FROM_OUTBOX_RELAY = { group: ['@app/**', '@pricing/**', '@search/**'], message: 'apps/outbox-relay must not import another app.' };
+const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@search/**', '@catalog/**', '@outbox-relay/**'], message: 'apps/pricing must not import another app.' };
+const OTHER_APPS_FROM_SEARCH = { group: ['@app/**', '@pricing/**', '@catalog/**', '@outbox-relay/**'], message: 'apps/search must not import another app.' };
+const OTHER_APPS_FROM_CATALOG = { group: ['@app/**', '@pricing/**', '@search/**', '@outbox-relay/**'], message: 'apps/catalog must not import another app.' };
+const OTHER_APPS_FROM_OUTBOX_RELAY = { group: ['@app/**', '@pricing/**', '@search/**', '@catalog/**'], message: 'apps/outbox-relay must not import another app.' };
 // apps/api is the composition root: it may import one thing from each domain app, its http entry.
 const OTHER_APPS_FROM_API = {
-  group: ['@outbox-relay/**', '@pricing/**', '!@pricing/http', '@search/**', '!@search/http'],
-  message: 'apps/api may import only @pricing/http and @search/http from another app, never @outbox-relay/* or a deeper @pricing/* or @search/* path.',
+  group: ['@outbox-relay/**', '@pricing/**', '!@pricing/http', '@search/**', '!@search/http', '@catalog/**', '!@catalog/http'],
+  message: 'apps/api may import only @pricing/http, @search/http and @catalog/http from another app, never @outbox-relay/* or a deeper @pricing/*, @search/* or @catalog/* path.',
 };
 const PER_APP = [
   { files: ['apps/pricing/**/*.ts'], extra: [OTHER_APPS_FROM_PRICING, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/search/**/*.ts'], extra: [OTHER_APPS_FROM_SEARCH, DOMAIN_LIB_BARRELS_PATTERN] },
+  { files: ['apps/catalog/**/*.ts'], extra: [OTHER_APPS_FROM_CATALOG, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/outbox-relay/**/*.ts'], extra: [OTHER_APPS_FROM_OUTBOX_RELAY, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/api/**/*.ts'], extra: [OTHER_APPS_FROM_API] },
 ];

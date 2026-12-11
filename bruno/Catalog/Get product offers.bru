@@ -1,0 +1,35 @@
+meta {
+  name: Get product offers
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/catalog/products/:productId/offers?currency=THB
+  body: none
+  auth: none
+}
+
+params:query {
+  currency: THB
+}
+
+params:path {
+  productId: {{productId}}
+}
+
+headers {
+  Accept-Language: th-TH
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+  res.body.data[0].effectivePrice.displayCurrency: eq THB
+}
+
+docs {
+  GET /catalog/products/:productId/offers (PUBLIC). Cheapest first in the display currency: the first element is the default offer. Equal prices, and offers with no FX rate, are ordered by offer id.
+
+  Remove `currency` to use the Auto rule from Accept-Language (ADR-0011): th-TH gives THB, no header gives USD. 422 CURRENCY_NOT_SUPPORTED for e.g. EUR, 400 for a malformed code, 404 for an unknown or REMOVED product.
+}
