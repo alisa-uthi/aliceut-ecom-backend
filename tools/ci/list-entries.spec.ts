@@ -33,8 +33,6 @@ describe('tools/ci/list-entries.mjs', () => {
   };
   const ports = (...images: string[]): string =>
     `--ports=${JSON.stringify(Object.fromEntries(images.map((image, i) => [image, { port: 3100 + i }])))}`;
-  const consumerPorts = (...apps: string[]): string =>
-    `--consumer-ports=${JSON.stringify(Object.fromEntries(apps.map((app, i) => [app, { port: 3200 + i }])))}`;
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'entries-'));
@@ -45,15 +43,13 @@ describe('tools/ci/list-entries.mjs', () => {
     touch('apps/api/src/main.ts');
     touch('apps/pricing/src/schedulers/fx-refresh/main.ts');
     touch('apps/pricing/src/schedulers/other-job/main.ts');
-    touch('apps/orders/src/consumers/payment-captured/main.ts');
+    touch('apps/orders/src/consumers/main.ts');
 
-    const entries = JSON.parse(
-      run(ports('pricing-other-job'), consumerPorts('orders')),
-    ) as Entry[];
+    const entries = JSON.parse(run(ports('pricing-other-job', 'orders-consumer'))) as Entry[];
 
     expect(entries.map((e) => [e.image, e.mainPath])).toEqual([
       ['api', 'apps/api/src/main.ts'],
-      ['orders-payment-captured-consumer', 'apps/orders/src/consumers/payment-captured/main.ts'],
+      ['orders-consumer', 'apps/orders/src/consumers/main.ts'],
       ['pricing-fx-refresh', 'apps/pricing/src/schedulers/fx-refresh/main.ts'],
       ['pricing-other-job', 'apps/pricing/src/schedulers/other-job/main.ts'],
     ]);
@@ -105,36 +101,31 @@ describe('tools/ci/list-entries.mjs', () => {
     expect(failure()).toContain('no port config');
   });
 
-  it('normalizes dotted consumer topics into valid image names', () => {
-    touch('apps/orders/src/consumers/order.created/main.ts');
-
-    const [entry] = JSON.parse(run(consumerPorts('orders'))) as Entry[];
-
-    expect(entry?.image).toBe('orders-order-created-consumer');
-  });
-
-  it('gives every consumer of one app the same consumer port config', () => {
-    touch('apps/search/src/consumers/offer-changed/main.ts');
-    touch('apps/search/src/consumers/product-changed/main.ts');
+  it('discovers the one consumer entry of an app as <app>-consumer, on the shared consumer port', () => {
+    touch('apps/search/src/consumers/main.ts');
+    touch('apps/search/src/consumers/offer-changed/offer-changed.consumer.ts');
 
     const entries = JSON.parse(run()) as Entry[];
 
-    expect(entries.map((e) => [e.image, e.port])).toEqual([
-      ['search-offer-changed-consumer', 3010],
-      ['search-product-changed-consumer', 3010],
-    ]);
+    expect(entries.map((e) => [e.image, e.mainPath, e.port])).toEqual([['search-consumer', 'apps/search/src/consumers/main.ts', 3010]]);
   });
 
-  it('throws for an app that has consumers but no consumer port config', () => {
+  it('ignores per-topic main.ts files under consumers/: the single entry replaced them', () => {
     touch('apps/orders/src/consumers/payment-captured/main.ts');
 
-    expect(failure()).toContain('has no port config: add app "orders" to CONSUMER_PORTS');
+    expect(failure()).toContain('no entry points found');
+  });
+
+  it('throws for an app that has a consumer entry but no port config', () => {
+    touch('apps/orders/src/consumers/main.ts');
+
+    expect(failure()).toContain('entry apps/orders/src/consumers/main.ts (image "orders-consumer") has no port config: add it to PORTS');
   });
 
   it('throws when two entries map to the same image name', () => {
-    touch('apps/orders/src/consumers/a.b/main.ts');
-    touch('apps/orders/src/consumers/a-b/main.ts');
+    touch('apps/orders-consumer/src/main.ts');
+    touch('apps/orders/src/consumers/main.ts');
 
-    expect(failure(consumerPorts('orders'))).toContain('two entries map to image');
+    expect(failure(ports('orders-consumer', 'orders-consumer'))).toContain('two entries map to image');
   });
 });

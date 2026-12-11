@@ -120,7 +120,7 @@ Every `main.ts` entry point is its own image, built from the one `Dockerfile` wi
 docker build --target entry --build-arg ENTRY_IMAGE=<image> .
 ```
 
-To add an entry, create `apps/<domain>/src/schedulers/<job>/main.ts` or `apps/<domain>/src/consumers/<topic>/main.ts`. The outbox relay is the single app `apps/outbox-relay`, not per domain.
+To add an entry, create `apps/<domain>/src/schedulers/<job>/main.ts` or `apps/<domain>/src/consumers/main.ts` (one per domain; `CONSUMER_GROUP` picks the group). The outbox relay is the single app `apps/outbox-relay`, not per domain.
 
 ```bash
 node tools/ci/list-entries.mjs    # show every discovered entry
