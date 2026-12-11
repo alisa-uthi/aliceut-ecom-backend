@@ -15,6 +15,6 @@ export type { FxRateProvider, UsdQuote } from './src/fx/fx-rate-provider';
 export { PRODUCTS_INDEX } from './src/search/products-index';
 export type { ProductsIndexDefinition } from './src/search/products-index';
 export { PRODUCT_SEARCH_CLIENT } from './src/search/product-search-client';
-export type { IProductSearchClient, ProductHit, ProductSearchRequest } from './src/search/product-search-client';
+export type { IProductSearchClient, ProductHit, ProductSearchRequest, ProductSearchResponse } from './src/search/product-search-client';
 export type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from './src/search/product-index-writer';
 export { SearchIndexingError } from './src/search/search-indexing.error';

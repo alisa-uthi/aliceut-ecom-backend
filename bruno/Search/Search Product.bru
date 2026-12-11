@@ -5,13 +5,21 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}{{apiPrefix}}/search/products?q=sonny headphon
+  url: {{baseUrl}}{{apiPrefix}}/search/products?q=sonny headphon&category=electronics&priceMin=10.00&priceMax=500.00&currency=USD&inStock=true&sortBy=priceAsc&limit=20
   body: none
   auth: inherit
 }
 
 params:query {
   q: sonny headphon
+  category: electronics
+  priceMin: 10.00
+  priceMax: 500.00
+  currency: USD
+  inStock: true
+  sortBy: priceAsc
+  limit: 20
+  ~cursor:
 }
 
 settings {
