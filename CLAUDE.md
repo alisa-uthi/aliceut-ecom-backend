@@ -7,7 +7,7 @@
 
 ## Repo identity
 
-NestJS 11+ monorepo (Nx), one app per domain. Phase 1. One shared HTTP API image (`apps/api`) mounts every domain's `http/` module; each scheduler, Kafka consumer and outbox relay is its own entry point and its own image. Shared code lives only in `libs/shared`, `libs/platform` and `libs/contracts`.
+NestJS 11+ monorepo (Nx), one app per domain. Phase 1. One shared HTTP API image (`apps/api`) mounts every domain's `http/` module; each scheduler, Kafka consumer and outbox relay is its own entry point and its own image. Shared code lives only in `libs/shared`, `libs/platform`, `libs/integrations` and `libs/contracts`.
 
 > Migration in progress: `pricing` and `search` are already domain apps (`apps/pricing`, `apps/search`), and the outbox relay is `apps/outbox-relay`. The other domains (catalog, orders, inventory, cart, identity, seller, admin, notifications) have no code yet: each is created as `apps/<domain>` when it is built, and its name is then added to the lint patterns in `eslint.config.mjs` (`DOMAIN_MODULES_PATTERN`, `DOMAIN_LIB_BARRELS_PATTERN`).
 
@@ -46,6 +46,7 @@ apps/api/                    composition root: global guards, filters, OpenAPI, 
 apps/outbox-relay/           the single outbox relay image: one relay for every domain's outbox rows (not per domain)
 libs/shared/                 errors, money, logging, pagination, guards, bootstrapEntry()
 libs/platform/               outbox, idempotency, health, metrics; entry points @lib/platform/relay, @lib/platform/scheduler and @lib/platform/consumer (the generic Kafka consumer runtime)
+libs/integrations/           adapters to external systems, one folder per provider (open-er-api, elasticsearch); import `@lib/integrations/<provider>` only (see libs/integrations/README.md)
 libs/contracts/              Avro schemas, generated event types, cross-domain interfaces
 ```
 
@@ -55,11 +56,13 @@ Which file do I touch?
 - New Kafka consumer: `apps/<domain>/src/consumers/<topic>/<topic>.consumer.ts`, registered in `consumers/registry.ts` (no per-topic `main.ts`).
 - New table or column: a raw-SQL migration plus the entity or repository in `persistence/`.
 - New event: Avro schema in `libs/contracts`, written through the outbox from `persistence/`.
+- New external-system adapter (a third-party API or generic transport): `libs/integrations/<provider>/` with an `index.ts` barrel. Product or domain logic built on it stays in the domain app.
 
 Rules (ESLint `no-restricted-imports` enforces them; `tools/lint-boundaries.spec.ts` proves each ban fires):
 - Domain apps never import each other, and `libs/*` never imports `apps/*`. Cross-domain calls go through an interface in `libs/contracts` (the API process binds it in-process) or through Kafka events.
 - `apps/api` may import only each domain's `http/index.ts` barrel. No deep imports.
-- A domain app may not import another domain's lib. Domains share only `libs/shared`, `libs/platform` and `libs/contracts`.
+- A domain app may not import another domain's lib. Domains share only `libs/shared`, `libs/platform`, `libs/integrations` and `libs/contracts`.
+- `libs/integrations` may import only `libs/shared` and `libs/contracts` (never `libs/platform` or `apps/*`). Providers never import each other; they share only the internal `_http/` helper, which nothing outside the lib may import. Consumers import `@lib/integrations/<provider>` only, no deep paths. Domains reach an external API through a port in `libs/contracts` that the adapter implements.
 - `domain/` has **zero** framework imports: no NestJS, no TypeORM, no class-validator. It stays pure and unit-testable.
 - No repository interface or port unless a test needs a fake. Otherwise inject the TypeORM repository directly.
 - One image per scheduler and consumer entry; HTTP for all domains is the single `api` image; the outbox relay is the single `outbox-relay` image (`apps/outbox-relay`), unfiltered and not per domain.
