@@ -1,6 +1,5 @@
 import type { EventEnvelope, ListingFlaggedPayload } from '@lib/contracts';
-
-import type { ProductIndexWriter } from '../../writer/product-index-writer';
+import type { ProductIndexWriter } from '@lib/contracts';
 
 /** listing.flagged is not permanent: the entry stays with status FLAGGED, out of every rollup, and keeps its stock. */
 export function handleListingFlagged(event: EventEnvelope<ListingFlaggedPayload>, writer: ProductIndexWriter): Promise<void> {

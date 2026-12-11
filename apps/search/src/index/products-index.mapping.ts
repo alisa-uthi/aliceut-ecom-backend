@@ -1,5 +1,6 @@
-/** Name of the product read model (api-design/search.md, Index Mapping). */
-export const PRODUCTS_INDEX = 'products';
+import { PRODUCTS_INDEX, type ProductsIndexDefinition } from '@lib/contracts';
+
+export { PRODUCTS_INDEX, type ProductsIndexDefinition };
 
 /** The seller-price currencies: one explicitly typed `display_prices` key each. */
 export const SUPPORTED_CURRENCIES = ['USD', 'THB', 'JPY', 'SGD'] as const;
@@ -21,11 +22,6 @@ const displayPrices = {
 
 /** Free text that also sorts and aggregates on its exact value. */
 const textWithRaw = { type: 'text', fields: { raw: { type: 'keyword' } } } as const;
-
-export interface ProductsIndexDefinition {
-  settings: { number_of_shards: number; number_of_replicas: number };
-  mappings: Record<string, unknown>;
-}
 
 /**
  * The explicit `products` mapping. `dynamic: strict` makes a consumer that starts sending an unknown

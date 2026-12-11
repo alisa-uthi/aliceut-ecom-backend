@@ -1,4 +1,4 @@
-import type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from '../writer/product-index-writer';
+import type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from '@lib/contracts';
 
 export interface RecordedCall {
   method: keyof ProductIndexWriter;

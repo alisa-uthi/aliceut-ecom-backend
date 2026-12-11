@@ -1,10 +1,10 @@
 import { DataSource } from 'typeorm';
 import { v5 } from 'uuid';
 
+import type { FxRateProvider, UsdQuote } from '@lib/contracts';
 import { OutboxService, type DomainEvent, type IOutboxService, type TransactionHandle } from '@lib/platform';
 
 import { FX_RATE_EVENT_NAMESPACE } from './fx-rate-events';
-import type { FxRateProvider, UsdQuote } from './fx-rate-provider.port';
 import { RefreshFxRatesHandler } from './refresh-fx-rates.handler';
 import { startTestDatabase, type TestDatabase } from '../../../../../tools/test-db';
 import { deriveFxPairs, FX_CURRENCIES } from '../../domain/services/fx-pair-deriver';

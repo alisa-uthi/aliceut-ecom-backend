@@ -1,7 +1,6 @@
 import type { EventEnvelope, InventoryChangedPayload } from '@lib/contracts';
-
-import type { ProductIndexWriter } from '../../writer/product-index-writer';
-import { SearchIndexingError } from '../../writer/search-indexing.error';
+import type { ProductIndexWriter } from '@lib/contracts';
+import { SearchIndexingError } from '@lib/contracts';
 
 /**
  * inventory.changed is not synonymous with an availability change: a SHIPMENT moves on_hand and

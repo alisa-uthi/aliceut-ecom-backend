@@ -1,7 +1,7 @@
-import type { DisplayRate } from '@lib/contracts';
+import type { DisplayRate, IProductSearchClient, ProductHit } from '@lib/contracts';
+import { HttpProductSearchClient, type SearchFetch } from '@lib/platform/elasticsearch';
 import { InvalidCursorError, ServiceUnavailableError } from '@lib/shared';
 
-import { HttpProductSearchClient, type IProductSearchClient, type ProductHit, type SearchFetch } from './product-search.client';
 import type { ProductSearchRequest } from './product-search.query';
 import { ProductSearchService, cursorScope } from './product-search.service';
 

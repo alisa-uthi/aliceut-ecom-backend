@@ -1,6 +1,5 @@
 import type { EventEnvelope, InventoryReservationExpiredPayload } from '@lib/contracts';
-
-import type { ProductIndexWriter } from '../../writer/product-index-writer';
+import type { ProductIndexWriter } from '@lib/contracts';
 
 export async function handleReservationExpired(
   event: EventEnvelope<InventoryReservationExpiredPayload>,

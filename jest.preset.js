@@ -24,6 +24,8 @@ module.exports = {
     '^@pricing/(.*)$': '<rootDir>/../../apps/pricing/src/$1',
     '^@search/(.*)$': '<rootDir>/../../apps/search/src/$1',
     '^@outbox-relay/(.*)$': '<rootDir>/../../apps/outbox-relay/src/$1',
+    '^@lib/platform/elasticsearch$': '<rootDir>/../../libs/platform/elasticsearch',
+    '^@lib/platform/open-er-api$': '<rootDir>/../../libs/platform/open-er-api',
     '^@lib/platform/consumer$': '<rootDir>/../../libs/platform/consumer',
     '^@lib/platform/relay$': '<rootDir>/../../libs/platform/relay',
     '^@lib/platform/scheduler$': '<rootDir>/../../libs/platform/scheduler',

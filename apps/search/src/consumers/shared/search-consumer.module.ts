@@ -1,6 +1,7 @@
 import { Module, type DynamicModule, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
+import type { ProductIndexWriter } from '@lib/contracts';
 import { HealthModule } from '@lib/platform';
 import { ConsumerMetricsModule, KafkaConsumerModule } from '@lib/platform/consumer';
 import { AppLoggerModule, CorrelationMiddleware } from '@lib/shared';
@@ -14,7 +15,6 @@ import {
 import { DatabaseModule } from '../../database/database.module';
 import { SearchConsumerHealthController } from '../../health/search-consumer-health.controller';
 import { SearchIndexModule } from '../../index/search-index.module';
-import type { ProductIndexWriter } from '../../writer/product-index-writer';
 import { PRODUCT_INDEX_WRITER, SearchWriterModule } from '../../writer/search-writer.module';
 
 /** Default SERVICE_NAME of a group's process: `search.offer-changed` -> `aliceut-search-offer-changed`. */

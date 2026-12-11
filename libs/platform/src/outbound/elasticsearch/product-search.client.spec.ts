@@ -1,7 +1,7 @@
+import type { ProductSearchRequest } from '@lib/contracts';
 import { ServiceUnavailableError } from '@lib/shared';
 
 import { HttpProductSearchClient, type SearchFetch } from './product-search.client';
-import type { ProductSearchRequest } from './product-search.query';
 
 const request = { query: { match_all: {} }, size: 1 } as unknown as ProductSearchRequest;
 const reply = (status: number, text: string): SearchFetch => () => Promise.resolve({ ok: status < 300, status, text: () => Promise.resolve(text) });

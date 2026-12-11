@@ -1,6 +1,5 @@
 import type { EventEnvelope } from '@lib/contracts';
-
-import type { ProductIndexWriter } from '../../writer/product-index-writer';
+import type { ProductIndexWriter } from '@lib/contracts';
 
 /** One Kafka consumer group: what it reads and what it does to the index. Pure: no Kafka, no Nest. */
 export interface SearchConsumerGroup {

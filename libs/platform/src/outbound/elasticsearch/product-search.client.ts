@@ -1,23 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { PRODUCTS_INDEX, type IProductSearchClient, type ProductHit, type ProductSearchRequest } from '@lib/contracts';
 import { ServiceUnavailableError } from '@lib/shared';
 
-import type { ProductSearchRequest } from './product-search.query';
-import { PRODUCTS_INDEX } from '../../index/products-index.mapping';
+import { ElasticsearchClient, isSuccess } from './elasticsearch-client';
+import { OutboundHttpError } from '../outbound-http-error';
 
-export interface ProductHit {
-  _source: Record<string, unknown>;
-  /** `[_score, product_id]`, the tuple `search_after` continues from. */
-  sort: unknown[];
-}
-
-/** Port: the one read the search service makes. */
-export interface IProductSearchClient {
-  search(request: ProductSearchRequest): Promise<ProductHit[]>;
-}
-
-export const PRODUCT_SEARCH_CLIENT = Symbol('IProductSearchClient');
 export const SEARCH_CLIENT_OPTIONS = Symbol('SearchClientOptions');
 
 export interface SearchClientOptions {
@@ -37,28 +26,28 @@ export const SEARCH_FETCH = Symbol('SearchFetch');
 export class HttpProductSearchClient implements IProductSearchClient {
   private readonly logger = new Logger(HttpProductSearchClient.name);
 
+  private readonly client: ElasticsearchClient;
+
   constructor(
-    @Inject(SEARCH_CLIENT_OPTIONS) private readonly options: SearchClientOptions,
-    @Inject(SEARCH_FETCH) private readonly fetchFn: SearchFetch,
-  ) {}
+    @Inject(SEARCH_CLIENT_OPTIONS) options: SearchClientOptions,
+    @Inject(SEARCH_FETCH) fetchFn: SearchFetch,
+  ) {
+    this.client = new ElasticsearchClient(options.node, options.timeoutMs, (url, init) =>
+      fetchFn(url, { method: init.method, headers: init.headers ?? {}, body: init.body ?? '', signal: init.signal }),
+    );
+  }
 
   async search(request: ProductSearchRequest): Promise<ProductHit[]> {
     let status: number;
     let text: string;
     try {
-      const response = await this.fetchFn(`${this.options.node.replace(/\/+$/, '')}/${PRODUCTS_INDEX}/_search`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(this.options.timeoutMs),
-      });
-      status = response.status;
-      text = await response.text();
+      ({ status, text } = await this.client.request('POST', `/${PRODUCTS_INDEX}/_search`, request));
     } catch (error) {
-      this.logger.warn({ message: 'product search request failed', context: { reason: error instanceof Error ? error.name : 'unknown' } });
+      const cause: unknown = error instanceof OutboundHttpError ? (error.cause ?? error) : error;
+      this.logger.warn({ message: 'product search request failed', context: { reason: cause instanceof Error ? cause.name : 'unknown' } });
       throw new ServiceUnavailableError('Search is temporarily unavailable');
     }
-    if (status < 200 || status >= 300) {
+    if (!isSuccess({ status })) {
       this.logger.warn({ message: 'product search rejected by Elasticsearch', context: { status } });
       throw new ServiceUnavailableError('Search is temporarily unavailable');
     }

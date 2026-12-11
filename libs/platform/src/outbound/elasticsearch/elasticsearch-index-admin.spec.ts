@@ -1,5 +1,11 @@
+import type { ProductsIndexDefinition } from '@lib/contracts';
+
 import { HttpIndexAdmin, type FetchLike } from './elasticsearch-index-admin';
-import { PRODUCTS_INDEX_DEFINITION } from './products-index.mapping';
+
+const PRODUCTS_INDEX_DEFINITION: ProductsIndexDefinition = {
+  settings: { number_of_shards: 1, number_of_replicas: 0 },
+  mappings: { dynamic: 'strict', properties: { product_id: { type: 'keyword' } } },
+};
 
 function respond(status: number, body: unknown): { calls: Array<{ url: string; method: string; body?: string }>; fetchFn: FetchLike } {
   const calls: Array<{ url: string; method: string; body?: string }> = [];

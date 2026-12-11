@@ -28,6 +28,12 @@
       "@outbox-relay/*": [
         "apps/outbox-relay/src/*"
       ],
+      "@lib/platform/elasticsearch": [
+        "libs/platform/elasticsearch"
+      ],
+      "@lib/platform/open-er-api": [
+        "libs/platform/open-er-api"
+      ],
       "@lib/platform/consumer": [
         "libs/platform/consumer"
       ],

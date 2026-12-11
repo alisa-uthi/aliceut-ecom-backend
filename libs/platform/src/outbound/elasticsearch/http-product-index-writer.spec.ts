@@ -1,6 +1,7 @@
+import type { OfferEntry, ProductDocument } from '@lib/contracts';
+
+import type { FetchLike } from './elasticsearch-index-admin';
 import { HttpProductIndexWriter } from './http-product-index-writer';
-import type { OfferEntry, ProductDocument } from './product-index-writer';
-import type { FetchLike } from '../index/elasticsearch-index-admin';
 
 interface Call {
   method: string;
