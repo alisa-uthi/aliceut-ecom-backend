@@ -1,6 +1,6 @@
 import type { DataSource } from 'typeorm';
 
-import type { JobRegistry } from '@lib/platform/scheduler';
+import type { JobRegistry } from './job-registry';
 
 /** Boot check: every registered job name is unique and its Postgres `hashtext` differs from every other job's. */
 export async function assertDistinctJobLocks(registry: JobRegistry, dataSource: DataSource): Promise<void> {
