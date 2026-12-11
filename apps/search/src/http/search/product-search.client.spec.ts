@@ -8,12 +8,17 @@ const reply = (status: number, text: string): SearchFetch => () => Promise.resol
 const client = (fetchFn: SearchFetch): HttpProductSearchClient => new HttpProductSearchClient({ node: 'http://es:9200/', timeoutMs: 100 }, fetchFn);
 
 describe('HttpProductSearchClient', () => {
-  it('should return the hits of a 2xx answer', async () => {
-    await expect(client(reply(200, JSON.stringify({ hits: { hits: [{ _source: { a: 1 }, sort: [1] }] } }))).search(request)).resolves.toHaveLength(1);
+  it('should return the hits and aggregations of a 2xx answer', async () => {
+    const body = JSON.stringify({ hits: { hits: [{ _source: { a: 1 }, sort: [1] }] }, aggregations: { categories: { doc_count: 1 } } });
+
+    await expect(client(reply(200, body)).search(request)).resolves.toEqual({
+      hits: [{ _source: { a: 1 }, sort: [1] }],
+      aggregations: { categories: { doc_count: 1 } },
+    });
   });
 
-  it('should return no hits for a 2xx answer without a hits array', async () => {
-    await expect(client(reply(200, '{}')).search(request)).resolves.toEqual([]);
+  it('should return no hits and no aggregations for a 2xx answer without them', async () => {
+    await expect(client(reply(200, '{}')).search(request)).resolves.toEqual({ hits: [], aggregations: {} });
   });
 
   it.each([

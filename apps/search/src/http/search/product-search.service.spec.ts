@@ -1,5 +1,7 @@
+import { Logger } from '@nestjs/common';
+
 import type { DisplayRate, IProductSearchClient, ProductHit } from '@lib/contracts';
-import { InvalidCursorError, ServiceUnavailableError } from '@lib/shared';
+import { InvalidCursorError, ServiceUnavailableError, encodeCursor } from '@lib/shared';
 
 import { HttpProductSearchClient, type SearchFetch } from './product-search.client';
 import type { ProductSearchRequest } from './product-search.query';
@@ -33,12 +35,12 @@ function hit(n: number, over: Record<string, unknown> = {}, score = 2 - n / 100)
 const SAME: DisplayRate = { nativeScale: 2, displayScale: 2, fxRate: null, fxAsOf: null, fxStale: false };
 const AS_OF = new Date('2026-12-06T00:00:00.000Z');
 
-function setup(hits: ProductHit[], rates: Record<string, DisplayRate> = {}) {
+function setup(hits: ProductHit[], rates: Record<string, DisplayRate> = {}, aggregations: Record<string, unknown> = {}) {
   const requests: ProductSearchRequest[] = [];
   const client: IProductSearchClient = {
     search: (request) => {
       requests.push(request);
-      return Promise.resolve(hits);
+      return Promise.resolve({ hits, aggregations });
     },
   };
   const getDisplayRate = jest.fn((native: string, display: string) => {
@@ -123,7 +125,7 @@ describe('ProductSearchService', () => {
   });
 
   it('should treat q that differs only in surrounding whitespace as the same query', () => {
-    expect(cursorScope(' camera ')).toBe(cursorScope('camera'));
+    expect(cursorScope({ q: ' camera ', currency: 'USD' })).toBe(cursorScope({ q: 'camera', currency: 'USD' }));
   });
 
   it('should convert to the display currency once, rounded with the display scale', async () => {
@@ -204,7 +206,195 @@ describe('ProductSearchService', () => {
   it('should return an empty page for no hits', async () => {
     const { service } = setup([]);
 
-    await expect(service.searchProducts(params())).resolves.toEqual({ data: [], meta: { nextCursor: null, hasMore: false } });
+    await expect(service.searchProducts(params())).resolves.toEqual({
+      data: [],
+      meta: { nextCursor: null, hasMore: false },
+      facets: { categories: [], priceRange: { min: null, max: null, currency: 'USD', displayMin: null, displayMax: null, displayCurrency: 'USD' } },
+    });
+  });
+});
+
+const priceHit = (n: number, usd: string, over: Record<string, unknown> = {}): ProductHit => ({
+  ...hit(n, { display_prices: { USD: usd, THB: '999.0000' }, ...over }),
+  sort: [Number(usd), id(n)],
+});
+
+describe('ProductSearchService filters, sorting and facets', () => {
+  it('should pass the filters and sort to the query, prices as the strings the client sent', async () => {
+    const { service, requests } = setup([]);
+
+    await service.searchProducts(params({ category: 'cameras', priceMin: '10.50', priceMax: '99.9900', inStock: true, sortBy: 'priceAsc' }));
+
+    expect(requests[0]?.post_filter).toEqual({
+      bool: { filter: [{ term: { category_path: 'cameras' } }, { range: { 'display_prices.USD': { gte: '10.50', lte: '99.9900' } } }, { term: { in_stock: true } }, { exists: { field: 'display_prices.USD' } }] },
+    });
+    expect(requests[0]?.sort).toEqual([{ 'display_prices.USD': { order: 'asc' } }, { product_id: { order: 'asc' } }]);
+  });
+
+  it('should render the category facet with id, slug and count, the slug being the leaf of the path', async () => {
+    const aggregations = {
+      categories: {
+        by_category: {
+          buckets: [
+            { key: id(900), doc_count: 12, sample: { hits: { hits: [{ _source: { category_path: ['electronics', 'cameras'] } }] } } },
+            { key: id(901), doc_count: 3, sample: { hits: { hits: [{ _source: { category_path: [] } }] } } },
+          ],
+        },
+      },
+    };
+    const { service } = setup([], {}, aggregations);
+
+    const { facets } = await service.searchProducts(params());
+
+    expect(facets?.categories).toEqual([{ id: id(900), slug: 'cameras', name: 'cameras', count: 12 }]);
+  });
+
+  it('should render the USD price range with the base scale and no float artefacts', async () => {
+    const aggregations = { price_base: { min: { value: 9.99 }, max: { value: 999 } } };
+    const { service } = setup([], {}, aggregations);
+
+    const { facets } = await service.searchProducts(params());
+
+    expect(facets?.priceRange).toEqual({ min: '9.99', max: '999.00', currency: 'USD', displayMin: '9.99', displayMax: '999.00', displayCurrency: 'USD' });
+  });
+
+  it('should render display bounds in the buyer currency with its scale, and null both when no product has a price there', async () => {
+    const jpy: DisplayRate = { nativeScale: 2, displayScale: 0, fxRate: '150.00000000', fxAsOf: AS_OF, fxStale: false };
+    const withPrices = setup([], { 'USD>JPY': jpy }, { price_base: { min: { value: 10 }, max: { value: 20 } }, price_display: { min: { value: 1500 }, max: { value: 3000.5 } } });
+    const without = setup([], { 'USD>JPY': jpy }, { price_base: { min: { value: null }, max: { value: null } }, price_display: { min: { value: null }, max: { value: null } } });
+
+    const a = await withPrices.service.searchProducts(params({ currency: 'JPY' }));
+    const b = await without.service.searchProducts(params({ currency: 'JPY' }));
+
+    expect(a.facets?.priceRange).toEqual({ min: '10.00', max: '20.00', currency: 'USD', displayMin: '1500', displayMax: '3001', displayCurrency: 'JPY' });
+    expect(b.facets?.priceRange).toMatchObject({ min: null, max: null, displayMin: null, displayMax: null });
+  });
+
+  it('should continue a price sort from the price string, not the float sort value', async () => {
+    const first = setup([priceHit(1, '19.9900'), priceHit(2, '20.0000'), priceHit(3, '20.0000')]);
+    const { meta } = await first.service.searchProducts(params({ limit: 2, sortBy: 'priceAsc' }));
+    const second = setup([]);
+
+    await second.service.searchProducts(params({ limit: 2, sortBy: 'priceAsc', cursor: meta.nextCursor as string }));
+
+    expect(second.requests[0]?.search_after).toEqual(['20.0000', id(2)]);
+  });
+
+  it('should continue a newest sort from the epoch millis of the last hit', async () => {
+    const at = (n: number, ms: number): ProductHit => ({ ...hit(n), sort: [ms, id(n)] });
+    const first = setup([at(1, 1765000000000), at(2, 1764000000000), at(3, 1763000000000)]);
+    const { meta } = await first.service.searchProducts(params({ limit: 2, sortBy: 'newest' }));
+    const second = setup([]);
+
+    await second.service.searchProducts(params({ limit: 2, sortBy: 'newest', cursor: meta.nextCursor as string }));
+
+    expect(second.requests[0]?.search_after).toEqual([1764000000000, id(2)]);
+  });
+
+  it('should report score 0 on a field sort', async () => {
+    const { service } = setup([priceHit(1, '19.9900')]);
+
+    const { data } = await service.searchProducts(params({ sortBy: 'priceDesc' }));
+
+    expect(data[0]?.score).toBe(0);
+  });
+
+  it('should refuse a price sort hit whose indexed price is a JSON number', async () => {
+    const { service } = setup([priceHit(1, '19.9900', { display_prices: { USD: 19.99 } }), priceHit(2, '20.0000')]);
+
+    await expect(service.searchProducts(params({ limit: 1, sortBy: 'priceAsc' }))).rejects.toThrow('not a decimal string');
+  });
+
+  it.each([
+    ['a different category', { category: 'lenses' }],
+    ['a different price bound', { priceMin: '5' }],
+    ['inStock', { inStock: true }],
+    ['a different sort', { sortBy: 'newest' as const }],
+  ])('should reject a cursor issued under %s', async (_name, change) => {
+    const first = setup([hit(1), hit(2), hit(3)]);
+    const { meta } = await first.service.searchProducts(params({ limit: 2, category: 'cameras' }));
+
+    await expect(setup([]).service.searchProducts(params({ cursor: meta.nextCursor as string, ...change }))).rejects.toThrow(InvalidCursorError);
+  });
+
+  it('should reject a price cursor with a malformed price before it reaches Elasticsearch', async () => {
+    const scope = cursorScope({ q: 'camera', currency: 'USD', sortBy: 'priceAsc' });
+    const cursor = encodeCursor({ id: id(1), price: '1e9;drop' }, scope);
+    const { service, requests } = setup([]);
+
+    await expect(service.searchProducts(params({ sortBy: 'priceAsc', cursor }))).rejects.toThrow(InvalidCursorError);
+    expect(requests).toHaveLength(0);
+  });
+
+  it('should tie a price cursor to the currency it was issued under', () => {
+    expect(cursorScope({ q: 'a', currency: 'USD', sortBy: 'priceAsc' })).not.toBe(cursorScope({ q: 'a', currency: 'THB', sortBy: 'priceAsc' }));
+    expect(cursorScope({ q: 'a', currency: 'USD' })).toBe(cursorScope({ q: 'a', currency: 'THB' }));
+  });
+  it('should round the lower price bounds down and the upper bounds up at the currency scale', async () => {
+    const jpy: DisplayRate = { nativeScale: 2, displayScale: 0, fxRate: '150.00000000', fxAsOf: AS_OF, fxStale: false };
+    const aggs = { price_base: { min: { value: 10.0049 }, max: { value: 20.0001 } }, price_display: { min: { value: 1500.9 }, max: { value: 3000.1 } } };
+    const { service } = setup([], { 'USD>JPY': jpy }, aggs);
+
+    const { facets } = await service.searchProducts(params({ currency: 'JPY' }));
+
+    expect(facets?.priceRange).toMatchObject({ min: '10.00', max: '20.01', displayMin: '1500', displayMax: '3001' });
+  });
+
+  it('should return facets on the first page only, and ask for no aggregations on a cursor page', async () => {
+    const first = setup([hit(1), hit(2), hit(3)]);
+    const page = await first.service.searchProducts(params({ limit: 2 }));
+    const second = setup([hit(3)]);
+
+    const later = await second.service.searchProducts(params({ limit: 2, cursor: page.meta.nextCursor as string }));
+
+    expect({ firstHasFacets: page.facets !== undefined, laterHasFacets: 'facets' in later, aggs: second.requests[0]?.aggs }).toEqual({ firstHasFacets: true, laterHasFacets: false, aggs: undefined });
+  });
+
+  it('should skip a category bucket with no slug in its path and log a warning', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const aggs = { categories: { by_category: { buckets: [{ key: id(901), doc_count: 3, sample: { hits: { hits: [{ _source: {} }] } } }] } } };
+    const { service } = setup([], {}, aggs);
+
+    const { facets } = await service.searchProducts(params());
+
+    expect(facets?.categories).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('should reject a newest cursor whose epoch millis is out of range', async () => {
+    const cursor = encodeCursor({ id: id(1), createdAt: '999999999999999' }, cursorScope({ q: 'camera', currency: 'USD', sortBy: 'newest' }));
+
+    await expect(setup([]).service.searchProducts(params({ sortBy: 'newest', cursor }))).rejects.toThrow(InvalidCursorError);
+  });
+
+  it('should fail with a clear error when a price-sorted hit has no decimal-string display price', async () => {
+    const { service } = setup([priceHit(1, '19.9900', { display_prices: { THB: '1.0000' } })]);
+
+    await expect(service.searchProducts(params({ sortBy: 'priceAsc' }))).rejects.toThrow('display_prices.USD is not a decimal string');
+  });
+
+  it('should look rates up concurrently, once per distinct native currency', async () => {
+    const jpyRate: DisplayRate = { nativeScale: 0, displayScale: 2, fxRate: '0.00670000', fxAsOf: AS_OF, fxStale: false };
+    const { service, getDisplayRate } = setup(
+      [hit(1, { lowest_offer_currency_code: 'JPY', lowest_offer_amount: '1500' }), hit(2, { lowest_offer_currency_code: 'JPY', lowest_offer_amount: '900' }), hit(3)],
+      { 'JPY>USD': jpyRate },
+    );
+
+    await service.searchProducts(params({ limit: 3 }));
+
+    expect(getDisplayRate.mock.calls.map((c) => c.join('>')).sort()).toEqual(['JPY>USD', 'USD>USD']);
+  });
+
+  it('should filter and sort on the product-level lowest-offer rollup, not on per-offer fields (ADR-0036)', async () => {
+    const { service, requests } = setup([]);
+
+    await service.searchProducts(params({ inStock: true, priceMax: '50', sortBy: 'priceAsc' }));
+
+    const text = JSON.stringify(requests[0]);
+    expect(text).toContain('"in_stock":true');
+    expect(text).toContain('display_prices.USD');
+    expect(text).not.toMatch(/offers\.(available_qty|amount|display_prices)/);
   });
 });
 
@@ -221,7 +411,7 @@ describe('HttpProductSearchClient', () => {
 
     const hits = await new HttpProductSearchClient(options, fetchFn).search(request);
 
-    expect({ calls, n: hits.length }).toEqual({ calls: ['http://es:9200/products/_search'], n: 1 });
+    expect({ calls, n: hits.hits.length }).toEqual({ calls: ['http://es:9200/products/_search'], n: 1 });
   });
 
   it('should answer 503 when Elasticsearch is unreachable, never a raw error', async () => {

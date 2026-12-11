@@ -1,6 +1,35 @@
 {
   "components": {
     "schemas": {
+      "CategoryFacetDto": {
+        "properties": {
+          "count": {
+            "example": 12,
+            "type": "number"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display label; the index holds slugs only, so it repeats the slug. Resolve names from GET /catalog/categories by id.",
+            "example": "cameras",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The value the `category` filter takes",
+            "example": "cameras",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "count"
+        ],
+        "type": "object"
+      },
       "CheckReportDto": {
         "properties": {
           "fatal": {
@@ -322,6 +351,49 @@
         "properties": {},
         "type": "object"
       },
+      "PriceRangeFacetDto": {
+        "properties": {
+          "currency": {
+            "example": "USD",
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "displayMax": {
+            "example": "34400.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayMin": {
+            "description": "Null together with displayMax when no product has a price in the display currency",
+            "example": "344.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "max": {
+            "example": "999.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "min": {
+            "description": "Lowest price in `currency` (USD, the index base) over the matching products",
+            "example": "9.99",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "min",
+          "max",
+          "currency",
+          "displayMin",
+          "displayMax",
+          "displayCurrency"
+        ],
+        "type": "object"
+      },
       "ProductImageDto": {
         "properties": {
           "storageKey": {
@@ -340,6 +412,14 @@
               "$ref": "#/components/schemas/ProductSearchResultDto"
             },
             "type": "array"
+          },
+          "facets": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SearchFacetsDto"
+              }
+            ],
+            "description": "First page only: omitted when a `cursor` is sent."
           },
           "meta": {
             "$ref": "#/components/schemas/SearchMetaDto"
@@ -406,6 +486,30 @@
           "lowestOffer",
           "inStock",
           "score"
+        ],
+        "type": "object"
+      },
+      "SearchFacetsDto": {
+        "properties": {
+          "categories": {
+            "description": "Leaf categories (each product counts under its own category), while the `category` filter includes subcategories. Counts ignore the category filter itself so siblings stay selectable.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryFacetDto"
+            },
+            "type": "array"
+          },
+          "priceRange": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriceRangeFacetDto"
+              }
+            ],
+            "description": "Bounds ignore the price filter itself"
+          }
+        },
+        "required": [
+          "categories",
+          "priceRange"
         ],
         "type": "object"
       },
@@ -539,7 +643,7 @@
     },
     "/api/v1/search/products": {
       "get": {
-        "description": "PUBLIC. Keyword search over title, brand and description with typo tolerance, most relevant first. Cursor paginated with `limit` and `cursor`; no total is returned.",
+        "description": "PUBLIC. Keyword search over title, brand and description with typo tolerance. Filters (category slug, price range in `currency`, inStock) combine with AND; `sortBy` is relevance (default), priceAsc, priceDesc or newest. Facets (category and price range) are returned on the first page only, not when a `cursor` is sent. inStock and the price filter and sorts apply to the product-level lowest-offer rollup (ADR-0036), not to every offer. Cursor paginated with `limit` and `cursor`; no total is returned.",
         "operationId": "Search_searchProducts",
         "parameters": [
           {
@@ -569,6 +673,74 @@
               ],
               "default": "USD",
               "example": "USD"
+            }
+          },
+          {
+            "description": "Category slug, subcategories included: matches every product whose category path contains it (ADR-0005).",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ],
+              "example": "cameras"
+            }
+          },
+          {
+            "description": "Minimum price in `currency`, a decimal string. Applies to the product-level lowest-offer price (ADR-0036), not to every offer.",
+            "in": "query",
+            "name": "priceMin",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ],
+              "example": "10.00"
+            }
+          },
+          {
+            "description": "Maximum price in `currency`, a decimal string. Applies to the product-level lowest-offer price (ADR-0036), not to every offer.",
+            "in": "query",
+            "name": "priceMax",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ],
+              "example": "500.00"
+            }
+          },
+          {
+            "description": "Only products whose lowest-offer rollup is in stock (`in_stock`, ADR-0036): true when any ACTIVE offer of an active seller has stock.",
+            "in": "query",
+            "name": "inStock",
+            "required": false,
+            "schema": {
+              "example": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Price sorts order by the product-level lowest-offer price in `currency` (ADR-0036); products with no price in it are left out. Non-relevance sorts return score 0.",
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "default": "relevance",
+              "enum": [
+                "relevance",
+                "priceAsc",
+                "priceDesc",
+                "newest"
+              ],
+              "type": "string"
             }
           }
         ],

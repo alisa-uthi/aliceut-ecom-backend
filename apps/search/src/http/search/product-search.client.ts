@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { PRODUCTS_INDEX, type IProductSearchClient, type ProductHit, type ProductSearchRequest } from '@lib/contracts';
+import { PRODUCTS_INDEX, type IProductSearchClient, type ProductHit, type ProductSearchRequest, type ProductSearchResponse } from '@lib/contracts';
 import { ElasticsearchClient, OutboundHttpError, isSuccess } from '@lib/integrations/elasticsearch';
 import { ServiceUnavailableError } from '@lib/shared';
 
@@ -36,7 +36,7 @@ export class HttpProductSearchClient implements IProductSearchClient {
     );
   }
 
-  async search(request: ProductSearchRequest): Promise<ProductHit[]> {
+  async search(request: ProductSearchRequest): Promise<ProductSearchResponse> {
     let status: number;
     let text: string;
     try {
@@ -51,8 +51,8 @@ export class HttpProductSearchClient implements IProductSearchClient {
       throw new ServiceUnavailableError('Search is temporarily unavailable');
     }
     try {
-      const body = JSON.parse(text) as { hits?: { hits?: ProductHit[] } };
-      return body.hits?.hits ?? [];
+      const body = JSON.parse(text) as { hits?: { hits?: ProductHit[] }; aggregations?: Record<string, unknown> };
+      return { hits: body.hits?.hits ?? [], aggregations: body.aggregations ?? {} };
     } catch (error) {
       // A malformed 2xx (a proxy's HTML page, a truncated body) is the same outage as an unreachable node: a generic 503, never a 500.
       this.logger.warn({ message: 'product search answered with an unreadable body', context: { reason: error instanceof Error ? error.name : 'unknown' } });
