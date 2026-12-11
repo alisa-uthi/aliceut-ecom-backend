@@ -1,5 +1,5 @@
-import { joinUrl } from '../../health/adapters/http-ping';
-import { fetchText, type OutboundFetch } from '../outbound-http';
+import { joinUrl } from '../_http/outbound-http';
+import { fetchText, type OutboundFetch } from '../_http/outbound-http';
 
 export interface EsResponse {
   status: number;

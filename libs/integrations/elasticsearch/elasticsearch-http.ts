@@ -2,7 +2,7 @@ import { SearchIndexingError } from '@lib/contracts';
 
 import { ElasticsearchClient } from './elasticsearch-client';
 import type { FetchLike } from './elasticsearch-index-admin';
-import { OutboundHttpError } from '../outbound-http-error';
+import { OutboundHttpError } from '../_http/outbound-http-error';
 
 export { esErrorType, isSuccess } from './elasticsearch-client';
 export interface EsResponse {

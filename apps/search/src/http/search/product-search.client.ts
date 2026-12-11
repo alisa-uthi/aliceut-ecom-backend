@@ -2,10 +2,9 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { PRODUCTS_INDEX, type IProductSearchClient, type ProductHit, type ProductSearchRequest } from '@lib/contracts';
+import { ElasticsearchClient, OutboundHttpError, isSuccess } from '@lib/integrations/elasticsearch';
 import { ServiceUnavailableError } from '@lib/shared';
 
-import { ElasticsearchClient, isSuccess } from './elasticsearch-client';
-import { OutboundHttpError } from '../outbound-http-error';
 
 export const SEARCH_CLIENT_OPTIONS = Symbol('SearchClientOptions');
 

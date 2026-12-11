@@ -1,6 +1,6 @@
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 
-import { HttpIndexAdmin, HttpProductIndexWriter } from '@lib/platform/elasticsearch';
+import { HttpIndexAdmin } from '@lib/integrations/elasticsearch';
 
 import { SEARCH_CONSUMERS } from './registry';
 import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../index/products-index.mapping';
@@ -15,6 +15,7 @@ import {
   sellerProfileChanged,
   sellerSuspended,
 } from '../testing/event-fixtures.testing';
+import { HttpProductIndexWriter } from '../writer/http-product-index-writer';
 
 let container: StartedTestContainer;
 let node: string;

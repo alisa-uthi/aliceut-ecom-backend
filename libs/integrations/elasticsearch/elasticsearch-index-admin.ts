@@ -1,7 +1,7 @@
 import type { ProductsIndexDefinition } from '@lib/contracts';
 
 import { ElasticsearchClient, isSuccess, type EsResponse } from './elasticsearch-client';
-import { OutboundHttpError } from '../outbound-http-error';
+import { OutboundHttpError } from '../_http/outbound-http-error';
 
 export type FetchLike = (
   url: string,

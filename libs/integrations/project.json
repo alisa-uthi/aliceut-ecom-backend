@@ -1,0 +1,35 @@
+{
+  "name": "integrations",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/integrations",
+  "tags": [
+    "type:support"
+  ],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p libs/integrations/tsconfig.lib.json --noEmit false --outDir dist/libs/integrations"
+      },
+      "outputs": [
+        "{workspaceRoot}/dist/libs/integrations"
+      ]
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "eslint libs/integrations"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "jest -c libs/integrations/jest.config.js --coverage"
+      },
+      "outputs": [
+        "{workspaceRoot}/coverage/libs/integrations"
+      ]
+    }
+  }
+}
