@@ -2,7 +2,8 @@ import { Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 
-import { HttpIndexAdmin } from './elasticsearch-index-admin';
+import { HttpIndexAdmin } from '@lib/platform/elasticsearch';
+
 import { PgAdvisoryLock } from './pg-advisory-lock';
 import { ProductsIndexBootstrap } from './products-index.bootstrap';
 

@@ -1,8 +1,8 @@
 import type { EventEnvelope, OfferChangedPayload, OfferPriceRef } from '@lib/contracts';
+import type { OfferEntry, ProductIndexWriter } from '@lib/contracts';
+import { SearchIndexingError } from '@lib/contracts';
 
 import { isSupportedCurrency, SUPPORTED_CURRENCIES } from '../../index/products-index.mapping';
-import type { OfferEntry, ProductIndexWriter } from '../../writer/product-index-writer';
-import { SearchIndexingError } from '../../writer/search-indexing.error';
 
 export interface EffectivePrice {
   amount: string;

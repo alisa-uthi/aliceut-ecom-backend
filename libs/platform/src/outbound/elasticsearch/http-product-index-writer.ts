@@ -1,4 +1,8 @@
+import type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from '@lib/contracts';
+import { PRODUCTS_INDEX, SearchIndexingError } from '@lib/contracts';
+
 import { ElasticsearchHttp, esErrorType, indexingErrorFor, isSuccess, type EsResponse } from './elasticsearch-http';
+import type { FetchLike } from './elasticsearch-index-admin';
 import {
   APPLY_FX_SCRIPT,
   MERGE_OFFER_SCRIPT,
@@ -9,10 +13,6 @@ import {
   SET_SELLER_ACTIVE_SCRIPT,
   type PainlessScript,
 } from './painless';
-import type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from './product-index-writer';
-import { SearchIndexingError } from './search-indexing.error';
-import type { FetchLike } from '../index/elasticsearch-index-admin';
-import { PRODUCTS_INDEX } from '../index/products-index.mapping';
 
 const RETRY_ON_CONFLICT = 3;
 const BY_QUERY_TERMS_CHUNK = 5000;

@@ -1,3 +1,5 @@
+import type { ProductSearchRequest } from '@lib/contracts';
+
 /** Fields of the `products` document the response is built from; everything else stays in Elasticsearch. */
 export const PRODUCT_SOURCE_FIELDS = [
   'product_id',
@@ -19,15 +21,6 @@ export interface ProductSearchInput {
   limit: number;
   /** Decoded `search_after` tuple `[score, product_id]`, or undefined for the first page. */
   searchAfter: readonly [number, string] | undefined;
-}
-
-export interface ProductSearchRequest {
-  query: Record<string, unknown>;
-  sort: Array<Record<string, unknown>>;
-  search_after?: Array<number | string>;
-  size: number;
-  track_total_hits: false;
-  _source: readonly string[];
 }
 
 /**
@@ -66,3 +59,5 @@ export function buildProductSearchRequest(input: ProductSearchInput): ProductSea
     _source: PRODUCT_SOURCE_FIELDS,
   };
 }
+
+export type { ProductSearchRequest };

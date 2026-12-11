@@ -1,6 +1,5 @@
 import type { EventEnvelope } from '@lib/contracts';
-
-import type { ProductIndexWriter } from '../../writer/product-index-writer';
+import type { ProductIndexWriter } from '@lib/contracts';
 
 /**
  * moderation.listing.removed and listing.soft_deleted are permanent: the offer's entry goes and the

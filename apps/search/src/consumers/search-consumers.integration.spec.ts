@@ -1,6 +1,7 @@
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 
-import { HttpIndexAdmin } from '../index/elasticsearch-index-admin';
+import { HttpIndexAdmin, HttpProductIndexWriter } from '@lib/platform/elasticsearch';
+
 import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../index/products-index.mapping';
 import {
   envelopeOf,
@@ -14,7 +15,6 @@ import {
   sellerSuspended,
 } from '../testing/event-fixtures.testing';
 import { SEARCH_CONSUMER_GROUPS } from '../testing/search-consumer-groups.testing';
-import { HttpProductIndexWriter } from '../writer/http-product-index-writer';
 
 let container: StartedTestContainer;
 let node: string;

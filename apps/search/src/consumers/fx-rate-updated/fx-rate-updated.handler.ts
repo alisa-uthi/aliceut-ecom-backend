@@ -1,7 +1,7 @@
 import type { EventEnvelope, FxRateUpdatedPayload } from '@lib/contracts';
+import type { FxRate, ProductIndexWriter } from '@lib/contracts';
 
 import { isSupportedCurrency } from '../../index/products-index.mapping';
-import type { FxRate, ProductIndexWriter } from '../../writer/product-index-writer';
 
 /** fx_rate.updated: display prices only, never order repricing. Only V1 currencies are indexed. */
 export async function handleFxRateUpdated(event: EventEnvelope<FxRateUpdatedPayload>, writer: ProductIndexWriter): Promise<void> {

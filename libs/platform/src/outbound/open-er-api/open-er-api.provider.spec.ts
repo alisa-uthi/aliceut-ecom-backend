@@ -2,8 +2,9 @@ import type { HttpService } from '@nestjs/axios';
 import { AxiosError, type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { of, throwError, type Observable } from 'rxjs';
 
+import { FxProviderError } from '@lib/contracts';
+
 import { OpenErApiProvider } from './open-er-api.provider';
-import { FxProviderError } from '../../domain/errors/pricing-errors';
 
 
 const URL = 'https://open.er-api.com/v6/latest/USD';
@@ -21,7 +22,7 @@ type Get = (url: string, config?: AxiosRequestConfig) => Observable<AxiosRespons
 function build(get: Get): { provider: OpenErApiProvider; get: jest.Mock<Observable<AxiosResponse<string>>, [string, AxiosRequestConfig?]> } {
   const fn = jest.fn<Observable<AxiosResponse<string>>, [string, AxiosRequestConfig?]>(get);
   const http = { get: fn } as unknown as HttpService;
-  return { provider: new OpenErApiProvider(http, { fxStaleAfterHours: 24, fxProviderUrl: URL, fxProviderTimeoutMs: 5000, fxMaxMoveFactor: 1.5 }, () => NOW), get: fn };
+  return { provider: new OpenErApiProvider(http, { staleAfterHours: 24, url: URL, timeoutMs: 5000, currencies: ['USD', 'THB', 'JPY', 'SGD'], clock: () => NOW }), get: fn };
 }
 
 const ok = (data: string, status = 200): Observable<AxiosResponse<string>> =>

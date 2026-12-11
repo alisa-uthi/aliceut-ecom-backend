@@ -1,7 +1,8 @@
+import { SearchIndexingError } from '@lib/contracts';
+
 import { handleOfferChanged, resolveEffectivePrice } from './offer-changed.handler';
 import { envelopeOf, IDS, offerChanged } from '../../testing/event-fixtures.testing';
 import { RecordingWriter } from '../../testing/fake-writer.testing';
-import { SearchIndexingError } from '../../writer/search-indexing.error';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');
 

@@ -3,21 +3,22 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 
+import { FX_RATE_PROVIDER } from '@lib/contracts';
 import { HealthModule, MetricsModule, PlatformModule } from '@lib/platform';
+import { OPEN_ER_API_OPTIONS, OpenErApiProvider, type OpenErApiOptions } from '@lib/platform/open-er-api';
 import { assertDistinctJobLocks, JobLock, JobRegistry } from '@lib/platform/scheduler';
 import { AppLoggerModule, CorrelationMiddleware, HttpLoggingModule } from '@lib/shared';
 
 import { PrometheusFxRateMetrics } from './fx-rate-metrics';
 import { FX_RATE_METRICS } from './fx-rate-metrics.port';
-import { FX_RATE_PROVIDER } from './fx-rate-provider.port';
 import { FxRateScheduler } from './fx-rate.scheduler';
 import { FxRefreshHealthController } from './fx-refresh-health.controller';
 import { fxRefreshEnvSchema } from './fx-refresh.env';
-import { OpenErApiProvider } from './open-er-api.provider';
 import { RefreshFxRatesHandler } from './refresh-fx-rates.handler';
 import { PRICING_ENV_FILE_PATHS, PRICING_ENV_VALIDATION_OPTIONS } from '../../config/env.validation';
-import { PRICING_CLOCK, PRICING_OPTIONS, type PricingJobsOptions } from '../../config/pricing.options';
+import { PRICING_CLOCK, PRICING_OPTIONS, type PricingClock, type PricingJobsOptions } from '../../config/pricing.options';
 import { PRICING_REPOSITORY } from '../../domain/repositories/pricing.repository.interface';
+import { FX_CURRENCIES } from '../../domain/services/fx-pair-deriver';
 import { PricingDatabaseModule } from '../../persistence/pricing-database.module';
 import { PricingTypeOrmRepository } from '../../persistence/pricing.typeorm-repository';
 
@@ -56,6 +57,17 @@ import { PricingTypeOrmRepository } from '../../persistence/pricing.typeorm-repo
       }),
     },
     { provide: PRICING_CLOCK, useValue: (): Date => new Date() },
+    {
+      provide: OPEN_ER_API_OPTIONS,
+      inject: [PRICING_OPTIONS, PRICING_CLOCK],
+      useFactory: (options: PricingJobsOptions, clock: PricingClock): OpenErApiOptions => ({
+        url: options.fxProviderUrl,
+        timeoutMs: options.fxProviderTimeoutMs,
+        staleAfterHours: options.fxStaleAfterHours,
+        currencies: FX_CURRENCIES,
+        clock,
+      }),
+    },
     { provide: FX_RATE_PROVIDER, useClass: OpenErApiProvider },
     { provide: FX_RATE_METRICS, useClass: PrometheusFxRateMetrics },
     RefreshFxRatesHandler,

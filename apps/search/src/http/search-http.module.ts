@@ -1,7 +1,9 @@
 import { Module, type DynamicModule, type Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { HttpProductSearchClient, PRODUCT_SEARCH_CLIENT, SEARCH_CLIENT_OPTIONS, SEARCH_FETCH, searchClientOptions } from './search/product-search.client';
+import { PRODUCT_SEARCH_CLIENT } from '@lib/contracts';
+import { HttpProductSearchClient, SEARCH_CLIENT_OPTIONS, SEARCH_FETCH, searchClientOptions } from '@lib/platform/elasticsearch';
+
 import { ProductSearchService } from './search/product-search.service';
 import { SearchController } from './search/search.controller';
 

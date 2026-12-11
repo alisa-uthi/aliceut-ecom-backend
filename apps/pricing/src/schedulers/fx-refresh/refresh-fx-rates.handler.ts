@@ -2,14 +2,14 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { v5 } from 'uuid';
 
+import { FX_RATE_PROVIDER, type FxRateProvider, type UsdQuote } from '@lib/contracts';
+import { FxProviderError } from '@lib/contracts';
 import { describeError, type DomainEvent } from '@lib/platform';
 import { getCorrelationId } from '@lib/shared';
 
 import { FX_RATE_EVENT_NAMESPACE, FX_RATE_UPDATED_TOPIC } from './fx-rate-events';
 import { FX_RATE_METRICS, type FxRateMetrics } from './fx-rate-metrics.port';
-import { FX_RATE_PROVIDER, type FxRateProvider, type UsdQuote } from './fx-rate-provider.port';
 import { PRICING_CLOCK, PRICING_OPTIONS, type PricingClock, type PricingJobsOptions } from '../../config/pricing.options';
-import { FxProviderError } from '../../domain/errors/pricing-errors';
 import { PRICING_REPOSITORY, type IPricingRepository } from '../../domain/repositories/pricing.repository.interface';
 import { deriveFxPairs, FX_CURRENCIES, type DerivedPair } from '../../domain/services/fx-pair-deriver';
 

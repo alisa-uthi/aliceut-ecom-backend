@@ -1,11 +1,11 @@
 import { v5 } from 'uuid';
 
+import type { FxRateProvider, UsdQuote } from '@lib/contracts';
+import { FxProviderError } from '@lib/contracts';
 import type { DomainEvent } from '@lib/platform';
 
 import { FX_RATE_EVENT_NAMESPACE } from './fx-rate-events';
-import type { FxRateProvider, UsdQuote } from './fx-rate-provider.port';
 import { RefreshFxRatesHandler, type RefreshFxRatesLogger } from './refresh-fx-rates.handler';
-import { FxProviderError } from '../../domain/errors/pricing-errors';
 import type { FxRateWrite, IPricingRepository } from '../../domain/repositories/pricing.repository.interface';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');

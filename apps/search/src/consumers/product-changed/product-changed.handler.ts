@@ -1,7 +1,6 @@
 import type { EventEnvelope, ProductChangedPayload } from '@lib/contracts';
-
-import type { ProductDocument, ProductIndexWriter } from '../../writer/product-index-writer';
-import { SearchIndexingError } from '../../writer/search-indexing.error';
+import type { ProductDocument, ProductIndexWriter } from '@lib/contracts';
+import { SearchIndexingError } from '@lib/contracts';
 
 function parseAttributes(raw: string, eventId: string): Record<string, unknown> {
   if (raw.trim() === '') {

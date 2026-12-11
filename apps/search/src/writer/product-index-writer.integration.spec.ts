@@ -1,8 +1,8 @@
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 
-import { HttpProductIndexWriter } from './http-product-index-writer';
-import type { OfferEntry, ProductDocument } from './product-index-writer';
-import { HttpIndexAdmin } from '../index/elasticsearch-index-admin';
+import type { OfferEntry, ProductDocument } from '@lib/contracts';
+import { HttpIndexAdmin, HttpProductIndexWriter } from '@lib/platform/elasticsearch';
+
 import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../index/products-index.mapping';
 
 const P = 'p-1';

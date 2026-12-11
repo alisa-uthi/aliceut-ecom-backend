@@ -8,3 +8,13 @@ export * from './src/events/event-payloads.generated';
 // Cross-domain port: pricing implements it, search consumes it. Neither imports the other.
 export { PRICING_DISPLAY_RATE_READER } from './src/pricing/display-rate';
 export type { DisplayRate, DisplayRateReader } from './src/pricing/display-rate';
+// FX provider port, its error and quote shape: implemented by an adapter in libs/platform, consumed by pricing.
+export { FX_RATE_PROVIDER, FxProviderError } from './src/fx/fx-rate-provider';
+export type { FxRateProvider, UsdQuote } from './src/fx/fx-rate-provider';
+// Search ports: apps/search owns the behavior, libs/platform holds the Elasticsearch HTTP adapters behind them.
+export { PRODUCTS_INDEX } from './src/search/products-index';
+export type { ProductsIndexDefinition } from './src/search/products-index';
+export { PRODUCT_SEARCH_CLIENT } from './src/search/product-search-client';
+export type { IProductSearchClient, ProductHit, ProductSearchRequest } from './src/search/product-search-client';
+export type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from './src/search/product-index-writer';
+export { SearchIndexingError } from './src/search/search-indexing.error';

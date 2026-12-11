@@ -42,21 +42,3 @@ export class CurrencyScaleUnavailableError extends AppError {
     });
   }
 }
-
-/**
- * The FX provider could not give a usable quote (network, timeout, 429, non-2xx, wrong shape, bad rate).
- * `reason` is a short machine tag; the message never carries the URL, which could hold a key.
- */
-export class FxProviderError extends AppError {
-  readonly code = 'FX_PROVIDER_ERROR';
-
-  readonly reason: string;
-
-  readonly status: number | undefined;
-
-  constructor(reason: string, status?: number) {
-    super(`FX provider failed: ${reason}`, { reason, status });
-    this.reason = reason;
-    this.status = status;
-  }
-}

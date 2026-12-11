@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { Inject, Injectable } from '@nestjs/common';
 
-import { PRICING_DISPLAY_RATE_READER, type DisplayRate, type DisplayRateReader } from '@lib/contracts';
+import { PRICING_DISPLAY_RATE_READER, PRODUCT_SEARCH_CLIENT, type IProductSearchClient, type ProductHit, type DisplayRate, type DisplayRateReader } from '@lib/contracts';
 import {
   buildCursorPage,
   decodeCursor,
@@ -12,7 +12,6 @@ import {
   type CursorValues,
 } from '@lib/shared';
 
-import { PRODUCT_SEARCH_CLIENT, type IProductSearchClient, type ProductHit } from './product-search.client';
 import { buildProductSearchRequest } from './product-search.query';
 
 export interface ProductSearchParams {

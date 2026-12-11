@@ -1,15 +1,27 @@
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable } from '@nestjs/common';
-import { isAxiosError } from 'axios';
-import { firstValueFrom } from 'rxjs';
 
-import type { FxRateProvider, UsdQuote } from './fx-rate-provider.port';
-import { PRICING_CLOCK, PRICING_OPTIONS, type PricingClock, type PricingJobsOptions } from '../../config/pricing.options';
-import { FxProviderError } from '../../domain/errors/pricing-errors';
-import { FX_CURRENCIES } from '../../domain/services/fx-pair-deriver';
+import { FxProviderError, type FxRateProvider, type UsdQuote } from '@lib/contracts';
+
+import { axiosGetText } from '../outbound-http';
+import { OutboundHttpError } from '../outbound-http-error';
 
 /** The host family of open.er-api.com, recorded on every stored row. */
 export const OPEN_ER_API_PROVIDER = 'exchangerate-api';
+
+/** What the adapter needs, bound by the host app so this lib knows nothing of its config. */
+export interface OpenErApiOptions {
+  /** A keyless endpoint answering the open.er-api.com shape. */
+  url: string;
+  timeoutMs: number;
+  /** A quote older than this is rejected as `stale_quote`. */
+  staleAfterHours: number;
+  /** The currency codes to read; others in the answer are ignored. */
+  currencies: readonly string[];
+  clock: () => Date;
+}
+
+export const OPEN_ER_API_OPTIONS = Symbol('OpenErApiOptions');
 
 const PLAIN_POSITIVE_DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
 const USD_ONE = /^1(?:\.0+)?$/;
@@ -43,8 +55,7 @@ interface Seen {
 export class OpenErApiProvider implements FxRateProvider {
   constructor(
     private readonly http: HttpService,
-    @Inject(PRICING_OPTIONS) private readonly options: PricingJobsOptions,
-    @Inject(PRICING_CLOCK) private readonly clock: PricingClock,
+    @Inject(OPEN_ER_API_OPTIONS) private readonly options: OpenErApiOptions,
   ) {}
 
   async fetchUsdQuote(): Promise<UsdQuote> {
@@ -54,38 +65,16 @@ export class OpenErApiProvider implements FxRateProvider {
 
   private async download(): Promise<string> {
     try {
-      const response = await firstValueFrom(
-        this.http.get<string>(this.options.fxProviderUrl, {
-          timeout: this.options.fxProviderTimeoutMs,
-          // A hard wall-clock deadline: axios's own timeout is not guaranteed to bound a slow-trickle body.
-          signal: AbortSignal.timeout(this.options.fxProviderTimeoutMs),
-          responseType: 'text',
-          maxContentLength: MAX_BODY_BYTES,
-          maxBodyLength: 0,
-          maxRedirects: 0,
-          transformResponse: (data: unknown) => data,
-        }),
-      );
-      if (response.status < 200 || response.status >= 300) {
-        throw new FxProviderError(`http_${response.status}`, response.status);
-      }
-      return typeof response.data === 'string' ? response.data : '';
+      const response = await axiosGetText(this.http, this.options.url, {
+        timeoutMs: this.options.timeoutMs,
+        maxBodyBytes: MAX_BODY_BYTES,
+      });
+      return response.bodyText;
     } catch (error) {
-      throw OpenErApiProvider.toProviderError(error);
+      // The reason is a fixed tag, so the provider URL never reaches the error.
+      if (error instanceof OutboundHttpError) throw new FxProviderError(error.reason, error.status);
+      throw new FxProviderError('network_error');
     }
-  }
-
-  // The reason is a fixed tag: the axios message can carry the URL, so it is never copied.
-  private static toProviderError(error: unknown): FxProviderError {
-    if (error instanceof FxProviderError) return error;
-    if (isAxiosError(error)) {
-      const status = error.response?.status;
-      if (status === 429) return new FxProviderError('rate_limited', 429);
-      if (status !== undefined) return new FxProviderError(`http_${status}`, status);
-      if (error.message.includes('maxContentLength')) return new FxProviderError('response_too_large');
-      if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' || error.code === 'ERR_CANCELED') return new FxProviderError('timeout');
-    }
-    return new FxProviderError('network_error');
   }
 
   private parse(text: string): UsdQuote {
@@ -118,7 +107,7 @@ export class OpenErApiProvider implements FxRateProvider {
     }
     const out: Record<string, string> = {};
     const skippedCodes: string[] = [];
-    for (const code of FX_CURRENCIES) {
+    for (const code of this.options.currencies) {
       if (code === 'USD' || !Object.prototype.hasOwnProperty.call(rates, code)) continue;
       const token = tokens.get(code);
       if (token === undefined || !PLAIN_POSITIVE_DECIMAL.test(token) || /^0(?:\.0*)?$/.test(token)) skippedCodes.push(code);
@@ -131,9 +120,9 @@ export class OpenErApiProvider implements FxRateProvider {
     if (typeof unix !== 'number' || !Number.isSafeInteger(unix) || unix <= 0) throw new FxProviderError('malformed_response');
     const asOf = new Date(unix * 1000);
     if (Number.isNaN(asOf.getTime())) throw new FxProviderError('malformed_response');
-    const now = this.clock().getTime();
+    const now = this.options.clock().getTime();
     if (asOf.getTime() > now + MAX_FUTURE_SKEW_MS) throw new FxProviderError('malformed_response');
-    if (now - asOf.getTime() > this.options.fxStaleAfterHours * MS_PER_HOUR) throw new FxProviderError('stale_quote');
+    if (now - asOf.getTime() > this.options.staleAfterHours * MS_PER_HOUR) throw new FxProviderError('stale_quote');
     return asOf;
   }
 }
