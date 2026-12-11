@@ -5,7 +5,7 @@ export interface EsResponse {
   status: number;
   /** The raw response text, for callers that parse or quote it themselves. */
   text: string;
-  /** `text` parsed as JSON; the text itself when it is not JSON; `undefined` when empty. */
+  /** `text` parsed as JSON (lazily, once); the text itself when it is not JSON; `undefined` when empty. */
   body: unknown;
 }
 
@@ -60,6 +60,16 @@ export class ElasticsearchClient {
       ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body }),
       timeoutMs: timeoutMs ?? this.timeoutMs,
     });
-    return { status: response.status, text: response.bodyText, body: parseJson(response.bodyText) };
+    const text = response.bodyText;
+    let parsed: { value: unknown } | undefined;
+    // Lazy: the product search reads `text` and parses it once itself; only callers that read `body` pay for the parse.
+    return {
+      status: response.status,
+      text,
+      get body(): unknown {
+        parsed ??= { value: parseJson(text) };
+        return parsed.value;
+      },
+    };
   }
 }
