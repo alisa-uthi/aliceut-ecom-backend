@@ -50,10 +50,11 @@ describe('search consumer health (integration, fake probes)', () => {
   async function boot(build: (registry: WorkerStateRegistry) => DependencyProbe[]): Promise<App> {
     restoreEnv = applyTestEnv(buildSearchConsumerTestEnv({ HEALTH_PROBE_TIMEOUT_MS: '150', HEALTH_TOTAL_TIMEOUT_MS: '400', HEALTH_CACHE_MS: '0' }));
     // ConfigModule.forRoot validates when the module file is evaluated, so load it only after the env is set.
-    const { buildOfferChangedConsumerModule } = await import('../src/consumers/offer-changed/offer-changed.module');
+    const { SearchConsumerModule } = await import('../src/consumers/search-consumer.module');
+    const { offerChangedConsumer } = await import('../src/consumers/offer-changed/offer-changed.consumer');
     bootstrap = { run: jest.fn().mockResolvedValue('verified') };
     // This suite proves HTTP wiring only: no Postgres, so the DataSource is stubbed.
-    const moduleRef = await Test.createTestingModule({ imports: [buildOfferChangedConsumerModule()] })
+    const moduleRef = await Test.createTestingModule({ imports: [SearchConsumerModule.register(offerChangedConsumer)] })
       .overrideProvider(DataSource)
       .useValue({ query: jest.fn().mockResolvedValue([{ hash: 1 }]), destroy: jest.fn(), isInitialized: false })
       // The products-index bootstrap needs Elasticsearch and Postgres; it is covered in its own spec.

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { SEARCH_CONSUMERS } from './registry';
 import {
   envelopeOf,
   fxRateUpdated,
@@ -17,7 +18,6 @@ import {
   suspensionExpired,
 } from '../testing/event-fixtures.testing';
 import { RecordingWriter } from '../testing/fake-writer.testing';
-import { SEARCH_CONSUMER_GROUPS } from '../testing/search-consumer-groups.testing';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
 const CONSUMERS_DIR = __dirname;
@@ -38,9 +38,9 @@ const EXPECTED: Record<string, [string, unknown, string]> = {
   'search.fx-rate-updated': ['fx_rate.updated', fxRateUpdated(), 'applyFxRates'],
 };
 
-describe('SEARCH_CONSUMER_GROUPS', () => {
+describe('SEARCH_CONSUMERS', () => {
   it('should define exactly the groups of EXPECTED, once each', () => {
-    expect(SEARCH_CONSUMER_GROUPS.map((g) => g.group).sort()).toEqual(Object.keys(EXPECTED).sort());
+    expect(SEARCH_CONSUMERS.map((g) => g.group).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 
   // The docs repo is a sibling checkout: skipped where it is absent (CI), enforced on a dev machine.
@@ -48,11 +48,11 @@ describe('SEARCH_CONSUMER_GROUPS', () => {
   (existsSync(matrixPath) ? it : it.skip)('should list the same group and topic pairs as consumer-field-matrix.md section 3', () => {
     const section = readFileSync(matrixPath, 'utf8').split(/^## 3\./m)[1]?.split(/^## 4\./m)[0] ?? '';
     const rows = [...section.matchAll(/^\| `(search\.[\w-]+)` \| `([\w.]+)` \|/gm)].map((m) => `${m[1]} ${m[2]}`);
-    expect(rows.sort()).toEqual(SEARCH_CONSUMER_GROUPS.map((g) => `${g.group} ${g.topic}`).sort());
+    expect(rows.sort()).toEqual(SEARCH_CONSUMERS.map((g) => `${g.group} ${g.topic}`).sort());
   });
 
   it.each(Object.entries(EXPECTED))('%s should consume its topic and make one writer call', async (group, [topic, payload, method]) => {
-    const definition = SEARCH_CONSUMER_GROUPS.find((g) => g.group === group);
+    const definition = SEARCH_CONSUMERS.find((g) => g.group === group);
     expect(definition?.topic).toBe(topic);
 
     const writer = new RecordingWriter();
@@ -62,7 +62,7 @@ describe('SEARCH_CONSUMER_GROUPS', () => {
 
   it('should only have topics that have an Avro schema and a provisioned dead-letter topic', () => {
     const script = readFileSync(join(REPO_ROOT, 'docker', 'kafka', 'create-topics.sh'), 'utf8');
-    for (const { group, topic } of SEARCH_CONSUMER_GROUPS) {
+    for (const { group, topic } of SEARCH_CONSUMERS) {
       expect(existsSync(join(REPO_ROOT, 'libs', 'contracts', 'avro', `${topic}.avsc`))).toBe(true);
       expect(script).toContain(topic);
       expect(script).toContain(group);
@@ -70,22 +70,27 @@ describe('SEARCH_CONSUMER_GROUPS', () => {
   });
 });
 
-// The production entry points are the folders, not SEARCH_CONSUMER_GROUPS (a test list): these checks keep the two in step,
-// so a consumer folder that is not in the list (or not provisioned in Kafka) fails CI.
+// The registry is what the single entry boots: these checks keep it in step with the consumer folders on disk
+// and with docker/kafka/create-topics.sh, so a folder missing from SEARCH_CONSUMERS (or Kafka) fails CI.
 describe('consumer folders', () => {
-  const folders = readdirSync(CONSUMERS_DIR).filter((name) => statSync(join(CONSUMERS_DIR, name)).isDirectory() && name !== 'shared');
+  const folders = readdirSync(CONSUMERS_DIR).filter((name) => statSync(join(CONSUMERS_DIR, name)).isDirectory());
 
-  it('should have one folder per group, named after the group, each with its own main.ts', () => {
-    expect([...folders].sort()).toEqual(SEARCH_CONSUMER_GROUPS.map((g) => g.group.replace(/^search\./, '')).sort());
+  it('should have one folder per registered consumer, named after the group, each with its own <topic>.consumer.ts', () => {
+    expect([...folders].sort()).toEqual(SEARCH_CONSUMERS.map((g) => g.group.replace(/^search\./, '')).sort());
     for (const folder of folders) {
-      expect(existsSync(join(CONSUMERS_DIR, folder, 'main.ts'))).toBe(true);
+      expect(existsSync(join(CONSUMERS_DIR, folder, `${folder}.consumer.ts`))).toBe(true);
     }
+  });
+
+  it('should register each group and each topic once', () => {
+    expect(new Set(SEARCH_CONSUMERS.map((g) => g.group)).size).toBe(SEARCH_CONSUMERS.length);
+    expect(new Set(SEARCH_CONSUMERS.map((g) => g.topic)).size).toBe(SEARCH_CONSUMERS.length);
   });
 
   it('should provision every folder group and its topic in docker/kafka/create-topics.sh', () => {
     const script = readFileSync(join(REPO_ROOT, 'docker', 'kafka', 'create-topics.sh'), 'utf8');
     for (const folder of folders) {
-      const definition = SEARCH_CONSUMER_GROUPS.find((g) => g.group === `search.${folder}`);
+      const definition = SEARCH_CONSUMERS.find((g) => g.group === `search.${folder}`);
       expect(definition).toBeDefined();
       expect(script).toContain(`search.${folder}`);
       expect(script).toContain(definition?.topic ?? '<missing>');
