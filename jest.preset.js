@@ -22,6 +22,7 @@ module.exports = {
   moduleNameMapper: {
     '^@app/(.*)$': '<rootDir>/../../apps/api/src/$1',
     '^@pricing/(.*)$': '<rootDir>/../../apps/pricing/src/$1',
+    '^@catalog/(.*)$': '<rootDir>/../../apps/catalog/src/$1',
     '^@search/(.*)$': '<rootDir>/../../apps/search/src/$1',
     '^@outbox-relay/(.*)$': '<rootDir>/../../apps/outbox-relay/src/$1',
     '^@lib/integrations/(.*)$': '<rootDir>/../../libs/integrations/$1',

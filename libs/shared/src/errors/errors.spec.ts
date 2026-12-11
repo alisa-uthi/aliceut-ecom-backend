@@ -31,6 +31,7 @@ describe('APP_ERROR_STATUS_MAP', () => {
   it('should map the codes the spec names', () => {
     expect(APP_ERROR_STATUS_MAP).toMatchObject({
       PRODUCT_NOT_FOUND: 404,
+      CATEGORY_NOT_FOUND: 404,
       OFFER_NOT_FOUND: 404,
       INSUFFICIENT_INVENTORY: 409,
       FORBIDDEN_OPERATION: 403,

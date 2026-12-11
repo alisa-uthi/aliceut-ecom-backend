@@ -1,6 +1,70 @@
 {
   "components": {
     "schemas": {
+      "CategoryChildDto": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Electronics",
+            "type": "string"
+          },
+          "parentId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "example": "electronics",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parentId",
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "CategoryDetailDto": {
+        "properties": {
+          "children": {
+            "description": "Direct children only",
+            "items": {
+              "$ref": "#/components/schemas/CategoryChildDto"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Electronics",
+            "type": "string"
+          },
+          "parentId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "example": "electronics",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parentId",
+          "name",
+          "slug",
+          "children"
+        ],
+        "type": "object"
+      },
       "CategoryFacetDto": {
         "properties": {
           "count": {
@@ -27,6 +91,68 @@
           "slug",
           "name",
           "count"
+        ],
+        "type": "object"
+      },
+      "CategoryListResponseDto": {
+        "properties": {
+          "data": {
+            "description": "The full category tree: root categories first, children nested. No pagination.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryNodeDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "CategoryNodeDto": {
+        "properties": {
+          "children": {
+            "description": "Nested children; empty for a leaf",
+            "items": {
+              "$ref": "#/components/schemas/CategoryNodeDto"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Electronics",
+            "type": "string"
+          },
+          "parentId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "example": "electronics",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parentId",
+          "name",
+          "slug",
+          "children"
+        ],
+        "type": "object"
+      },
+      "CategoryResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CategoryDetailDto"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -73,6 +199,125 @@
         "required": [
           "nextCursor",
           "hasMore"
+        ],
+        "type": "object"
+      },
+      "DetailOfferDto": {
+        "properties": {
+          "availableQty": {
+            "description": "on_hand - reserved; 0 when the offer has no stock row",
+            "example": 42,
+            "type": "number"
+          },
+          "effectivePrice": {
+            "$ref": "#/components/schemas/EffectivePriceDto"
+          },
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sellerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sellerName": {
+            "description": "The seller's business name",
+            "example": "Acme Store",
+            "type": "string"
+          },
+          "status": {
+            "example": "ACTIVE",
+            "type": "string"
+          },
+          "variantId": {
+            "description": "Never null: every offer references a variant (ADR-0013)",
+            "format": "uuid",
+            "type": "string"
+          },
+          "variantLabel": {
+            "description": "Read from the variant's attributes.variantLabel (ADR-0002)",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "sellerId",
+          "sellerName",
+          "variantId",
+          "variantLabel",
+          "effectivePrice",
+          "availableQty",
+          "status"
+        ],
+        "type": "object"
+      },
+      "DisplayPriceDto": {
+        "properties": {
+          "amount": {
+            "description": "Amount at the offer currency's minor-unit scale",
+            "example": "99.99",
+            "type": "string"
+          },
+          "compareAtAmount": {
+            "description": "The live LIST amount when priceType is SALE; otherwise null",
+            "example": "119.99",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "description": "The offer's native pricing currency",
+            "example": "USD",
+            "type": "string"
+          },
+          "displayAmount": {
+            "description": "Null only when no FX row exists for the pair",
+            "example": "3440.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "fxAsOf": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxRate": {
+            "example": "34.40000000",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxStale": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "priceType": {
+            "enum": [
+              "LIST",
+              "SALE"
+            ],
+            "type": "string"
+          },
+          "saleEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "priceType",
+          "compareAtAmount",
+          "saleEndsAt",
+          "displayAmount",
+          "displayCurrency",
+          "fxRate",
+          "fxAsOf",
+          "fxStale"
         ],
         "type": "object"
       },
@@ -281,6 +526,67 @@
         ],
         "type": "object"
       },
+      "ImageDto": {
+        "properties": {
+          "altText": {
+            "nullable": true,
+            "type": "string"
+          },
+          "position": {
+            "type": "number"
+          },
+          "storageKey": {
+            "description": "An object key, never a URL (ADR-0003)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "storageKey",
+          "altText",
+          "position"
+        ],
+        "type": "object"
+      },
+      "ListedOfferDto": {
+        "properties": {
+          "availableQty": {
+            "example": 10,
+            "type": "number"
+          },
+          "effectivePrice": {
+            "$ref": "#/components/schemas/DisplayPriceDto"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sellerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "status": {
+            "example": "ACTIVE",
+            "type": "string"
+          },
+          "variantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sellerId",
+          "sellerName",
+          "variantId",
+          "status",
+          "effectivePrice",
+          "availableQty"
+        ],
+        "type": "object"
+      },
       "LowestOfferDto": {
         "properties": {
           "amount": {
@@ -351,6 +657,21 @@
         "properties": {},
         "type": "object"
       },
+      "OfferListResponseDto": {
+        "properties": {
+          "data": {
+            "description": "Cheapest first in the display currency: the first element is the default offer. Equal prices, and offers with no FX rate, are ordered by offer id.",
+            "items": {
+              "$ref": "#/components/schemas/ListedOfferDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "PriceRangeFacetDto": {
         "properties": {
           "currency": {
@@ -391,6 +712,80 @@
           "displayMin",
           "displayMax",
           "displayCurrency"
+        ],
+        "type": "object"
+      },
+      "ProductDetailDto": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "brand": {
+            "nullable": true,
+            "type": "string"
+          },
+          "categoryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/ImageDto"
+            },
+            "type": "array"
+          },
+          "offers": {
+            "description": "The only place a price appears in this response",
+            "items": {
+              "$ref": "#/components/schemas/DetailOfferDto"
+            },
+            "type": "array"
+          },
+          "status": {
+            "example": "ACTIVE",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "brand",
+          "description",
+          "categoryId",
+          "status",
+          "attributes",
+          "variants",
+          "images",
+          "offers"
+        ],
+        "type": "object"
+      },
+      "ProductDetailResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProductDetailDto"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -528,6 +923,31 @@
           "hasMore"
         ],
         "type": "object"
+      },
+      "VariantDto": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": true,
+            "example": {
+              "color": "black",
+              "variantLabel": "Black / M"
+            },
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "attributes"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -546,6 +966,196 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/catalog/categories": {
+      "get": {
+        "description": "PUBLIC. The full category tree, nested. No pagination: the taxonomy is bounded.",
+        "operationId": "Catalog_listCategories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "List categories",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/categories/{categoryId}": {
+      "get": {
+        "description": "PUBLIC. One category with its direct children.",
+        "operationId": "Catalog_getCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The category does not exist"
+          }
+        },
+        "summary": "Get a category",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}": {
+      "get": {
+        "description": "PUBLIC. An ACTIVE product with variants, images and its active offers from eligible sellers. The only prices are `offers[].effectivePrice`, in each offer's own currency: there is no `currency` parameter and no FX conversion here.",
+        "operationId": "Catalog_getProductDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The product does not exist or is not ACTIVE (removed products are not served)"
+          }
+        },
+        "summary": "Get product detail",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/offers": {
+      "get": {
+        "description": "PUBLIC. Active offers from eligible sellers, cheapest first in the display currency (the first is the default offer; ties by offer id). Display currency: `?currency`, else the Auto rule from `Accept-Language` (ADR-0011), else USD.",
+        "operationId": "Catalog_getProductOffers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The buyer's display currency. When absent the Auto rule applies (ADR-0011, ADR-0019): the currency of the highest-ranked `Accept-Language` locale, or USD.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ],
+              "example": "THB"
+            }
+          },
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Read only when `currency` is absent",
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The product does not exist or is not ACTIVE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Currency not supported"
+          }
+        },
+        "summary": "List the offers of a product",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "description": "PUBLIC. Probes every runtime dependency in parallel.",

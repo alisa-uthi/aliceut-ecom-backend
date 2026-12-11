@@ -1,0 +1,25 @@
+meta {
+  name: Get category
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/catalog/categories/:categoryId
+  body: none
+  auth: none
+}
+
+params:path {
+  categoryId: {{categoryId}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.id: eq {{categoryId}}
+  res.body.data.children: isArray
+}
+
+docs {
+  GET /catalog/categories/:categoryId (PUBLIC). One category with its direct children. 404 CATEGORY_NOT_FOUND for an unknown or malformed id.
+}

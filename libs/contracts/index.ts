@@ -18,3 +18,10 @@ export { PRODUCT_SEARCH_CLIENT } from './src/search/product-search-client';
 export type { IProductSearchClient, ProductHit, ProductSearchRequest, ProductSearchResponse } from './src/search/product-search-client';
 export type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from './src/search/product-index-writer';
 export { SearchIndexingError } from './src/search/search-indexing.error';
+// Catalog reads prices, sellers and stock owned by other domains through these ports, never their tables.
+export { PRICING_OFFER_PRICE_READER } from './src/pricing/offer-price';
+export type { OfferPrice, OfferPriceReader } from './src/pricing/offer-price';
+export { SELLER_DIRECTORY } from './src/seller/seller-directory';
+export type { EligibleSeller, SellerDirectory } from './src/seller/seller-directory';
+export { INVENTORY_STOCK_READER } from './src/inventory/stock-reader';
+export type { StockReader } from './src/inventory/stock-reader';

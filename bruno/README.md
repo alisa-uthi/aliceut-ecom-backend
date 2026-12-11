@@ -10,6 +10,8 @@ Each endpoint is **one** `.bru` request. Its default case carries the assertions
 |---|---|---|
 | `GET /health` | `Platform/01-health.bru` | none yet |
 | `GET /pricing/offers/:offerId/effective-price` | `Pricing/effective-price.bru` | 16: LIST, live and future SALE, FX (fresh, zero-decimal, none, stale), 400, 404, 422 |
+| `GET /catalog/categories`, `GET /catalog/categories/:categoryId` | `Catalog/List categories.bru`, `Catalog/Get category.bru` | none yet |
+| `GET /catalog/products/:productId`, `GET /catalog/products/:productId/offers` | `Catalog/Get product detail.bru`, `Catalog/Get product offers.bru` | none yet. Needs the catalog sandbox rows below |
 | `GET /search/products` | `Search/Search Product.bru` | none yet. Run `Search/Load test product document to ElasticSearch.bru` first: search reads the `products` index, which nothing fills yet |
 
 A new endpoint gets one new request file with its examples. Do not add one file per scenario.
@@ -38,6 +40,10 @@ The `Pricing` request and its examples name fixed offer ids (`019b1000-…`), se
 | `…0309` | THB | LIST 350.00, and a THB to SGD rate that is 3 days old (stale) |
 
 FX rates: `USD→THB 34.4`, `USD→JPY 150.12345678`, `THB→USD`, and the stale `THB→SGD`. The rates carry timestamps, so the stale one stays stale but the fresh ones age: after 36 hours a request that converts with a fresh rate (for example `currency=THB`) returns `fxStale: true` where its saved example says `false`. The default request uses the same currency, which reads no rate, so `bru run` keeps passing. Refresh them with `UPDATE pricing.fx_rate SET as_of = now() WHERE provider = 'sandbox' AND NOT (base_currency_code = 'THB' AND quote_currency_code = 'SGD');` (the THB to SGD row must stay old).
+
+### Catalog sandbox rows
+
+The `Catalog` requests use `categoryId` and `productId` from `environments/local.bru` (`019b1000-...0401` and `...0402`). Create them in the local database first: a category, an ACTIVE product in it with one variant whose `attributes` is `{"variantLabel": "Black / M"}`, and two offers of different sellers (`seller.seller_profile` with `kyc_status = 'APPROVED'`, `suspension_status = 'ACTIVE'`) with LIST prices and, for the THB assertion, a `USD to THB` row in `pricing.fx_rate`. The statements to build them are in `apps/api/test/catalog.integration.spec.ts`. No saved examples were captured yet.
 
 ## Notes
 

@@ -22,6 +22,9 @@
       "@pricing/*": [
         "apps/pricing/src/*"
       ],
+      "@catalog/*": [
+        "apps/catalog/src/*"
+      ],
       "@search/*": [
         "apps/search/src/*"
       ],

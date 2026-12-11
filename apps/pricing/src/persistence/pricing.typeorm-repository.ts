@@ -8,9 +8,12 @@ import type {
   FxRateRecord,
   FxRateWrite,
   IPricingRepository,
+  OfferLivePrice,
   OfferPricingRecord,
 } from '../domain/repositories/pricing.repository.interface';
 import type { LivePrice } from '../domain/services/price-resolver';
+
+const CURRENCY_CACHE_TTL_MS = 5 * 60_000;
 
 /**
  * Reads behind the effective price, through explicit SQL on the pricing module's own tables plus the
@@ -33,7 +36,23 @@ export class PricingTypeOrmRepository implements IPricingRepository {
     return row === undefined ? null : { offerId: row.id, status: row.status, nativeCurrencyCode: row.native_currency_code };
   }
 
-  async findCurrencies(codes: readonly string[]): Promise<CurrencyRecord[]> {
+  /** Reference data that changes by migration only: cached per code set for 5 minutes, one in-flight query shared. */
+  private readonly currencyCache = new Map<string, { expires: number; rows: Promise<CurrencyRecord[]> }>();
+
+  findCurrencies(codes: readonly string[]): Promise<CurrencyRecord[]> {
+    const key = [...codes].sort().join(',');
+    const hit = this.currencyCache.get(key);
+    if (hit !== undefined && hit.expires > Date.now()) {
+      return hit.rows;
+    }
+    const rows = this.queryCurrencies(codes);
+    this.currencyCache.set(key, { expires: Date.now() + CURRENCY_CACHE_TTL_MS, rows });
+    // A failed read must not be served for five minutes.
+    rows.catch(() => this.currencyCache.delete(key));
+    return rows;
+  }
+
+  private async queryCurrencies(codes: readonly string[]): Promise<CurrencyRecord[]> {
     const rows = await this.dataSource.query<Array<{ code: string; minor_unit_scale: number; is_seller_price_allowed: boolean }>>(
       'SELECT code, minor_unit_scale, is_seller_price_allowed FROM pricing.currency WHERE code = ANY($1::char(3)[])',
       [[...codes]],
@@ -47,6 +66,17 @@ export class PricingTypeOrmRepository implements IPricingRepository {
       [offerId],
     );
     return rows.map((r) => ({ priceType: r.price_type, amount: r.amount, startsAt: r.starts_at, endsAt: r.ends_at }));
+  }
+
+  async findLivePricesForOffers(offerIds: readonly string[]): Promise<OfferLivePrice[]> {
+    if (offerIds.length === 0) {
+      return [];
+    }
+    const rows = await this.dataSource.query<Array<{ offer_id: string; price_type: string; amount: string; starts_at: Date | null; ends_at: Date | null }>>(
+      'SELECT offer_id, price_type, amount, starts_at, ends_at FROM pricing.offer_price WHERE offer_id = ANY($1::uuid[]) AND inactive_at IS NULL',
+      [[...offerIds]],
+    );
+    return rows.map((r) => ({ offerId: r.offer_id, priceType: r.price_type, amount: r.amount, startsAt: r.starts_at, endsAt: r.ends_at }));
   }
 
   async findFxRate(baseCurrencyCode: string, quoteCurrencyCode: string): Promise<FxRateRecord | null> {

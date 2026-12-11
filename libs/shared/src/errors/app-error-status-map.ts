@@ -22,6 +22,7 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   SERVICE_UNAVAILABLE: 503,
   // module codes named by the spec
   PRODUCT_NOT_FOUND: 404,
+  CATEGORY_NOT_FOUND: 404,
   OFFER_NOT_FOUND: 404,
   CURRENCY_NOT_SUPPORTED: 422, // the buyer asked for a display currency sellers cannot price in (api-design/pricing.md)
   NO_ACTIVE_PRICE: 422, // the offer has no live LIST row, so no effective price exists (api-design/pricing.md)
