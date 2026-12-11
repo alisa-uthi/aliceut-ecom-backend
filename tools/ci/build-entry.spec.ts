@@ -12,7 +12,7 @@ describe('tools/ci/build-entry.mjs bundling', () => {
   afterEach(() => rmSync(out, { recursive: true, force: true }));
 
   it.each([
-    ['search-offer-changed-consumer', false],
+    ['search-consumer', false],
     ['outbox-relay', false],
     ['pricing-fx-refresh', false],
     ['api', true],

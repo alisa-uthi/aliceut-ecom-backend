@@ -56,7 +56,7 @@ const CASES = {
   searchDeepLib: { dir: 'apps/search/src/http', specifier: '@lib/platform/src/health/describe-error' },
   searchBarrelOk: { dir: 'apps/search/src/consumers/x', specifier: '@lib/platform/consumer' },
   searchHttpFromApi: { dir: 'apps/api/src', specifier: '@search/http' },
-  searchDeepSearch: { dir: 'apps/api/src', specifier: '@search/consumers/offer-changed/main' },
+  searchDeepSearch: { dir: 'apps/api/src', specifier: '@search/consumers/offer-changed/offer-changed.consumer' },
   searchImportedByLib: { dir: 'libs/orders/src', specifier: '@search/http' },
   outboxRelayImportsPricing: { dir: 'apps/outbox-relay/src', specifier: '@pricing/http' },
   outboxRelayImportsSearchHttp: { dir: 'apps/outbox-relay/src', specifier: '@search/http' },

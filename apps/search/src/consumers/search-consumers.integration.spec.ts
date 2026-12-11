@@ -2,6 +2,7 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
 
 import { HttpIndexAdmin, HttpProductIndexWriter } from '@lib/platform/elasticsearch';
 
+import { SEARCH_CONSUMERS } from './registry';
 import { PRODUCTS_INDEX, PRODUCTS_INDEX_DEFINITION } from '../index/products-index.mapping';
 import {
   envelopeOf,
@@ -14,14 +15,13 @@ import {
   sellerProfileChanged,
   sellerSuspended,
 } from '../testing/event-fixtures.testing';
-import { SEARCH_CONSUMER_GROUPS } from '../testing/search-consumer-groups.testing';
 
 let container: StartedTestContainer;
 let node: string;
 let writer: HttpProductIndexWriter;
 
 async function apply(topic: string, payload: unknown): Promise<void> {
-  const group = SEARCH_CONSUMER_GROUPS.find((g) => g.topic === topic);
+  const group = SEARCH_CONSUMERS.find((g) => g.topic === topic);
   if (group === undefined) {
     throw new Error(`no group consumes ${topic}`);
   }

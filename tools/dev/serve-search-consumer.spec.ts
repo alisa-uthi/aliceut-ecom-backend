@@ -10,12 +10,11 @@ function evaluate(expression: string): unknown {
 }
 
 describe('tools/dev/serve-search-consumer.mjs', () => {
-  it('should list the consumer folders that have a main.ts, without shared', () => {
+  it('should list the consumer folders that have a <topic>.consumer.ts', () => {
     const folders = evaluate('m.consumerFolders()') as string[];
 
     expect(folders).toHaveLength(12);
     expect(folders).toContain('seller-suspended');
-    expect(folders).not.toContain('shared');
   });
 
   it.each([
@@ -23,6 +22,8 @@ describe('tools/dev/serve-search-consumer.mjs', () => {
     [['offer-changed'], 'offer-changed'],
     [['--consumer=offer-changed'], 'offer-changed'],
     [['--consumer', 'fx-rate-updated'], 'fx-rate-updated'],
+    [['search.offer-changed'], 'offer-changed'],
+    [['--consumer=search.seller-suspended'], 'seller-suspended'],
   ])('should pick the consumer from %j', (argv, expected) => {
     expect(evaluate(`m.pickConsumer(${JSON.stringify(argv)}, m.consumerFolders())`)).toBe(expected);
   });

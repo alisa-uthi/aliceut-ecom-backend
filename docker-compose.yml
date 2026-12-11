@@ -35,8 +35,8 @@ x-app-env: &app-env
   JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-604800}
   IDEMPOTENCY_KEY_TTL_HOURS: ${IDEMPOTENCY_KEY_TTL_HOURS:-24}
 
-# Shared parts of the search consumer services (apps/search/src/consumers/*). Per service: build args ENTRY_IMAGE and
-# SERVICE_NAME, image, container_name and the SERVICE_NAME env.
+# Shared parts of the search consumer services (apps/search/src/consumers/*). Per service: container_name and the
+# CONSUMER_GROUP and SERVICE_NAME env. Image and build are shared.
 x-search-consumer-env: &search-consumer-env
   # Size against Postgres max_connections: 12 consumer processes x pool, plus api, relay and scheduler. Each process also holds one
   # dedicated connection for the index bootstrap lock while it starts.
@@ -51,17 +51,18 @@ x-search-consumer-env: &search-consumer-env
   KAFKA_BROKERS: kafka:9092
   SCHEMA_REGISTRY_URL: http://schema-registry:8081
 
-x-search-consumer-build: &search-consumer-build
-  context: .
-  dockerfile: Dockerfile
-  target: entry
-
-x-search-consumer-args: &search-consumer-args
-  HEALTH_PORT: 3010
-
 x-search-consumer: &search-consumer
   # Opt-in: a plain `docker compose up -d` skips the 12 consumers (up to 12 x 256 MB of RAM). Use `docker compose --profile search up -d`.
   profiles: ["search"]
+  # The same image for every group: compose builds it once (identical build, cached) and tags it once.
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: entry
+    args:
+      ENTRY_IMAGE: search-consumer
+      HEALTH_PORT: 3010
+  image: aliceut-backend-search-consumer:local
   restart: unless-stopped
   mem_limit: 256m
   networks:
@@ -175,176 +176,104 @@ services:
       start_period: 60s
 
   # ── Search consumers (one container per Kafka consumer group) ──
-  # Each service is its own image (the generic `entry` stage with that consumer's ENTRY_IMAGE) and hosts exactly one group.
+  # One image (search-consumer, built once) hosts every group: CONSUMER_GROUP picks the one this container runs.
   # They share one port variable because every container has its own network namespace. Each one creates or verifies the
   # products index at start-up under a Postgres advisory lock, so they can start together. Scale a group only up to its
   # topic's partition count.
   search-product-changed-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-product-changed-consumer
-        SERVICE_NAME: aliceut-search-product-changed
-    image: aliceut-backend-search-product-changed-consumer:local
     container_name: aliceut_search_product_changed_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.product-changed
       SERVICE_NAME: aliceut-search-product-changed
 
   search-offer-changed-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-offer-changed-consumer
-        SERVICE_NAME: aliceut-search-offer-changed
-    image: aliceut-backend-search-offer-changed-consumer:local
     container_name: aliceut_search_offer_changed_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.offer-changed
       SERVICE_NAME: aliceut-search-offer-changed
 
   search-inventory-changed-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-inventory-changed-consumer
-        SERVICE_NAME: aliceut-search-inventory-changed
-    image: aliceut-backend-search-inventory-changed-consumer:local
     container_name: aliceut_search_inventory_changed_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.inventory-changed
       SERVICE_NAME: aliceut-search-inventory-changed
 
   search-reservation-expired-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-reservation-expired-consumer
-        SERVICE_NAME: aliceut-search-reservation-expired
-    image: aliceut-backend-search-reservation-expired-consumer:local
     container_name: aliceut_search_reservation_expired_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.reservation-expired
       SERVICE_NAME: aliceut-search-reservation-expired
 
   search-seller-suspended-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-seller-suspended-consumer
-        SERVICE_NAME: aliceut-search-seller-suspended
-    image: aliceut-backend-search-seller-suspended-consumer:local
     container_name: aliceut_search_seller_suspended_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.seller-suspended
       SERVICE_NAME: aliceut-search-seller-suspended
 
   search-seller-reinstated-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-seller-reinstated-consumer
-        SERVICE_NAME: aliceut-search-seller-reinstated
-    image: aliceut-backend-search-seller-reinstated-consumer:local
     container_name: aliceut_search_seller_reinstated_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.seller-reinstated
       SERVICE_NAME: aliceut-search-seller-reinstated
 
   search-suspension-expired-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-suspension-expired-consumer
-        SERVICE_NAME: aliceut-search-suspension-expired
-    image: aliceut-backend-search-suspension-expired-consumer:local
     container_name: aliceut_search_suspension_expired_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.suspension-expired
       SERVICE_NAME: aliceut-search-suspension-expired
 
   search-seller-profile-changed-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-seller-profile-changed-consumer
-        SERVICE_NAME: aliceut-search-seller-profile-changed
-    image: aliceut-backend-search-seller-profile-changed-consumer:local
     container_name: aliceut_search_seller_profile_changed_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.seller-profile-changed
       SERVICE_NAME: aliceut-search-seller-profile-changed
 
   search-listing-flagged-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-listing-flagged-consumer
-        SERVICE_NAME: aliceut-search-listing-flagged
-    image: aliceut-backend-search-listing-flagged-consumer:local
     container_name: aliceut_search_listing_flagged_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.listing-flagged
       SERVICE_NAME: aliceut-search-listing-flagged
 
   search-listing-removed-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-listing-removed-consumer
-        SERVICE_NAME: aliceut-search-listing-removed
-    image: aliceut-backend-search-listing-removed-consumer:local
     container_name: aliceut_search_listing_removed_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.listing-removed
       SERVICE_NAME: aliceut-search-listing-removed
 
   search-listing-soft-deleted-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-listing-soft-deleted-consumer
-        SERVICE_NAME: aliceut-search-listing-soft-deleted
-    image: aliceut-backend-search-listing-soft-deleted-consumer:local
     container_name: aliceut_search_listing_soft_deleted_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.listing-soft-deleted
       SERVICE_NAME: aliceut-search-listing-soft-deleted
 
   search-fx-rate-updated-consumer:
     <<: *search-consumer
-    build:
-      <<: *search-consumer-build
-      args:
-        <<: *search-consumer-args
-        ENTRY_IMAGE: search-fx-rate-updated-consumer
-        SERVICE_NAME: aliceut-search-fx-rate-updated
-    image: aliceut-backend-search-fx-rate-updated-consumer:local
     container_name: aliceut_search_fx_rate_updated_consumer
     environment:
       <<: *search-consumer-env
+      CONSUMER_GROUP: search.fx-rate-updated
       SERVICE_NAME: aliceut-search-fx-rate-updated
 
   # ── Outbox relay (one for every domain) ──────────────────

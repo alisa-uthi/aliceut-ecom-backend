@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Runs ONE search consumer on the host: `npm run dev:search-consumer [-- <topic>]` or
-// `npx nx run search:serve --consumer=<topic>`. The topic is the folder name under apps/search/src/consumers
-// (default: product-changed). An unknown name fails with the list instead of an obscure ts-node "cannot find module".
+// `npx nx run search:serve --consumer=<topic>`. The name is the folder under apps/search/src/consumers or the group id
+// (`offer-changed` or `search.offer-changed`; default: product-changed). It runs the single entry consumers/main.ts with
+// CONSUMER_GROUP set. An unknown name fails with the list instead of a stack trace from the registry.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -12,7 +13,7 @@ const consumersDir = join(root, 'apps', 'search', 'src', 'consumers');
 
 export function consumerFolders(dir = consumersDir) {
   return readdirSync(dir)
-    .filter((name) => name !== 'shared' && statSync(join(dir, name)).isDirectory() && existsSync(join(dir, name, 'main.ts')))
+    .filter((name) => statSync(join(dir, name)).isDirectory() && existsSync(join(dir, name, `${name}.consumer.ts`)))
     .sort();
 }
 
@@ -21,8 +22,9 @@ export function pickConsumer(argv, folders, fallback = 'product-changed') {
   const eq = argv.find((a) => a.startsWith('--consumer='));
   const i = argv.indexOf('--consumer');
   const bare = argv.find((a) => !a.startsWith('-'));
-  const name = eq ? eq.slice('--consumer='.length) : i >= 0 ? argv[i + 1] : (bare ?? fallback);
-  if (!folders.includes(name)) {
+  const given = eq ? eq.slice('--consumer='.length) : i >= 0 ? argv[i + 1] : (bare ?? fallback);
+  const name = given?.replace(/^search\./, '');
+  if (name === undefined || !folders.includes(name)) {
     throw new Error(`unknown search consumer "${name}". Choose one of: ${folders.join(', ')}`);
   }
   return name;
@@ -45,9 +47,9 @@ if (isMain) {
       'tsconfig-paths/register',
       '-P',
       'apps/search/tsconfig.app.json',
-      join('apps', 'search', 'src', 'consumers', name, 'main.ts'),
+      join('apps', 'search', 'src', 'consumers', 'main.ts'),
     ],
-    { cwd: root, stdio: 'inherit', env: { ...process.env, SERVICE_NAME: process.env.SERVICE_NAME ?? `aliceut-search-${name}` } },
+    { cwd: root, stdio: 'inherit', env: { ...process.env, CONSUMER_GROUP: `search.${name}`, SERVICE_NAME: process.env.SERVICE_NAME ?? `aliceut-search-${name}` } },
   );
   process.exit(result.status ?? 1);
 }

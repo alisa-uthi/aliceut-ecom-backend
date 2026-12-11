@@ -6,7 +6,7 @@ import { kafkaProducerEnvSchema } from '@lib/platform/relay';
 export const SEARCH_CONSUMER_ENV_FILE_PATHS = ['apps/search/.env', '.env'];
 
 /**
- * Environment of one search consumer process (every `consumers/<topic>` entry reads the same variables; only the
+ * Environment of one search consumer process (every consumer group reads the same variables; only the
  * default SERVICE_NAME differs). Only what the process reads: Postgres (dedupe store and the index bootstrap lock),
  * Kafka and the Schema Registry, Elasticsearch.
  */

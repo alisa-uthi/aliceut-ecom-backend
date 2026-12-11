@@ -1,49 +1,37 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { SEARCH_CONSUMER_GROUPS } from '../testing/search-consumer-groups.testing';
+import { SEARCH_CONSUMERS } from './registry';
 import { runSearchConsumer, startJitterMs } from './run-search-consumer';
 import { searchConsumerServiceName } from './search-consumer.module';
 
 const CONSUMERS_DIR = __dirname;
-const folders = readdirSync(CONSUMERS_DIR).filter((name) => statSync(join(CONSUMERS_DIR, name)).isDirectory() && name !== 'shared');
+const folders = readdirSync(CONSUMERS_DIR).filter((name) => statSync(join(CONSUMERS_DIR, name)).isDirectory());
 const camel = (f: string): string => f.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
-const pascal = (f: string): string => camel(f).charAt(0).toUpperCase() + camel(f).slice(1);
 const read = (folder: string, file: string): string => readFileSync(join(CONSUMERS_DIR, folder, file), 'utf8');
 
-// A copied folder whose group, module or main still points at the original compiles, boots and silently runs the
-// wrong group. These checks read the source text of every folder and fail on any reference to another folder's names.
+// A copied folder whose group still points at the original compiles, registers and silently runs the wrong group.
+// These checks read the source text of every folder and the registry, and fail on a mismatch.
 describe.each(folders)('consumer folder %s wiring', (folder) => {
-  const others = folders.filter((f) => f !== folder);
-
-  it('should define the group search.<folder> and its group file should be the only definition it uses', () => {
-    const group = read(folder, `${folder}.group.ts`);
-    expect(group).toContain(`'search.${folder}'`);
-    expect(group).toContain(`export const ${camel(folder)}Group`);
+  it('should define the group search.<folder> in its own <folder>.consumer.ts', () => {
+    const source = read(folder, `${folder}.consumer.ts`);
+    expect(source).toContain(`'search.${folder}'`);
+    expect(source).toContain(`export const ${camel(folder)}Consumer`);
   });
 
-  it('should build its module from its own group, and from no other', () => {
-    const module = read(folder, `${folder}.module.ts`);
-    expect(module).toContain(`from './${folder}.group'`);
-    expect(module).toContain(`SearchConsumerModule.register(${camel(folder)}Group)`);
-    expect(module).toContain(`build${pascal(folder)}ConsumerModule`);
-    for (const other of others) {
-      expect(module).not.toContain(`${camel(other)}Group`);
-    }
+  it('should be registered in registry.ts under its own export', () => {
+    const registry = readFileSync(join(CONSUMERS_DIR, 'registry.ts'), 'utf8');
+    expect(registry).toContain(`from './${folder}/${folder}.consumer'`);
+    expect(registry).toContain(`  ${camel(folder)}Consumer,`);
   });
 
-  it('should run its own module from its main.ts, and name its own image and group in the comment', () => {
-    const main = read(folder, 'main.ts');
-    expect(main).toContain(`from './${folder}.module'`);
-    expect(main).toContain(`runSearchConsumer(build${pascal(folder)}ConsumerModule)`);
-    expect(main).toContain(`search-${folder}-consumer`);
-    for (const other of others) {
-      expect(main).not.toContain(`build${pascal(other)}ConsumerModule`);
-    }
+  it('should have no per-topic main.ts or module: one entry boots every group', () => {
+    expect(existsSync(join(CONSUMERS_DIR, folder, 'main.ts'))).toBe(false);
+    expect(existsSync(join(CONSUMERS_DIR, folder, `${folder}.module.ts`))).toBe(false);
   });
 
   it('should default SERVICE_NAME to aliceut-search-<folder>, derived from its group', () => {
-    const group = SEARCH_CONSUMER_GROUPS.find((g) => g.group === `search.${folder}`);
+    const group = SEARCH_CONSUMERS.find((g) => g.group === `search.${folder}`);
     expect(group).toBeDefined();
     expect(searchConsumerServiceName(group?.group ?? '')).toBe(`aliceut-search-${folder}`);
   });

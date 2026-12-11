@@ -1,6 +1,0 @@
-import type { EventEnvelope, SellerReinstatedPayload } from '@lib/contracts';
-import type { ProductIndexWriter } from '@lib/contracts';
-
-export function handleSellerReinstated(event: EventEnvelope<SellerReinstatedPayload>, writer: ProductIndexWriter): Promise<void> {
-  return writer.setSellerActive(event.payload.offer_ids, true, event.occurred_at);
-}
