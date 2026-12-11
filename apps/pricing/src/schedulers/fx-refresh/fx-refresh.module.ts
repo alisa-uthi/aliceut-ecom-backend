@@ -4,10 +4,9 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 
 import { HealthModule, MetricsModule, PlatformModule } from '@lib/platform';
-import { JobLock, JobRegistry } from '@lib/platform/scheduler';
+import { assertDistinctJobLocks, JobLock, JobRegistry } from '@lib/platform/scheduler';
 import { AppLoggerModule, CorrelationMiddleware, HttpLoggingModule } from '@lib/shared';
 
-import { assertDistinctJobLocks } from './assert-distinct-job-locks';
 import { PrometheusFxRateMetrics } from './fx-rate-metrics';
 import { FX_RATE_METRICS } from './fx-rate-metrics.port';
 import { FX_RATE_PROVIDER } from './fx-rate-provider.port';
