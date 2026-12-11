@@ -1,4 +1,5 @@
-import { joinUrl } from '../_http/outbound-http';
+import { joinUrl } from '@lib/shared';
+
 import { fetchText, type OutboundFetch } from '../_http/outbound-http';
 
 export interface EsResponse {

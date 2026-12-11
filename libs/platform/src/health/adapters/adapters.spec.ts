@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:net';
 
 import { PingProbe } from '../ping.probe';
-import { elasticsearchPing, joinUrl, minioPing, normaliseMinioEndpoint, schemaRegistryPing, type FetchFn } from './http-ping';
+import { elasticsearchPing, minioPing, normaliseMinioEndpoint, schemaRegistryPing, type FetchFn } from './http-ping';
 import { TcpPing } from './tcp.ping';
 
 const signal = (): AbortSignal => new AbortController().signal;
@@ -16,11 +16,7 @@ function fetchReturning(status: number, body?: unknown): { fn: FetchFn; calls: s
 }
 
 describe('http pings', () => {
-  describe('joinUrl and normaliseMinioEndpoint', () => {
-    it('should join without doubling the slash', () => {
-      expect(joinUrl('http://es:9200/', '/_cluster/health')).toBe('http://es:9200/_cluster/health');
-    });
-
+  describe('normaliseMinioEndpoint', () => {
     it('should accept a bare host (api env table) or a URL (compose) and default the port', () => {
       expect(normaliseMinioEndpoint('localhost')).toBe('http://localhost:9000');
       expect(normaliseMinioEndpoint('http://minio:9000')).toBe('http://minio:9000');

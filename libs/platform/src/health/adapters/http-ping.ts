@@ -1,3 +1,5 @@
+import { joinUrl } from '@lib/shared';
+
 import type { PingPort } from '../health.types';
 
 export type FetchFn = (
@@ -11,11 +13,6 @@ export type FetchFn = (
 }>;
 
 const defaultFetch: FetchFn = (url, init) => fetch(url, init);
-
-/** Joins a base URL and an absolute path without doubling or dropping the slash. */
-export function joinUrl(base: string, path: string): string {
-  return `${base.replace(/\/+$/, '')}${path}`;
-}
 
 /** MINIO_ENDPOINT is a bare host in the api env table and a full URL in compose; accept both. */
 export function normaliseMinioEndpoint(endpoint: string, defaultPort = 9000): string {
