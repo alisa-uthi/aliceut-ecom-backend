@@ -28,8 +28,8 @@ describeIf('MinioObjectStorage against local MinIO', () => {
     }
   });
 
-  const options = minioOptionsFromEnv(process.env);
-  const storage = new MinioObjectStorage(options);
+  // Built in beforeAll, never while the describe block is being collected: a default `nx run-many -t test:integration`
+  // (no MinIO, no opt-in) must skip this suite, and a missing env var must fail a test, not the whole file at load.
   const owner = uuidv7();
   const keys = {
     productImages: productImageObjectKey(owner, 'png'),
@@ -37,14 +37,20 @@ describeIf('MinioObjectStorage against local MinIO', () => {
     userAssets: logoObjectKey(owner, 'png'),
   } as const;
   const names = Object.keys(keys) as (keyof typeof keys)[];
-  const base = /^https?:\/\//.test(options.endpoint) ? options.endpoint.replace(/\/$/, '') : `http://${options.endpoint}`;
+  let options: ReturnType<typeof minioOptionsFromEnv>;
+  let storage: MinioObjectStorage;
+  let base: string;
   const direct = (bucket: keyof typeof keys): string => `${base}/${options.buckets[bucket]}/${keys[bucket]}`;
 
   beforeAll(async () => {
+    options = minioOptionsFromEnv(process.env);
+    storage = new MinioObjectStorage(options);
+    base = /^https?:\/\//.test(options.endpoint) ? options.endpoint.replace(/\/$/, '') : `http://${options.endpoint}`;
     for (const bucket of names) await storage.put(bucket, keys[bucket], PNG, 'image/png');
   });
 
   afterAll(async () => {
+    if (!storage) return;
     for (const bucket of names) await storage.delete(bucket, keys[bucket]);
   });
 
