@@ -58,6 +58,7 @@ export class MetricsRegistry {
   private readonly registry = new Registry();
   private readonly gauges = new Map<string, Gauge<string>>();
   private defaultsEnabled = false;
+  private readonly counters = new Map<string, Counter<string>>();
   /** Collect callbacks, run by render() before the exposition so the error counter is read AFTER them. */
   private readonly collectors: Array<{ name: string; gauge: Gauge<string>; collect: NonNullable<GaugeOptions['collect']> }> = [];
   private readonly collectErrors = new Counter({
@@ -123,6 +124,20 @@ export class MetricsRegistry {
       this.logger.error({ message: 'metrics render failed', context: { error: error instanceof Error ? error.message : String(error) } });
       return { status: 500, contentType: 'text/plain; charset=utf-8', body: 'metrics unavailable\n' };
     }
+  }
+
+  /** Registers an unlabelled counter. Same name rules as gauges; registering a name twice returns the existing counter. */
+  counter(options: { name: string; help: string }): Counter<string> {
+    if (!options.name.startsWith(METRIC_PREFIX)) {
+      throw new MetricLabelError(`Metric "${options.name}" must start with "${METRIC_PREFIX}".`);
+    }
+    const existing = this.counters.get(options.name);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const counter = new Counter({ name: options.name, help: options.help, registers: [this.registry] });
+    this.counters.set(options.name, counter);
+    return counter;
   }
 
   names(): string[] {

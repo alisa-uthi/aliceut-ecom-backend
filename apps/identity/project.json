@@ -1,0 +1,13 @@
+{
+  "name": "identity",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/identity/src",
+  "tags": ["type:app"],
+  "targets": {
+    "build": { "executor": "nx:run-commands", "options": { "command": "tsc -p apps/identity/tsconfig.app.json && tsc-alias -p apps/identity/tsconfig.app.json" }, "outputs": ["{workspaceRoot}/dist/apps/identity"] },
+    "lint": { "executor": "nx:run-commands", "options": { "command": "eslint apps/identity" } },
+    "test": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/identity/jest.config.js --coverage" }, "outputs": ["{workspaceRoot}/coverage/apps/identity"] },
+    "test:integration": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/identity/jest.config.js --runInBand", "env": { "JEST_INTEGRATION": "1" } }, "cache": false }
+  }
+}

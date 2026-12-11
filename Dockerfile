@@ -30,7 +30,10 @@ RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts
 # ── Shared runtime base ───────────────────────────────────
 FROM node:${NODE_VERSION}-alpine AS runtime
 WORKDIR /app
-ENV NODE_ENV=production
+# UV_THREADPOOL_SIZE: argon2id runs on the libuv pool (4 lanes per hash, 64 MiB each). The default pool of 4 would let one
+# login starve fs, DNS and every other pool user. 16 covers the capped hash concurrency (AUTH_HASH_CONCURRENCY, default 2)
+# with room to spare. Memory: peak hashing memory is AUTH_HASH_CONCURRENCY x 64 MiB on top of the process baseline.
+ENV NODE_ENV=production UV_THREADPOOL_SIZE=16
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./
 USER node

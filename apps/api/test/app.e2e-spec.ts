@@ -10,7 +10,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 
-import { ApiMoney, AppError, configureApp, configureObservability, decodeCursor, PaginationQueryDto } from '@lib/shared';
+import { ApiMoney, AppError, configureApp, configureObservability, decodeCursor, PaginationQueryDto, SkipJwtAuth } from '@lib/shared';
 
 import { buildApiTestEnv, applyTestEnv, NO_DATABASE } from '../../../tools/test-env';
 import {
@@ -32,6 +32,8 @@ class WidgetGoneError extends AppError {
   readonly code = 'NOT_FOUND';
 }
 
+/** A validation fixture, not an authenticated route: it opts out of the real global JwtAuthGuard. */
+@SkipJwtAuth()
 @Controller('probe')
 class ProbeController {
   @Post()

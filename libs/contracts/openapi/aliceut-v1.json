@@ -1,6 +1,69 @@
 {
   "components": {
     "schemas": {
+      "AuthSessionDto": {
+        "properties": {
+          "accessToken": {
+            "description": "JWT (HS256), 15 minutes. Keep it in memory only.",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUserDto"
+          }
+        },
+        "required": [
+          "accessToken",
+          "user"
+        ],
+        "type": "object"
+      },
+      "AuthUserDto": {
+        "properties": {
+          "accountType": {
+            "enum": [
+              "B2C",
+              "B2B"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "roles": {
+            "example": [
+              "BUYER"
+            ],
+            "items": {
+              "enum": [
+                "BUYER",
+                "SELLER",
+                "ADMIN"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "fullName",
+          "roles",
+          "emailVerified",
+          "accountType"
+        ],
+        "type": "object"
+      },
       "CategoryChildDto": {
         "properties": {
           "id": {
@@ -587,6 +650,47 @@
         ],
         "type": "object"
       },
+      "LoginDto": {
+        "properties": {
+          "email": {
+            "example": "consumer@aliceut.dev",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "portal": {
+            "description": "The portal the credentials were entered at. A correct password at a portal whose role the account does not hold is 403.",
+            "enum": [
+              "BUYER",
+              "SELLER",
+              "ADMIN"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "portal"
+        ],
+        "type": "object"
+      },
+      "LogoutAllResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SessionsRevokedDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "LowestOfferDto": {
         "properties": {
           "amount": {
@@ -924,6 +1028,18 @@
         ],
         "type": "object"
       },
+      "SessionsRevokedDto": {
+        "properties": {
+          "sessionsRevoked": {
+            "example": 3,
+            "type": "number"
+          }
+        },
+        "required": [
+          "sessionsRevoked"
+        ],
+        "type": "object"
+      },
       "VariantDto": {
         "properties": {
           "attributes": {
@@ -966,6 +1082,196 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "description": "PUBLIC. 10 attempts per IP per 15 minutes. Returns { accessToken, user } at the top level (ADR-0001) and sets the refreshToken HttpOnly cookie; the refresh token is never in the body. 401 for an unknown email and for a wrong password alike. 403 ACCOUNT_SUSPENDED for a suspended or banned account, 403 PORTAL_MISMATCH when the account does not hold the portal role.",
+        "operationId": "Auth_login",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionDto"
+                }
+              }
+            },
+            "description": "Sets Set-Cookie: refreshToken=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Invalid credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Account suspended, or the account cannot sign in from this portal"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Log in with email and password",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "description": "PUBLIC: authenticated by the refreshToken cookie, not by the access token, so it still works when the access token has expired. Revokes the session that cookie names and clears it. Idempotent: no cookie, or an unknown or already-revoked one, is still 204. An Origin header outside ALLOWED_ORIGINS is 403.",
+        "operationId": "Auth_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Clears the refreshToken cookie"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Origin not allowed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Log out this session",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout-all": {
+      "post": {
+        "description": "JWT. Revokes every refresh session of the caller, the current one included, and revokes the access tokens already issued (auth:revoke_before).",
+        "operationId": "Auth_logoutAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutAllResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Log out every session",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "description": "PUBLIC; the refresh token is read from the refreshToken HttpOnly cookie, never from a body. A request that carries an Origin header outside ALLOWED_ORIGINS is 403. The presented token is revoked and replaced. Presenting an already-rotated token is treated as theft: every session of the user is revoked and in-flight access tokens stop passing the guard.",
+        "operationId": "Auth_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionDto"
+                }
+              }
+            },
+            "description": "Sets a new refreshToken cookie that replaces the old one"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Token missing, unknown, expired or revoked"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Origin not allowed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Rotate the refresh token",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/catalog/categories": {
       "get": {
         "description": "PUBLIC. The full category tree, nested. No pagination: the taxonomy is bounded.",

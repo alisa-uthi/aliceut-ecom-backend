@@ -18,6 +18,18 @@ export class ForbiddenOperationError extends AppError {
   readonly code = 'FORBIDDEN_OPERATION';
 }
 
+export class TooManyRequestsError extends AppError {
+  readonly code = 'TOO_MANY_REQUESTS';
+
+  constructor(
+    message = 'Too many requests. Try again later.',
+    /** Seconds until the window resets; the throttle guard also sends it as Retry-After. */
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+  }
+}
+
 export class ConflictError extends AppError {
   readonly code = 'CONFLICT';
 }
@@ -73,5 +85,18 @@ export class ServiceUnavailableError extends AppError {
     context?: Record<string, unknown>,
   ) {
     super(message, context);
+  }
+}
+
+/**
+ * Saturated, not down: the work queue is full. 503 with Retry-After (the exception filter sets the header from
+ * `retryAfterSeconds`), so a client backs off instead of hammering.
+ */
+export class ServiceBusyError extends ServiceUnavailableError {
+  constructor(
+    readonly retryAfterSeconds: number,
+    message = 'The service is busy. Try again shortly.',
+  ) {
+    super(message);
   }
 }

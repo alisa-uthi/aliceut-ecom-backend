@@ -3,6 +3,7 @@ import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-option
 import { ConfigService } from '@nestjs/config';
 
 import { GlobalExceptionFilter } from './global-exception.filter';
+import type { TrustProxySetting } from './trust-proxy';
 import { LogConfig } from '../logger/log.config';
 import { createGlobalValidationPipe } from '../validation/validation';
 
@@ -18,6 +19,11 @@ export const CORS_EXPOSED_HEADERS = ['X-Correlation-ID'];
 export interface ConfigureAppOptions {
   /** Comma-separated origins. Omit for a process that serves no browser (workers). */
   allowedOrigins?: string;
+  /**
+   * Express `trust proxy` (see parseTrustProxy). Omitted or `false` trusts no proxy, so X-Forwarded-For cannot choose the
+   * address a per-IP limit is keyed on. Behind one reverse proxy or load balancer set 1; behind a CDN plus a balancer, 2.
+   */
+  trustProxy?: TrustProxySetting;
 }
 
 export function parseAllowedOrigins(raw: string): string[] {
@@ -43,6 +49,7 @@ export function buildCorsOptions(allowedOrigins: string): CorsOptions {
  * the pino logger and the logging interceptor are wired by `configureObservability`.
  */
 export function configureApp(app: INestApplication, logger: LoggerService, options: ConfigureAppOptions = {}): void {
+  (app as unknown as { set: (key: string, value: unknown) => void }).set('trust proxy', options.trustProxy ?? false);
   app.setGlobalPrefix(GLOBAL_PREFIX);
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: DEFAULT_API_VERSION });
   app.useGlobalPipes(createGlobalValidationPipe());

@@ -1,11 +1,20 @@
 import { Injectable, Module } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { INVENTORY_STOCK_READER, SELLER_DIRECTORY, type EligibleSeller, type SellerDirectory, type StockReader } from '@lib/contracts';
+import {
+  INVENTORY_STOCK_READER,
+  SELLER_CLAIMS_READER,
+  SELLER_DIRECTORY,
+  type EligibleSeller,
+  type SellerClaimsReader,
+  type SellerClaimsStatus,
+  type SellerDirectory,
+  type StockReader,
+} from '@lib/contracts';
 
 /*
  * REMOVAL CONDITION: delete this whole file once `apps/seller` and `apps/inventory` each export a module that
- * provides SELLER_DIRECTORY and INVENTORY_STOCK_READER (libs/contracts), and bind those modules in app.module.ts
+ * provides SELLER_DIRECTORY, SELLER_CLAIMS_READER and INVENTORY_STOCK_READER (libs/contracts), and bind those modules in app.module.ts
  * in place of InterimReadersModule. Until then these are the only cross-schema reads made on catalog's behalf.
  */
 
@@ -48,13 +57,30 @@ export class InterimStockReader implements StockReader {
   }
 }
 
+/** INTERIM adapter for the `SELLER_CLAIMS_READER` port (identity embeds the standing in the access token): reads `seller.seller_profile` until `apps/seller` exists. */
+@Injectable()
+export class InterimSellerClaimsReader implements SellerClaimsReader {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async findByUserId(userId: string): Promise<SellerClaimsStatus | null> {
+    const rows = await this.dataSource.query<Array<{ kyc_status: string; suspension_status: string }>>(
+      'SELECT kyc_status, suspension_status FROM seller.seller_profile WHERE user_id = $1',
+      [userId],
+    );
+    const row = rows[0];
+    return row === undefined ? null : { kycStatus: row.kyc_status, suspensionStatus: row.suspension_status };
+  }
+}
+
 @Module({
   providers: [
     InterimSellerDirectory,
+    InterimSellerClaimsReader,
+    { provide: SELLER_CLAIMS_READER, useExisting: InterimSellerClaimsReader },
     InterimStockReader,
     { provide: SELLER_DIRECTORY, useExisting: InterimSellerDirectory },
     { provide: INVENTORY_STOCK_READER, useExisting: InterimStockReader },
   ],
-  exports: [SELLER_DIRECTORY, INVENTORY_STOCK_READER],
+  exports: [SELLER_DIRECTORY, INVENTORY_STOCK_READER, SELLER_CLAIMS_READER],
 })
 export class InterimReadersModule {}

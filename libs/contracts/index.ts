@@ -42,3 +42,6 @@ export {
   parseObjectKey,
   productImageObjectKey,
 } from './src/storage/object-policy';
+// Identity embeds seller KYC and suspension standing in the access token; the seller domain owns the data.
+export { SELLER_CLAIMS_READER } from './src/seller/seller-claims';
+export type { SellerClaimsReader, SellerClaimsStatus } from './src/seller/seller-claims';

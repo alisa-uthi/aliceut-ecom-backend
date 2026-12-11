@@ -11,6 +11,7 @@ module.exports = {
   moduleNameMapper: {
     '^@lib/integrations/(.*)$': '<rootDir>/../libs/integrations/$1',
     '^@lib/platform/consumer$': '<rootDir>/../libs/platform/consumer',
+    '^@lib/platform/redis$': '<rootDir>/../libs/platform/redis',
     '^@lib/platform/relay$': '<rootDir>/../libs/platform/relay',
     '^@lib/platform/scheduler$': '<rootDir>/../libs/platform/scheduler',
     '^@lib/platform/testing$': '<rootDir>/../libs/platform/testing',
