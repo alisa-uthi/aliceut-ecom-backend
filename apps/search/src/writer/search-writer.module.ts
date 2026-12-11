@@ -2,7 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { ProductIndexWriter } from '@lib/contracts';
-import { HttpProductIndexWriter } from '@lib/platform/elasticsearch';
+
+import { HttpProductIndexWriter } from './http-product-index-writer';
 
 export const PRODUCT_INDEX_WRITER = Symbol('ProductIndexWriter');
 

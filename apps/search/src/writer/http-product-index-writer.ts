@@ -1,8 +1,7 @@
 import type { FxRate, OfferEntry, ProductDocument, ProductIndexWriter } from '@lib/contracts';
 import { PRODUCTS_INDEX, SearchIndexingError } from '@lib/contracts';
+import { ElasticsearchHttp, esErrorType, indexingErrorFor, isSuccess, type EsResponse, type FetchLike } from '@lib/integrations/elasticsearch';
 
-import { ElasticsearchHttp, esErrorType, indexingErrorFor, isSuccess, type EsResponse } from './elasticsearch-http';
-import type { FetchLike } from './elasticsearch-index-admin';
 import {
   APPLY_FX_SCRIPT,
   MERGE_OFFER_SCRIPT,

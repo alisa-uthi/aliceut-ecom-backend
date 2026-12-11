@@ -4,8 +4,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 
 import { FX_RATE_PROVIDER } from '@lib/contracts';
+import { OPEN_ER_API_OPTIONS, OpenErApiProvider, type OpenErApiOptions } from '@lib/integrations/open-er-api';
 import { HealthModule, MetricsModule, PlatformModule } from '@lib/platform';
-import { OPEN_ER_API_OPTIONS, OpenErApiProvider, type OpenErApiOptions } from '@lib/platform/open-er-api';
 import { assertDistinctJobLocks, JobLock, JobRegistry } from '@lib/platform/scheduler';
 import { AppLoggerModule, CorrelationMiddleware, HttpLoggingModule } from '@lib/shared';
 

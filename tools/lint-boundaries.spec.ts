@@ -67,6 +67,19 @@ const CASES = {
   apiImportsOutboxRelay: { dir: 'apps/api/src', specifier: '@outbox-relay/main' },
   pricingImportsOutboxRelay: { dir: 'apps/pricing/src/http', specifier: '@outbox-relay/main' },
   libImportsOutboxRelay: { dir: 'libs/orders/src', specifier: '@outbox-relay/main' },
+  integrationsImportsPlatform: { dir: 'libs/integrations/open-er-api', specifier: '@lib/platform' },
+  integrationsImportsApp: { dir: 'libs/integrations/open-er-api', specifier: '@search/http' },
+  integrationsImportsSibling: { dir: 'libs/integrations/open-er-api', specifier: '../elasticsearch/elasticsearch-client' },
+  integrationsImportsSiblingAlias: { dir: 'libs/integrations/open-er-api', specifier: '@lib/integrations/elasticsearch' },
+  integrationsDeepOwnSrc: { dir: 'libs/integrations/elasticsearch', specifier: '@lib/integrations/open-er-api/open-er-api.provider' },
+  integrationsHttpOk: { dir: 'libs/integrations/open-er-api', specifier: '../_http/outbound-http' },
+  integrationsContractsOk: { dir: 'libs/integrations/open-er-api', specifier: '@lib/contracts' },
+  appImportsIntegrationsHttp: { dir: 'apps/search/src/http', specifier: '@lib/integrations/_http' },
+  appImportsIntegrationsHttpFile: { dir: 'apps/pricing/src/http', specifier: '@lib/integrations/_http/outbound-http' },
+  appImportsIntegrationsDeep: { dir: 'apps/search/src/http', specifier: '@lib/integrations/elasticsearch/elasticsearch-client' },
+  appImportsIntegrationsOk: { dir: 'apps/search/src/http', specifier: '@lib/integrations/elasticsearch' },
+  libImportsIntegrationsHttp: { dir: 'libs/platform/src', specifier: '@lib/integrations/_http' },
+  sharedImportsIntegrations: { dir: 'libs/shared/src', specifier: '@lib/integrations/open-er-api' },
 } as const satisfies Record<string, Fixture>;
 
 type CaseName = keyof typeof CASES;
@@ -207,5 +220,27 @@ describe('module boundary lint', () => {
     expect(reported.pricingImportsOutboxRelay.join(' ')).toContain('apps/pricing must not import another app');
     expect(reported.searchImportsOutboxRelay.join(' ')).toContain('apps/search must not import another app');
     expect(reported.libImportsOutboxRelay.join(' ')).toContain('apps');
+  });
+
+  it('should keep libs/integrations off platform, apps and sibling providers, and allow _http and contracts', () => {
+    expect(reported.integrationsImportsPlatform.join(' ')).toContain('only libs/shared and libs/contracts');
+    expect(reported.integrationsImportsApp.join(' ')).toContain('apps');
+    expect(reported.integrationsImportsSibling.join(' ')).toContain('must not import another provider');
+    expect(reported.integrationsImportsSiblingAlias.join(' ')).toContain('relative imports');
+    expect(reported.integrationsDeepOwnSrc.join(' ')).toContain('barrel');
+    expect(reported.integrationsHttpOk).toEqual([]);
+    expect(reported.integrationsContractsOk).toEqual([]);
+  });
+
+  it('should let consumers import only @lib/integrations/<provider>, never _http or a deep path', () => {
+    expect(reported.appImportsIntegrationsHttp.join(' ')).toContain('internal to libs/integrations');
+    expect(reported.appImportsIntegrationsHttpFile.join(' ')).toContain('internal to libs/integrations');
+    expect(reported.libImportsIntegrationsHttp.join(' ')).toContain('internal to libs/integrations');
+    expect(reported.appImportsIntegrationsDeep.join(' ')).toContain('barrel');
+    expect(reported.appImportsIntegrationsOk).toEqual([]);
+  });
+
+  it('should keep libs/shared off libs/integrations', () => {
+    expect(reported.sharedImportsIntegrations.join(' ')).toContain('domain module');
   });
 });

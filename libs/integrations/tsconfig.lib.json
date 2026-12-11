@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": true,
+    "types": [
+      "node"
+    ],
+    "incremental": true,
+    "tsBuildInfoFile": "../../dist/libs/integrations/.tsbuildinfo"
+  },
+  "include": [
+    "open-er-api/**/*.ts",
+    "elasticsearch/**/*.ts",
+    "_http/**/*.ts"
+  ],
+  "exclude": [
+    "**/*.spec.ts"
+  ]
+}

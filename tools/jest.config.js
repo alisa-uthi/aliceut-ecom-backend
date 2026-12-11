@@ -9,8 +9,7 @@ module.exports = {
   // Tool specs import by relative path, but tools/outbox/redrive.ts reaches `platform`, whose own
   // files use the `@lib/*` aliases the runtime resolves through tsconfig-paths.
   moduleNameMapper: {
-    '^@lib/platform/elasticsearch$': '<rootDir>/../libs/platform/elasticsearch',
-    '^@lib/platform/open-er-api$': '<rootDir>/../libs/platform/open-er-api',
+    '^@lib/integrations/(.*)$': '<rootDir>/../libs/integrations/$1',
     '^@lib/platform/consumer$': '<rootDir>/../libs/platform/consumer',
     '^@lib/platform/relay$': '<rootDir>/../libs/platform/relay',
     '^@lib/platform/scheduler$': '<rootDir>/../libs/platform/scheduler',

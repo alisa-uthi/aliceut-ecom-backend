@@ -1,6 +1,6 @@
 import { ElasticsearchClient, esErrorType, isSuccess } from './elasticsearch-client';
-import type { OutboundFetch } from '../outbound-http';
-import { OutboundHttpError } from '../outbound-http-error';
+import type { OutboundFetch } from '../_http/outbound-http';
+import { OutboundHttpError } from '../_http/outbound-http-error';
 
 function reply(status: number, text: string): { fetchFn: jest.Mock; client: ElasticsearchClient } {
   const fetchFn = jest.fn(() => Promise.resolve({ status, text: () => Promise.resolve(text) }));

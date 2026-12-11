@@ -3,8 +3,8 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { FxProviderError, type FxRateProvider, type UsdQuote } from '@lib/contracts';
 
-import { axiosGetText } from '../outbound-http';
-import { OutboundHttpError } from '../outbound-http-error';
+import { axiosGetText } from '../_http/outbound-http';
+import { OutboundHttpError } from '../_http/outbound-http-error';
 
 /** The host family of open.er-api.com, recorded on every stored row. */
 export const OPEN_ER_API_PROVIDER = 'exchangerate-api';
