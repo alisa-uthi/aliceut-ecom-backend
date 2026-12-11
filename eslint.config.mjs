@@ -26,7 +26,7 @@ const moneyRules = [
 const APPS_PATTERN = { group: ['@app/*', '@search/*', '@pricing/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
 const DOMAIN_MODULES_PATTERN = {
   // '@lib/platform*' covers the barrel and the '@lib/platform/relay' entry: shared must not depend on platform.
-  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*', '@lib/platform*'],
+  group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*', '@lib/platform*', '@lib/integrations*'],
   message: 'shared and contracts must never import a domain module.',
 };
 // Cross-module access goes through a lib's index.ts only (module-architecture 7 and 9.2): no
@@ -40,6 +40,25 @@ const RELATIVE_ESCAPE_PATTERN = {
   group: ['../../*/src/**', '../../../*/src/**', '../../../../*/src/**', '../../*/index', '../../../*/index'],
   message: 'Do not reach into a sibling lib or app by relative path; use the @lib/<name> barrel.',
 };
+// libs/integrations: one folder per external system, imported as `@lib/integrations/<provider>` (its index.ts) only.
+// `_http` is the lib's own helper, and providers never reach into each other.
+const INTEGRATIONS_INTERNAL_PATTERN = {
+  group: ['@lib/integrations/_http', '@lib/integrations/_http/**'],
+  message: '@lib/integrations/_http is internal to libs/integrations; import a provider (@lib/integrations/<provider>) instead.',
+};
+const INTEGRATIONS_NO_PLATFORM_PATTERN = {
+  group: ['@lib/platform*', '@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*'],
+  message: 'libs/integrations may import only libs/shared and libs/contracts.',
+};
+const INTEGRATIONS_NO_ALIAS_PATTERN = {
+  group: ['@lib/integrations/**'],
+  message: 'Inside libs/integrations use relative imports; a provider may reach another folder only through ../_http.',
+};
+const INTEGRATIONS_NO_SIBLING_PATTERN = {
+  group: ['../*', '../*/**', '!../_http', '!../_http/**'],
+  message: 'A provider must not import another provider; only ../_http is shared inside libs/integrations.',
+};
+
 const FRAMEWORK_PATTERN = {
   group: ['@nestjs/*', 'typeorm', 'class-validator', 'class-transformer'],
   message: 'domain/ must have zero framework imports.',
@@ -126,14 +145,23 @@ export default tseslint.config(
   // blocks (the last match wins), so every block restates the patterns that apply to its files.
   {
     files: ['libs/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN] }] },
+  },
+  {
+    files: ['libs/integrations/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_NO_ALIAS_PATTERN, INTEGRATIONS_NO_PLATFORM_PATTERN, INTEGRATIONS_NO_SIBLING_PATTERN] },
+      ],
+    },
   },
   {
     files: ['libs/shared/**/*.ts', 'libs/contracts/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, DOMAIN_MODULES_PATTERN] },
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, DOMAIN_MODULES_PATTERN] },
       ],
     },
   },
@@ -141,14 +169,14 @@ export default tseslint.config(
   // Flat config lets the last matching block win, so these come before the domain/ block, which restates them.
   ...PER_APP.map(({ files, extra }) => ({
     files,
-    rules: { 'no-restricted-imports': ['error', { patterns: [DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, ...extra] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, ...extra] }] },
   })),
   {
     files: ['libs/*/src/domain/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, FRAMEWORK_PATTERN] },
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, FRAMEWORK_PATTERN] },
       ],
     },
   },
@@ -157,7 +185,7 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, RELATIVE_ESCAPE_PATTERN, FRAMEWORK_PATTERN, DOMAIN_LIB_BARRELS_PATTERN] },
+        { patterns: [APPS_PATTERN, DEEP_IMPORT_PATTERN, INTEGRATIONS_INTERNAL_PATTERN, RELATIVE_ESCAPE_PATTERN, FRAMEWORK_PATTERN, DOMAIN_LIB_BARRELS_PATTERN] },
       ],
     },
   },
