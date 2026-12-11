@@ -1,5 +1,7 @@
 import * as Joi from 'joi';
 
+import { parseTrustProxy } from '@lib/shared';
+
 const jwtSecret = Joi.string()
   .custom((value: string, helpers) => (Buffer.byteLength(value, 'utf8') >= 32 ? value : helpers.error('any.invalid')))
   .messages({ 'any.invalid': '{{#label}} must be at least 32 bytes' });
@@ -20,6 +22,19 @@ const publicOrigin = (httpsOnly: boolean): Joi.StringSchema =>
     const bare = url.username === '' && url.password === '' && url.search === '' && url.hash === '';
     return schemeOk && bare ? value : helpers.error('any.invalid');
   }).messages({ 'any.invalid': '{{#label}} must be an http(s) origin without credentials, query or fragment (https in production)' });
+
+/** TRUST_PROXY: a hop count or a list of proxy IPs/CIDRs. `true` and anything unparseable fail the boot (parseTrustProxy). */
+const trustProxy = Joi.string()
+  .allow('')
+  .custom((value: string, helpers) => {
+    try {
+      parseTrustProxy(value);
+      return value;
+    } catch {
+      return helpers.error('any.invalid');
+    }
+  })
+  .messages({ 'any.invalid': '{{#label}} must be a hop count (1-10) or a comma-separated list of proxy IPs or CIDR ranges; "true" is not allowed' });
 
 /** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
 export const API_ENV_FILE_PATHS = ['apps/api/.env', '.env'];
@@ -73,8 +88,17 @@ export const apiEnvSchema = Joi.object({
   LOGO_URL_TTL_SECONDS: Joi.number().integer().positive().default(604800),
   AES_ENCRYPTION_KEY: Joi.string().hex().length(64).required(),
   JWT_SECRET: jwtSecret.required(),
+  JWT_ISSUER: Joi.string().min(1).default('aliceut-ecom-api'),
+  JWT_AUDIENCE: Joi.string().min(1).default('aliceut-ecom'),
   JWT_ACCESS_TTL_SECONDS: Joi.number().integer().positive().default(900),
   JWT_REFRESH_TTL_SECONDS: Joi.number().integer().positive().default(604800),
+  // Concurrent argon2id operations (64 MiB each) and the callers allowed to wait for one; beyond that: 503 + Retry-After.
+  AUTH_HASH_CONCURRENCY: Joi.number().integer().min(1).max(16).default(2),
+  AUTH_HASH_QUEUE_LIMIT: Joi.number().integer().min(0).max(1000).default(32),
+  // Login attempts per minute across every IP and account (a coarse flood ceiling, not the per-IP 10 per 15 min).
+  AUTH_LOGIN_GLOBAL_PER_MINUTE: Joi.number().integer().min(1).default(600),
+  // Unset or 0: trust no proxy, so X-Forwarded-For is ignored. See apps/api/.env.example for the topologies.
+  TRUST_PROXY: trustProxy.optional(),
   KAFKA_BROKERS: kafkaBrokers.required(),
   SCHEMA_REGISTRY_URL: Joi.string().uri().required(),
   ELASTICSEARCH_NODE: Joi.string().uri().required(),

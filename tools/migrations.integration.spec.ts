@@ -67,6 +67,7 @@ describe('phase-1 migrations (real Postgres)', () => {
   // it points at. The cross-schema references (0014) would reject those, so the module tests run at the
   // state before 0014 and the cross-schema describe applies it again.
   it('should step back to before the cross-schema references (0014) for the per-module tests', async () => {
+    await db.migrations.undoLastMigration(); // 0016 refresh_session active-user index
     await db.migrations.undoLastMigration(); // 0015 retention indexes
     await db.migrations.undoLastMigration(); // 0014 cross-schema references
 
@@ -1568,6 +1569,7 @@ describe('phase-1 migrations (real Postgres)', () => {
     const JOB_INDEXES: Array<{ job: string; schema: string; index: string; columns: RegExp; where?: RegExp }> = [
       { job: 'refresh_session revoked arm', schema: 'identity', index: 'ix_refresh_revoked_at', columns: /\(revoked_at\)/, where: /WHERE \(?revoked_at IS NOT NULL/ },
       { job: 'refresh_session lapsed arm', schema: 'identity', index: 'ix_refresh_lapsed_expires_at', columns: /\(expires_at\)/, where: /WHERE \(?revoked_at IS NULL/ },
+      { job: 'logout-all and family revocation (live sessions of one user, 0016)', schema: 'identity', index: 'ix_refresh_session_user_active', columns: /\(user_id\)/, where: /WHERE \(?revoked_at IS NULL/ },
       { job: 'refresh_session replaced_by FK probe', schema: 'identity', index: 'ix_refresh_replaced_by', columns: /\(replaced_by_id\)/, where: /WHERE \(?replaced_by_id IS NOT NULL/ },
       { job: 'email_verification_token', schema: 'identity', index: 'ix_email_verification_token_expires_at', columns: /\(expires_at\)/ },
       { job: 'password_reset_token', schema: 'identity', index: 'ix_password_reset_token_expires_at', columns: /\(expires_at\)/ },

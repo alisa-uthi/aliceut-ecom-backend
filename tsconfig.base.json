@@ -25,6 +25,9 @@
       "@catalog/*": [
         "apps/catalog/src/*"
       ],
+      "@identity/*": [
+        "apps/identity/src/*"
+      ],
       "@search/*": [
         "apps/search/src/*"
       ],
@@ -36,6 +39,9 @@
       ],
       "@lib/platform/consumer": [
         "libs/platform/consumer"
+      ],
+      "@lib/platform/redis": [
+        "libs/platform/redis"
       ],
       "@lib/platform/relay": [
         "libs/platform/relay"

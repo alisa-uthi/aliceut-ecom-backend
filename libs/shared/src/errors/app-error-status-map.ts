@@ -13,6 +13,7 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   FORBIDDEN_OPERATION: 403,
+  TOO_MANY_REQUESTS: 429,
   CONFLICT: 409,
   UNPROCESSABLE: 422,
   INVALID_CURSOR: 400,
@@ -20,6 +21,9 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   SELLER_NOT_APPROVED: 403,
   SELLER_SUSPENDED: 403,
   SERVICE_UNAVAILABLE: 503,
+  // identity (api-design/auth.md): the 403s that tell a client why a correct password was still refused
+  ACCOUNT_SUSPENDED: 403,
+  PORTAL_MISMATCH: 403,
   // module codes named by the spec
   PRODUCT_NOT_FOUND: 404,
   CATEGORY_NOT_FOUND: 404,

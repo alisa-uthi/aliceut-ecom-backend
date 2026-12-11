@@ -12,6 +12,7 @@ Each endpoint is **one** `.bru` request. Its default case carries the assertions
 | `GET /pricing/offers/:offerId/effective-price` | `Pricing/effective-price.bru` | 16: LIST, live and future SALE, FX (fresh, zero-decimal, none, stale), 400, 404, 422 |
 | `GET /catalog/categories`, `GET /catalog/categories/:categoryId` | `Catalog/List categories.bru`, `Catalog/Get category.bru` | none yet |
 | `GET /catalog/products/:productId`, `GET /catalog/products/:productId/offers` | `Catalog/Get product detail.bru`, `Catalog/Get product offers.bru` | none yet. Needs the catalog sandbox rows below |
+| `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/logout-all` | `Identity/Login buyer.bru`, `Login wrong portal.bru`, `Login wrong password.bru`, `Refresh.bru`, `Logout.bru`, `Logout all.bru` | none yet. Run `npm run seed:dev` first; run them in order (Login stores `accessToken` and `refreshToken` in the environment) |
 | `GET /search/products` | `Search/Search Product.bru` | none yet. Run `Search/Load test product document to ElasticSearch.bru` first: search reads the `products` index, which nothing fills yet |
 
 A new endpoint gets one new request file with its examples. Do not add one file per scenario.

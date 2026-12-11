@@ -1,0 +1,32 @@
+meta {
+  name: Refresh
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/auth/refresh
+  body: none
+  auth: none
+}
+
+headers {
+  Cookie: refreshToken={{refreshToken}}
+}
+
+script:post-response {
+  const raw = (res.getHeader('set-cookie') || [])[0] || '';
+  const m = /^refreshToken=([0-9a-f]{64})/.exec(raw);
+  if (m) bru.setEnvVar('refreshToken', m[1]);
+  if (res.body && res.body.accessToken) bru.setEnvVar('accessToken', res.body.accessToken);
+}
+
+assert {
+  res.status: eq 200
+  res.body.accessToken: isString
+}
+
+docs {
+  POST /auth/refresh (PUBLIC). Rotates: the token sent is revoked and replaced. Replaying a token that was already rotated is reuse:
+  401 and every session of the user is revoked. Run Login buyer again afterwards.
+}

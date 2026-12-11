@@ -136,6 +136,15 @@ services:
       AES_ENCRYPTION_KEY: ${AES_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
       JWT_SECRET: ${JWT_SECRET:-change_me_dev_only_jwt_secret_at_least_32_bytes}
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      JWT_ISSUER: ${JWT_ISSUER:-aliceut-ecom-api}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aliceut-ecom}
+      # argon2id uses 64 MiB per hash: peak = AUTH_HASH_CONCURRENCY x 64 MiB. The libuv pool must exceed the concurrency (4 lanes each).
+      AUTH_HASH_CONCURRENCY: ${AUTH_HASH_CONCURRENCY:-2}
+      AUTH_HASH_QUEUE_LIMIT: ${AUTH_HASH_QUEUE_LIMIT:-32}
+      AUTH_LOGIN_GLOBAL_PER_MINUTE: ${AUTH_LOGIN_GLOBAL_PER_MINUTE:-600}
+      UV_THREADPOOL_SIZE: 16
+      # Hop count or proxy CIDRs in front of the API; 0 = trust no proxy (X-Forwarded-For ignored). Never `true`.
+      TRUST_PROXY: ${TRUST_PROXY:-0}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-change-me}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-change-me}
       GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-http://localhost:3000/api/v1/auth/google/callback}

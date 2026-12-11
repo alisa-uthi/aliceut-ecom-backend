@@ -1,0 +1,24 @@
+meta {
+  name: Logout all
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/auth/logout-all
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.sessionsRevoked: isNumber
+}
+
+docs {
+  POST /auth/logout-all (JWT). Revokes every refresh session of the caller. Returns { data: { sessionsRevoked } }.
+}

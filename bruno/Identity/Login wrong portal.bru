@@ -1,0 +1,29 @@
+meta {
+  name: Login wrong portal
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "consumer@aliceut.dev",
+    "password": "Consumer1234!",
+    "portal": "ADMIN"
+  }
+}
+
+assert {
+  res.status: eq 403
+  res.body.error: eq PORTAL_MISMATCH
+  res.body.message: eq This account cannot sign in from this portal.
+}
+
+docs {
+  A correct password at a portal whose role the account does not hold is 403, never 401.
+}

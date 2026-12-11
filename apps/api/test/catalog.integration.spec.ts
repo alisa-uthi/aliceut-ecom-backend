@@ -1,14 +1,14 @@
 import { CatalogHttpModule } from '@catalog/http';
-import { Global, Module, UnauthorizedException, type CanActivate, type ExecutionContext, type INestApplication } from '@nestjs/common';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD, Reflector } from '@nestjs/core';
+import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { PricingHttpModule } from '@pricing/http';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 
-import { AppLoggerModule, configureApp, configureObservability, SKIP_JWT_AUTH_KEY } from '@lib/shared';
+import { AppLoggerModule, configureApp, configureObservability, JwtAuthGuard, TOKEN_REVOCATION_STORE, type TokenRevocationStore } from '@lib/shared';
 
 import { startTestDatabase, type TestDatabase } from '../../../tools/test-db';
 import { InterimReadersModule } from '../src/interim/interim-readers.module';
@@ -25,24 +25,8 @@ function globalDataSourceModule(dataSource: DataSource): new () => object {
   return TestDatabaseModule;
 }
 
-/**
- * The repo has no JwtAuthGuard yet (it belongs with identity). This stand-in has the one behaviour that matters
- * here: a global guard that answers 401 without a Bearer token unless the route carries @SkipJwtAuth(), the
- * metadata the real guard will read. It proves every catalog route is exempt, so anonymous access keeps working
- * when the real guard lands.
- */
-class StandInJwtGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
-
-  canActivate(context: ExecutionContext): boolean {
-    const skip = this.reflector.getAllAndOverride<boolean | undefined>(SKIP_JWT_AUTH_KEY, [context.getHandler(), context.getClass()]);
-    const header = context.switchToHttp().getRequest<{ headers: Record<string, string | undefined> }>().headers['authorization'];
-    if (skip === true || header !== undefined) {
-      return true;
-    }
-    throw new UnauthorizedException();
-  }
-}
+/** Revocation store for a suite with no Redis: nothing is ever revoked. The guard under test is the real one. */
+const NO_REVOCATIONS: TokenRevocationStore = { getRevokeBefore: () => Promise.resolve(null) };
 
 /**
  * The real CatalogHttpModule wired as apps/api wires it (real pricing module, interim seller and stock readers)
@@ -61,12 +45,15 @@ describe('catalog endpoints (real Postgres, real migrations)', () => {
     dataSource = await new DataSource({ type: 'postgres', url: db.url, synchronize: false, entities: [] }).initialize();
     const moduleRef = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => ({ FX_STALE_AFTER_HOURS: 24, SERVICE_NAME: 'aliceut-api-test', LOG_LEVEL: 'fatal' })] }),
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => ({ FX_STALE_AFTER_HOURS: 24, SERVICE_NAME: 'aliceut-api-test', LOG_LEVEL: 'fatal', JWT_SECRET: 'catalog-it-secret-'.padEnd(40, '0') })] }),
         AppLoggerModule.forRoot(),
         globalDataSourceModule(dataSource),
         CatalogHttpModule.register({ providers: [PricingHttpModule, InterimReadersModule] }),
       ],
-      providers: [{ provide: APP_GUARD, useFactory: (reflector: Reflector): StandInJwtGuard => new StandInJwtGuard(reflector), inject: [Reflector] }],
+      providers: [
+        { provide: TOKEN_REVOCATION_STORE, useValue: NO_REVOCATIONS },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+      ],
     }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app, configureObservability(app));
@@ -179,6 +166,13 @@ describe('catalog endpoints (real Postgres, real migrations)', () => {
       await request(http()).get(`/api/v1/catalog/products/${p.productId}`).expect(200);
       await request(http()).get(`/api/v1/catalog/products/${p.productId}/offers?currency=USD`).expect(200);
       await request(http()).get('/api/v1/catalog/unmarked').expect(404);
+    });
+
+    it('should skip the real guard on a public route even when a bad Bearer token is sent', async () => {
+      // @SkipJwtAuth() means the guard never reads the header, so a stale token from a logged-out browser cannot break browsing.
+      const res = await request(http()).get('/api/v1/catalog/categories').set('Authorization', 'Bearer garbage').expect(200);
+
+      expect(res.body.data).toBeDefined();
     });
 
     it('should send Cache-Control: public, max-age=60 on both category routes', async () => {

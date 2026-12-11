@@ -1,0 +1,23 @@
+meta {
+  name: Logout
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/auth/logout
+  body: none
+  auth: none
+}
+
+headers {
+  Cookie: refreshToken={{refreshToken}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  POST /auth/logout (PUBLIC, authenticated by the refreshToken cookie; no access token is needed, so it works after the access token expired). Revokes the session named by the cookie and clears it. Idempotent: no cookie is still 204. An Origin header outside ALLOWED_ORIGINS is 403.
+}

@@ -78,7 +78,7 @@ Raw-SQL migrations in `migrations/phase-1/`, applied through the TypeORM CLI. On
 
 ```
 apps/api            the one HTTP image; mounts every domain's http/ module
-apps/<domain>       http/, schedulers/, consumers/ per domain (pricing, search, catalog so far)
+apps/<domain>       http/, schedulers/, consumers/ per domain (pricing, search, catalog, identity so far)
 apps/outbox-relay   the single outbox relay image, for every domain
 libs/shared         errors, money, logging, pagination, guards
 libs/platform       outbox, idempotency, health, metrics

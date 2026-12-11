@@ -8,6 +8,7 @@ import {
   SellerNotApprovedError,
   SellerSuspendedError,
   ServiceUnavailableError,
+  TooManyRequestsError,
   UnauthorizedError,
   UnprocessableError,
 } from './shared-errors';
@@ -25,4 +26,5 @@ export const SHARED_APP_ERROR_CLASSES = [
   SellerNotApprovedError,
   SellerSuspendedError,
   ServiceUnavailableError,
+  TooManyRequestsError,
 ] as const;

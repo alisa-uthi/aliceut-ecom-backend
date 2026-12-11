@@ -66,6 +66,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const response = host.switchToHttp().getResponse<Response>();
     const { status, body } = this.toEnvelope(exception);
     this.recordResponseBody(response, body);
+    const retryAfter = exception instanceof AppError ? (exception as { retryAfterSeconds?: unknown }).retryAfterSeconds : undefined;
+    if (typeof retryAfter === 'number' && Number.isFinite(retryAfter) && retryAfter > 0) {
+      response.setHeader('Retry-After', String(Math.ceil(retryAfter)));
+    }
     response.status(status).json(body);
   }
 

@@ -14,7 +14,7 @@ import {
 
 import { GlobalExceptionFilter } from './global-exception.filter';
 import { AppError } from '../errors/app-error';
-import { InvalidCursorError, NotFoundError, ServiceUnavailableError } from '../errors/shared-errors';
+import { InvalidCursorError, NotFoundError, ServiceBusyError, ServiceUnavailableError, TooManyRequestsError, UnauthorizedError } from '../errors/shared-errors';
 
 
 class CurrencyScaleUnavailableError extends AppError {
@@ -380,5 +380,36 @@ describe('GlobalExceptionFilter', () => {
       expect(out.status).toBe(409);
       expect(out.body['error']).toBe('CONFLICT');
     });
+  });
+});
+
+describe('GlobalExceptionFilter: Retry-After from an AppError', () => {
+  const run = (error: unknown): { status: number; headers: Record<string, string>; body: unknown } => {
+    const headers: Record<string, string> = {};
+    let status = 0;
+    let body: unknown;
+    const response = {
+      locals: {},
+      setHeader: (k: string, v: string) => (headers[k] = v),
+      status: (s: number) => ((status = s), { json: (b: unknown) => (body = b) }),
+    };
+    const logger = { warn: jest.fn(), error: jest.fn(), log: jest.fn() };
+    new GlobalExceptionFilter(logger).catch(error, { switchToHttp: () => ({ getResponse: () => response }) } as never);
+    return { status, headers, body };
+  };
+
+  it('should send Retry-After on a 429 and on a busy 503', () => {
+    const limited = run(new TooManyRequestsError('Too many requests. Try again later.', 41));
+    const busy = run(new ServiceBusyError(2));
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers['Retry-After']).toBe('41');
+    expect(busy.status).toBe(503);
+    expect(busy.headers['Retry-After']).toBe('2');
+    expect(busy.body).toMatchObject({ statusCode: 503, error: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('should send no Retry-After for an error that has none', () => {
+    expect(run(new UnauthorizedError('x')).headers['Retry-After']).toBeUndefined();
   });
 });
