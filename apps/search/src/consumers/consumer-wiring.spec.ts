@@ -2,8 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { SEARCH_CONSUMER_GROUPS } from '../testing/search-consumer-groups.testing';
-import { runSearchConsumer, startJitterMs } from './shared/run-search-consumer';
-import { searchConsumerServiceName } from './shared/search-consumer.module';
+import { runSearchConsumer, startJitterMs } from './run-search-consumer';
+import { searchConsumerServiceName } from './search-consumer.module';
 
 const CONSUMERS_DIR = __dirname;
 const folders = readdirSync(CONSUMERS_DIR).filter((name) => statSync(join(CONSUMERS_DIR, name)).isDirectory() && name !== 'shared');

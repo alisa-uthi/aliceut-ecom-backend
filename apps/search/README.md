@@ -9,8 +9,8 @@ The search domain app. It owns no Postgres table: it keeps an Elasticsearch `pro
 | Folder | What it holds |
 |--------|---------------|
 | `http/` | The read side: `search/` (controller, DTOs, query builder, search service, Elasticsearch search client), `search-http.module.ts` and the `index.ts` barrel. No `main.ts`: `apps/api` mounts it. |
+| `consumers/` | Helpers every consumer entry uses: `defineSearchConsumer`, `SearchConsumerModule.register` (env, health, Postgres, index bootstrap, the Kafka group consumer, the gauge), `runSearchConsumer` (start jitter). |
 | `consumers/<topic>/` | One folder per consumer group: `main.ts` (the image entry), `<topic>.module.ts` (a `build...ConsumerModule` function that calls `SearchConsumerModule.register(group)`; it loads and validates the environment, so it runs at start-up, not at import), `<topic>.group.ts` (group id, topic, handler) and the handler with its spec. |
-| `consumers/shared/` | Helpers every consumer entry uses: `defineSearchConsumer`, `SearchConsumerModule.register` (env, health, Postgres, index bootstrap, the Kafka group consumer, the gauge), `runSearchConsumer` (start jitter), and a handler shared by two groups (`listing-removal.ts`). |
 | `index/` | The `products` index definition (mapping), the start-up bootstrap with its drift check, the mapping diff, the index admin client, the advisory lock and `SearchIndexModule`. |
 | `writer/` | The write engine: the `ProductIndexWriter` port, the HTTP adapter, painless scripts, the Elasticsearch HTTP helper, the indexing error and `SearchWriterModule`. |
 | `config/` | The environment schema every consumer entry shares (only the default `SERVICE_NAME` differs). |

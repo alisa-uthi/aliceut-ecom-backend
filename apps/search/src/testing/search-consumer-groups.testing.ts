@@ -9,7 +9,7 @@ import { reservationExpiredGroup } from '../consumers/reservation-expired/reserv
 import { sellerProfileChangedGroup } from '../consumers/seller-profile-changed/seller-profile-changed.group';
 import { sellerReinstatedGroup } from '../consumers/seller-reinstated/seller-reinstated.group';
 import { sellerSuspendedGroup } from '../consumers/seller-suspended/seller-suspended.group';
-import type { SearchConsumerGroup } from '../consumers/shared/search-consumer';
+import type { SearchConsumerGroup } from '../consumers/search-consumer';
 import { suspensionExpiredGroup } from '../consumers/suspension-expired/suspension-expired.group';
 
 /**

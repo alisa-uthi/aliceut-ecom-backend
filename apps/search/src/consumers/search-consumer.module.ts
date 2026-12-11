@@ -11,11 +11,11 @@ import {
   SEARCH_CONSUMER_ENV_FILE_PATHS,
   SEARCH_CONSUMER_ENV_VALIDATION_OPTIONS,
   searchConsumerEnvSchema,
-} from '../../config/env.validation';
-import { DatabaseModule } from '../../database/database.module';
-import { SearchConsumerHealthController } from '../../health/search-consumer-health.controller';
-import { SearchIndexModule } from '../../index/search-index.module';
-import { PRODUCT_INDEX_WRITER, SearchWriterModule } from '../../writer/search-writer.module';
+} from '../config/env.validation';
+import { DatabaseModule } from '../database/database.module';
+import { SearchConsumerHealthController } from '../health/search-consumer-health.controller';
+import { SearchIndexModule } from '../index/search-index.module';
+import { PRODUCT_INDEX_WRITER, SearchWriterModule } from '../writer/search-writer.module';
 
 /** Default SERVICE_NAME of a group's process: `search.offer-changed` -> `aliceut-search-offer-changed`. */
 export function searchConsumerServiceName(group: string): string {
