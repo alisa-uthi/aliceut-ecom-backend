@@ -30,6 +30,8 @@
     "outbox:explain-claim": "ts-node -r tsconfig-paths/register -P tsconfig.json --transpile-only tools/outbox/explain-claim.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@kafkajs/confluent-schema-registry": "^4.1.0",
     "@nestjs/axios": "^12.0.2",
     "@nestjs/common": "^11.2.11",

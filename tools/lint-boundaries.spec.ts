@@ -93,6 +93,11 @@ const CASES = {
   searchImportsCatalog: { dir: 'apps/search/src/http', specifier: '@catalog/http' },
   outboxRelayImportsCatalog: { dir: 'apps/outbox-relay/src', specifier: '@catalog/http' },
   catalogImportedByLib: { dir: 'libs/orders/src', specifier: '@catalog/http' },
+  minioImportsPlatform: { dir: 'libs/integrations/minio', specifier: '@lib/platform' },
+  minioImportsSibling: { dir: 'libs/integrations/minio', specifier: '@lib/integrations/open-er-api' },
+  minioContractsOk: { dir: 'libs/integrations/minio', specifier: '@lib/contracts' },
+  appImportsMinioDeep: { dir: 'apps/search/src/http', specifier: '@lib/integrations/minio/minio-object-storage' },
+  appImportsMinioOk: { dir: 'apps/search/src/http', specifier: '@lib/integrations/minio' },
   appImportsIntegrationsOk: { dir: 'apps/search/src/http', specifier: '@lib/integrations/elasticsearch' },
   libImportsIntegrationsHttp: { dir: 'libs/platform/src', specifier: '@lib/integrations/_http' },
   sharedImportsIntegrations: { dir: 'libs/shared/src', specifier: '@lib/integrations/open-er-api' },
@@ -246,6 +251,9 @@ describe('module boundary lint', () => {
     expect(reported.integrationsDeepOwnSrc.join(' ')).toContain('barrel');
     expect(reported.integrationsHttpOk).toEqual([]);
     expect(reported.integrationsContractsOk).toEqual([]);
+    expect(reported.minioImportsPlatform.join(' ')).toContain('only libs/shared and libs/contracts');
+    expect(reported.minioImportsSibling.join(' ')).toContain('relative imports');
+    expect(reported.minioContractsOk).toEqual([]);
   });
 
   it('should let consumers import only @lib/integrations/<provider>, never _http or a deep path', () => {
@@ -254,6 +262,8 @@ describe('module boundary lint', () => {
     expect(reported.libImportsIntegrationsHttp.join(' ')).toContain('internal to libs/integrations');
     expect(reported.appImportsIntegrationsDeep.join(' ')).toContain('barrel');
     expect(reported.appImportsIntegrationsOk).toEqual([]);
+    expect(reported.appImportsMinioDeep.join(' ')).toContain('barrel');
+    expect(reported.appImportsMinioOk).toEqual([]);
   });
 
   it('should keep apps/catalog off every other app, the domain libs and relative escapes, and accept libs/contracts', () => {

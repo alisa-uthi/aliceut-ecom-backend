@@ -32,6 +32,8 @@ x-app-env: &app-env
   KAFKA_BROKERS: kafka:9092
   SCHEMA_REGISTRY_URL: http://schema-registry:8081
   MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
+  LOGO_URL_TTL_SECONDS: ${LOGO_URL_TTL_SECONDS:-604800}
+  MINIO_REGION: ${MINIO_REGION:-us-east-1}
   JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-604800}
   IDEMPOTENCY_KEY_TTL_HOURS: ${IDEMPOTENCY_KEY_TTL_HOURS:-24}
 
@@ -604,6 +606,8 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change_me_minio_app}
     volumes:
       - ./docker/minio/init.sh:/init.sh:ro
+      - ./docker/minio/app-policy.json:/app-policy.json:ro
+      - ./docker/minio/product-images-anon.json:/product-images-anon.json:ro
     entrypoint: ["/bin/sh", "/init.sh"]
 
   # ── Redis ─────────────────────────────────────────────────

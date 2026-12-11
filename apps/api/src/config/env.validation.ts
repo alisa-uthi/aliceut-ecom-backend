@@ -7,6 +7,20 @@ const jwtSecret = Joi.string()
 /** Comma-separated host:port list, e.g. `localhost:29092,broker2:9092`. */
 const kafkaBrokers = Joi.string().pattern(/^[^\s:,]+:\d+(,[^\s:,]+:\d+)*$/);
 
+/** An http(s) origin only: no userinfo, query or fragment (the host is part of every presigned signature). */
+const publicOrigin = (httpsOnly: boolean): Joi.StringSchema =>
+  Joi.string().custom((value: string, helpers) => {
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      return helpers.error('any.invalid');
+    }
+    const schemeOk = httpsOnly ? url.protocol === 'https:' : url.protocol === 'http:' || url.protocol === 'https:';
+    const bare = url.username === '' && url.password === '' && url.search === '' && url.hash === '';
+    return schemeOk && bare ? value : helpers.error('any.invalid');
+  }).messages({ 'any.invalid': '{{#label}} must be an http(s) origin without credentials, query or fragment (https in production)' });
+
 /** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
 export const API_ENV_FILE_PATHS = ['apps/api/.env', '.env'];
 
@@ -44,7 +58,19 @@ export const apiEnvSchema = Joi.object({
   MINIO_ENDPOINT: Joi.string().required(),
   MINIO_ACCESS_KEY: Joi.string().required(),
   MINIO_SECRET_KEY: Joi.string().required(),
-  MINIO_PUBLIC_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
+  // Production: required, https, no default. Elsewhere it defaults to the local compose port.
+  MINIO_PUBLIC_ENDPOINT: Joi.when('NODE_ENV', {
+    is: 'production',
+    then: publicOrigin(true).required(),
+    otherwise: publicOrigin(false).default('http://localhost:9000'),
+  }),
+  // Pinned signing region; presigning makes no network call.
+  MINIO_REGION: Joi.string().default('us-east-1'),
+  MINIO_PRODUCT_IMAGES_BUCKET: Joi.string().default('product-images'),
+  MINIO_KYC_DOCS_BUCKET: Joi.string().default('kyc-documents'),
+  MINIO_USER_ASSETS_BUCKET: Joi.string().default('user-assets'),
+  // ET-01 email logo presign TTL (ADR-0023). Values above 604800 (the SigV4 ceiling) are clamped by the adapter.
+  LOGO_URL_TTL_SECONDS: Joi.number().integer().positive().default(604800),
   AES_ENCRYPTION_KEY: Joi.string().hex().length(64).required(),
   JWT_SECRET: jwtSecret.required(),
   JWT_ACCESS_TTL_SECONDS: Joi.number().integer().positive().default(900),

@@ -32,6 +32,7 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   EVENT_SCHEMA_MISSING: 500, // a topic has no registered schema: relay-side, never the caller's
   EVENT_INFRASTRUCTURE_UNAVAILABLE: 500, // relay dependency down; the row is fine and keeps its attempts
   EVENT_SERIALIZATION_FAILED: 500, // relay cannot Avro-encode a row; server side, never the caller's
+  OBJECT_STORAGE_ERROR: 500, // MinIO call failed; callers map reason not_found to their own 404
 };
 
 /** True when the code has an explicit entry. Own-property check: `constructor` is not a code. */

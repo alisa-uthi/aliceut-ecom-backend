@@ -30,6 +30,16 @@
       "outputs": [
         "{workspaceRoot}/coverage/libs/integrations"
       ]
+    },
+    "test:integration": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "jest -c libs/integrations/jest.config.js --runInBand",
+        "env": {
+          "JEST_INTEGRATION": "1"
+        }
+      },
+      "cache": false
     }
   }
 }
