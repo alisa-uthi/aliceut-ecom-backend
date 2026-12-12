@@ -15,6 +15,7 @@ export * from './src/pagination/cursor';
 export * from './src/pagination/cursor-page';
 export * from './src/pagination/pagination-query.dto';
 export * from './src/uuid/uuid';
+export * from './src/currency/display-currency';
 export * from './src/decorators/decorators';
 export * from './src/guards/jwt-claims';
 export * from './src/guards/claim-guards';

@@ -1,0 +1,27 @@
+meta {
+  name: Remove item
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{baseUrl}}{{apiPrefix}}/cart/items/:cartItemId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  cartItemId: {{cartItemId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  DELETE /cart/items/:cartItemId (BUYER). 204 with no body. A repeat, an unknown id or another buyer's item is 404 CART_ITEM_NOT_FOUND. A stale line can be removed this way.
+}

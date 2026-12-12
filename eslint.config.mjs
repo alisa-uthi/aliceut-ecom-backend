@@ -23,7 +23,7 @@ const moneyRules = [
   { selector: `Identifier[name=${MONEY_NAME}] > TSTypeAnnotation TSUnionType > TSNumberKeyword`, message: MONEY_MESSAGE },
 ];
 
-const APPS_PATTERN = { group: ['@app/*', '@search/*', '@pricing/*', '@catalog/*', '@identity/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
+const APPS_PATTERN = { group: ['@app/*', '@search/*', '@pricing/*', '@catalog/*', '@identity/*', '@cart/*', '@outbox-relay/*', '**/apps/**'], message: 'libs must not import from apps.' };
 const DOMAIN_MODULES_PATTERN = {
   // '@lib/platform*' covers the barrel and the '@lib/platform/relay' entry: shared must not depend on platform.
   group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*', '@lib/platform*', '@lib/integrations*'],
@@ -74,21 +74,23 @@ const DOMAIN_LIB_BARRELS_PATTERN = {
   group: ['@lib/catalog*', '@lib/orders*', '@lib/inventory*', '@lib/cart*', '@lib/identity*', '@lib/seller*', '@lib/admin*', '@lib/notifications*'],
   message: 'A domain app must not import another domain lib. Talk through libs/contracts, Kafka events or HTTP.',
 };
-const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@search/**', '@catalog/**', '@identity/**', '@outbox-relay/**'], message: 'apps/pricing must not import another app.' };
-const OTHER_APPS_FROM_SEARCH = { group: ['@app/**', '@pricing/**', '@catalog/**', '@identity/**', '@outbox-relay/**'], message: 'apps/search must not import another app.' };
-const OTHER_APPS_FROM_CATALOG = { group: ['@app/**', '@pricing/**', '@search/**', '@identity/**', '@outbox-relay/**'], message: 'apps/catalog must not import another app.' };
-const OTHER_APPS_FROM_IDENTITY = { group: ['@app/**', '@pricing/**', '@search/**', '@catalog/**', '@outbox-relay/**'], message: 'apps/identity must not import another app.' };
-const OTHER_APPS_FROM_OUTBOX_RELAY = { group: ['@app/**', '@pricing/**', '@search/**', '@catalog/**', '@identity/**'], message: 'apps/outbox-relay must not import another app.' };
+const OTHER_APPS_FROM_PRICING = { group: ['@app/**', '@search/**', '@catalog/**', '@identity/**', '@cart/**', '@outbox-relay/**'], message: 'apps/pricing must not import another app.' };
+const OTHER_APPS_FROM_SEARCH = { group: ['@app/**', '@pricing/**', '@catalog/**', '@identity/**', '@cart/**', '@outbox-relay/**'], message: 'apps/search must not import another app.' };
+const OTHER_APPS_FROM_CATALOG = { group: ['@app/**', '@pricing/**', '@search/**', '@identity/**', '@cart/**', '@outbox-relay/**'], message: 'apps/catalog must not import another app.' };
+const OTHER_APPS_FROM_IDENTITY = { group: ['@app/**', '@pricing/**', '@search/**', '@catalog/**', '@cart/**', '@outbox-relay/**'], message: 'apps/identity must not import another app.' };
+const OTHER_APPS_FROM_CART = { group: ['@app/**', '@pricing/**', '@search/**', '@catalog/**', '@identity/**', '@outbox-relay/**'], message: 'apps/cart must not import another app.' };
+const OTHER_APPS_FROM_OUTBOX_RELAY = { group: ['@app/**', '@pricing/**', '@search/**', '@catalog/**', '@identity/**', '@cart/**'], message: 'apps/outbox-relay must not import another app.' };
 // apps/api is the composition root: it may import one thing from each domain app, its http entry.
 const OTHER_APPS_FROM_API = {
-  group: ['@outbox-relay/**', '@pricing/**', '!@pricing/http', '@search/**', '!@search/http', '@catalog/**', '!@catalog/http', '@identity/**', '!@identity/http'],
-  message: 'apps/api may import only @pricing/http, @search/http, @catalog/http and @identity/http from another app, never @outbox-relay/* or a deeper @pricing/*, @search/*, @catalog/* or @identity/* path.',
+  group: ['@outbox-relay/**', '@pricing/**', '!@pricing/http', '@search/**', '!@search/http', '@catalog/**', '!@catalog/http', '@identity/**', '!@identity/http', '@cart/**', '!@cart/http'],
+  message: 'apps/api may import only @pricing/http, @search/http, @catalog/http, @identity/http and @cart/http from another app, never @outbox-relay/* or a deeper @pricing/*, @search/*, @catalog/*, @identity/* or @cart/* path.',
 };
 const PER_APP = [
   { files: ['apps/pricing/**/*.ts'], extra: [OTHER_APPS_FROM_PRICING, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/search/**/*.ts'], extra: [OTHER_APPS_FROM_SEARCH, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/catalog/**/*.ts'], extra: [OTHER_APPS_FROM_CATALOG, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/identity/**/*.ts'], extra: [OTHER_APPS_FROM_IDENTITY, DOMAIN_LIB_BARRELS_PATTERN] },
+  { files: ['apps/cart/**/*.ts'], extra: [OTHER_APPS_FROM_CART, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/outbox-relay/**/*.ts'], extra: [OTHER_APPS_FROM_OUTBOX_RELAY, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/api/src/**/*.ts'], extra: [OTHER_APPS_FROM_API] },
   // apps/api/test (integration specs) may additionally use the identity test seam; production code in apps/api/src may not.
@@ -129,6 +131,7 @@ export default tseslint.config(
             { pattern: '@lib/**', group: 'internal' },
             { pattern: '@search/**', group: 'internal' },
             { pattern: '@identity/**', group: 'internal' },
+            { pattern: '@cart/**', group: 'internal' },
             { pattern: '@outbox-relay/**', group: 'internal' },
           ],
           pathGroupsExcludedImportTypes: ['builtin'],

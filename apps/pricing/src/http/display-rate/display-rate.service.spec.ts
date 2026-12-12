@@ -10,4 +10,13 @@ describe('DisplayRateService', () => {
 
     expect(execute).toHaveBeenCalledWith({ nativeCurrency: 'USD', displayCurrency: 'THB' });
   });
+
+  it('should delegate the batch form with the natives and the display currency', async () => {
+    const result = { displayScale: 2, rates: new Map() };
+    const executeMany = jest.fn().mockResolvedValue(result);
+
+    await expect(new DisplayRateService({ executeMany } as unknown as GetDisplayRateHandler).getDisplayRates(['USD', 'JPY'], 'THB')).resolves.toBe(result);
+
+    expect(executeMany).toHaveBeenCalledWith({ nativeCurrencies: ['USD', 'JPY'], displayCurrency: 'THB' });
+  });
 });

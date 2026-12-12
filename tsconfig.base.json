@@ -28,6 +28,9 @@
       "@identity/*": [
         "apps/identity/src/*"
       ],
+      "@cart/*": [
+        "apps/cart/src/*"
+      ],
       "@search/*": [
         "apps/search/src/*"
       ],

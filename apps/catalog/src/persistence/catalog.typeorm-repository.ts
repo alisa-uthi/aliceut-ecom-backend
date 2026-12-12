@@ -6,6 +6,7 @@ import type {
   ICatalogRepository,
   ImageRecord,
   OfferRecord,
+  OfferSummaryRecord,
   ProductRecord,
   VariantRecord,
 } from '../domain/repositories/catalog.repository.interface';
@@ -96,5 +97,30 @@ export class CatalogTypeOrmRepository implements ICatalogRepository {
       [productId],
     );
     return this.capped(rows, 'Active offers', productId).map((r) => ({ id: r.id, sellerProfileId: r.seller_profile_id, variantId: r.variant_id, nativeCurrencyCode: r.native_currency_code, status: r.status }));
+  }
+
+  async findOfferSummaries(offerIds: readonly string[]): Promise<OfferSummaryRecord[]> {
+    if (offerIds.length === 0) {
+      return [];
+    }
+    const rows = await this.dataSource.query<
+      Array<{ id: string; seller_profile_id: string; native_currency_code: string; status: string; title: string; product_status: string; attributes: Record<string, unknown> | null }>
+    >(
+      `SELECT o.id, o.seller_profile_id, o.native_currency_code, o.status, p.title, p.status AS product_status, v.attributes
+         FROM catalog.offer o
+         JOIN catalog.product p ON p.id = o.product_id
+         JOIN catalog.product_variant v ON v.id = o.variant_id AND v.product_id = o.product_id
+        WHERE o.id = ANY($1::uuid[])`,
+      [[...offerIds]],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      sellerProfileId: r.seller_profile_id,
+      nativeCurrencyCode: r.native_currency_code,
+      status: r.status,
+      productTitle: r.title,
+      productStatus: r.product_status,
+      variantAttributes: r.attributes,
+    }));
   }
 }

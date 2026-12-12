@@ -7,7 +7,7 @@ export type { EventEnvelope } from './src/events/event-envelope';
 export * from './src/events/event-payloads.generated';
 // Cross-domain port: pricing implements it, search consumes it. Neither imports the other.
 export { PRICING_DISPLAY_RATE_READER } from './src/pricing/display-rate';
-export type { DisplayRate, DisplayRateReader } from './src/pricing/display-rate';
+export type { DisplayRate, DisplayRateReader, DisplayRates } from './src/pricing/display-rate';
 // FX provider port, its error and quote shape: implemented by an adapter in libs/platform, consumed by pricing.
 export { FX_RATE_PROVIDER, FxProviderError } from './src/fx/fx-rate-provider';
 export type { FxRateProvider, UsdQuote } from './src/fx/fx-rate-provider';
@@ -45,3 +45,8 @@ export {
 // Identity embeds seller KYC and suspension standing in the access token; the seller domain owns the data.
 export { SELLER_CLAIMS_READER } from './src/seller/seller-claims';
 export type { SellerClaimsReader, SellerClaimsStatus } from './src/seller/seller-claims';
+// The cart reads offers, the buyer's display-currency preference, prices, sellers and stock through ports, never their tables.
+export { CATALOG_OFFER_SUMMARY_READER } from './src/catalog/offer-reader';
+export type { OfferSummary, OfferSummaryReader } from './src/catalog/offer-reader';
+export { IDENTITY_BUYER_PREFERENCE_READER } from './src/identity/buyer-preference';
+export type { BuyerPreferenceReader } from './src/identity/buyer-preference';

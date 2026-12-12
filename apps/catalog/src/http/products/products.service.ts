@@ -13,7 +13,7 @@ import {
   type SellerDirectory,
   type StockReader,
 } from '@lib/contracts';
-import { isUuid, Money } from '@lib/shared';
+import { isUuid, Money, resolveAutoCurrency } from '@lib/shared';
 
 import { ProductNotFoundError } from '../../domain/errors/catalog-errors';
 import {
@@ -23,7 +23,6 @@ import {
   type OfferRecord,
   type VariantRecord,
 } from '../../domain/repositories/catalog.repository.interface';
-import { resolveAutoCurrency } from '../../domain/services/display-currency';
 import { rankOffers } from '../../domain/services/offer-ranking';
 import { readVariantLabel } from '../../domain/services/variant-label';
 

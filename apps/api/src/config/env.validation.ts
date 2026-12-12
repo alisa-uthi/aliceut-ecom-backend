@@ -127,6 +127,9 @@ export const apiEnvSchema = Joi.object({
   // Floor on the forgot-password response time, so a queued request and a silent no-op are not told apart by latency. 0 disables it.
   AUTH_FORGOT_MIN_RESPONSE_MS: Joi.number().integer().min(0).max(5000).default(250),
   // Provider (Google/Facebook) calls in flight at once; beyond it a callback fails fast with oauth_error.
+  // Cart: most mutations of one buyer in flight in this process, and how long one waits for the buyer's lock (then 503 + Retry-After).
+  CART_USER_MAX_INFLIGHT: Joi.number().integer().min(1).max(20).default(3),
+  CART_LOCK_TIMEOUT_MS: Joi.number().integer().min(100).max(30000).default(2000),
   OAUTH_MAX_INFLIGHT: Joi.number().integer().min(1).max(1000).default(50),
   // Unset or 0: trust no proxy, so X-Forwarded-For is ignored. See apps/api/.env.example for the topologies.
   TRUST_PROXY: trustProxy.optional(),

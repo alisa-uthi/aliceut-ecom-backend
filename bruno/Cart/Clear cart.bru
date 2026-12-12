@@ -1,0 +1,23 @@
+meta {
+  name: Clear cart
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}{{apiPrefix}}/cart
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  DELETE /cart (BUYER). Idempotent: 204 even when the cart is empty or does not exist yet.
+}

@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AddCartItemDto": {
+        "properties": {
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "description": "The amount ADDED; an offer already in the cart is incremented, not replaced",
+            "example": 1,
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offerId",
+          "quantity"
+        ],
+        "type": "object"
+      },
       "AuthSessionDto": {
         "properties": {
           "accessToken": {
@@ -61,6 +81,406 @@
           "roles",
           "emailVerified",
           "accountType"
+        ],
+        "type": "object"
+      },
+      "CappedItemDto": {
+        "properties": {
+          "appliedQty": {
+            "example": 3,
+            "type": "integer"
+          },
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "requestedQty": {
+            "example": 5,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offerId",
+          "productTitle",
+          "requestedQty",
+          "appliedQty"
+        ],
+        "type": "object"
+      },
+      "CartConstantTotalDto": {
+        "properties": {
+          "displayAmount": {
+            "example": "0.00",
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayAmount",
+          "displayCurrency"
+        ],
+        "type": "object"
+      },
+      "CartDto": {
+        "properties": {
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "grandTotal": {
+            "$ref": "#/components/schemas/CartTotalDto"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/CartGroupDto"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "itemSubtotal": {
+            "$ref": "#/components/schemas/CartTotalDto"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CartItemDto"
+            },
+            "type": "array"
+          },
+          "shippingTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CartConstantTotalDto"
+              }
+            ],
+            "description": "Structural zero in V1"
+          },
+          "taxTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CartConstantTotalDto"
+              }
+            ],
+            "description": "Structural zero in V1"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "displayCurrency",
+          "items",
+          "groups",
+          "itemSubtotal",
+          "shippingTotal",
+          "taxTotal",
+          "grandTotal",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CartEffectivePriceDto": {
+        "properties": {
+          "amount": {
+            "description": "Unit price in the offer's currency, at that currency's minor-unit scale",
+            "example": "99.99",
+            "type": "string"
+          },
+          "currency": {
+            "example": "USD",
+            "type": "string"
+          },
+          "displayAmount": {
+            "description": "Null only when no FX row exists for the pair",
+            "example": "3440.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "fxAsOf": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxRate": {
+            "example": "34.40000000",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxStale": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "priceType": {
+            "enum": [
+              "LIST",
+              "SALE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "priceType",
+          "displayAmount",
+          "displayCurrency",
+          "fxRate",
+          "fxAsOf",
+          "fxStale"
+        ],
+        "type": "object"
+      },
+      "CartGroupDto": {
+        "properties": {
+          "cartItemIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "example": "USD",
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "displaySubtotal": {
+            "description": "Null when no FX row exists for the pair",
+            "example": "6880.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxAsOf": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxStale": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "sellerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "subtotal": {
+            "description": "Sum of the group's line totals in the group's own currency",
+            "example": "199.98",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sellerId",
+          "sellerName",
+          "currency",
+          "cartItemIds",
+          "subtotal",
+          "displaySubtotal",
+          "displayCurrency",
+          "fxAsOf",
+          "fxStale"
+        ],
+        "type": "object"
+      },
+      "CartItemDto": {
+        "properties": {
+          "availableQty": {
+            "description": "on_hand - reserved; 0 when the offer has no stock row",
+            "example": 10,
+            "type": "integer"
+          },
+          "effectivePrice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CartEffectivePriceDto"
+              }
+            ],
+            "description": "Null only when the offer has no live price",
+            "nullable": true,
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lineTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CartLineTotalDto"
+              }
+            ],
+            "description": "unitPrice x quantity, computed on the server",
+            "nullable": true,
+            "type": "object"
+          },
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "offerStatus": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "REMOVED",
+              "FLAGGED"
+            ],
+            "type": "string"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "quantity": {
+            "example": 2,
+            "type": "integer"
+          },
+          "sellerId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "sellerName": {
+            "description": "Null when the seller is not eligible",
+            "nullable": true,
+            "type": "string"
+          },
+          "stale": {
+            "description": "True when the line cannot be bought: shown as \"Unavailable\", excluded from groups and totals, skipped by checkout",
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "enum": [
+              "OFFER_INACTIVE",
+              "OFFER_REMOVED",
+              "OFFER_FLAGGED",
+              "SELLER_INELIGIBLE",
+              "NO_PRICE"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "variantLabel": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "offerId",
+          "productTitle",
+          "variantLabel",
+          "sellerId",
+          "sellerName",
+          "quantity",
+          "effectivePrice",
+          "lineTotal",
+          "availableQty",
+          "offerStatus",
+          "stale",
+          "unavailableReason"
+        ],
+        "type": "object"
+      },
+      "CartLineTotalDto": {
+        "properties": {
+          "amount": {
+            "example": "199.98",
+            "type": "string"
+          },
+          "currency": {
+            "example": "USD",
+            "type": "string"
+          },
+          "displayAmount": {
+            "example": "6880.00",
+            "nullable": true,
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "fxAsOf": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxStale": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "displayAmount",
+          "displayCurrency",
+          "fxAsOf",
+          "fxStale"
+        ],
+        "type": "object"
+      },
+      "CartResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CartDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "CartTotalDto": {
+        "properties": {
+          "complete": {
+            "description": "False when a group could not be converted: the amount then covers only the convertible groups",
+            "type": "boolean"
+          },
+          "displayAmount": {
+            "example": "6880.00",
+            "type": "string"
+          },
+          "displayCurrency": {
+            "example": "THB",
+            "type": "string"
+          },
+          "fxAsOf": {
+            "description": "The oldest rate timestamp among the constituent groups",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "fxStale": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "displayAmount",
+          "displayCurrency",
+          "fxAsOf",
+          "fxStale",
+          "complete"
         ],
         "type": "object"
       },
@@ -563,6 +983,25 @@
         ],
         "type": "object"
       },
+      "GuestItemDto": {
+        "properties": {
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "example": 1,
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offerId",
+          "quantity"
+        ],
+        "type": "object"
+      },
       "HealthDataDto": {
         "properties": {
           "checks": {
@@ -798,6 +1237,75 @@
           "fxRate",
           "fxAsOf",
           "fxStale"
+        ],
+        "type": "object"
+      },
+      "MergeCartDto": {
+        "properties": {
+          "guestItems": {
+            "description": "The guest localStorage cart. An empty list is a valid no-op.",
+            "items": {
+              "$ref": "#/components/schemas/GuestItemDto"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "guestItems"
+        ],
+        "type": "object"
+      },
+      "MergeDataDto": {
+        "properties": {
+          "cart": {
+            "$ref": "#/components/schemas/CartDto"
+          },
+          "mergeReport": {
+            "$ref": "#/components/schemas/MergeReportDto"
+          }
+        },
+        "required": [
+          "cart",
+          "mergeReport"
+        ],
+        "type": "object"
+      },
+      "MergeReportDto": {
+        "properties": {
+          "addedCount": {
+            "description": "Guest offers that were not in the cart and now are",
+            "example": 2,
+            "type": "integer"
+          },
+          "cappedItems": {
+            "items": {
+              "$ref": "#/components/schemas/CappedItemDto"
+            },
+            "type": "array"
+          },
+          "skippedItems": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "addedCount",
+          "cappedItems",
+          "skippedItems"
+        ],
+        "type": "object"
+      },
+      "MergeResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MergeDataDto"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -1188,6 +1696,48 @@
         },
         "required": [
           "sessionsRevoked"
+        ],
+        "type": "object"
+      },
+      "SkippedItemDto": {
+        "properties": {
+          "offerId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "productTitle": {
+            "description": "Null when the offer does not exist",
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "OFFER_UNAVAILABLE",
+              "OUT_OF_STOCK",
+              "CART_LIMIT_REACHED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "offerId",
+          "productTitle",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "UpdateCartItemDto": {
+        "properties": {
+          "quantity": {
+            "description": "The absolute new quantity, not a delta",
+            "example": 3,
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quantity"
         ],
         "type": "object"
       },
@@ -1958,6 +2508,535 @@
         "summary": "Verify an email address",
         "tags": [
           "Auth"
+        ]
+      }
+    },
+    "/api/v1/cart": {
+      "delete": {
+        "description": "BUYER. Idempotent: an empty or absent cart is still 204.",
+        "operationId": "Cart_clearCart",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "A mutation could not get the buyer's lock in time, or the buyer has too many in flight: retry after `Retry-After` seconds"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clear the cart",
+        "tags": [
+          "Cart"
+        ]
+      },
+      "get": {
+        "description": "BUYER. Prices are resolved live (SALE if live, else LIST) and never stored. Unavailable lines are flagged `stale`, not dropped.",
+        "operationId": "Cart_getCart",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Read only when the buyer has no preferred currency (the \"Auto\" setting, ADR-0011)",
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "A mutation could not get the buyer's lock in time, or the buyer has too many in flight: retry after `Retry-After` seconds"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the cart",
+        "tags": [
+          "Cart"
+        ]
+      }
+    },
+    "/api/v1/cart/items": {
+      "post": {
+        "description": "BUYER. `quantity` is ADDED to the stored quantity of an offer already in the cart. Returns the whole updated cart.",
+        "operationId": "Cart_addItem",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Read only when the buyer has no preferred currency (the \"Auto\" setting, ADR-0011)",
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCartItemDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Invalid offerId or quantity"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "OFFER_NOT_FOUND: the offer does not exist, is not ACTIVE, has no live price or its seller is not eligible"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "INSUFFICIENT_STOCK (the stored quantity is unchanged) or CART_LIMIT_REACHED (50 distinct offers)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "A mutation could not get the buyer's lock in time, or the buyer has too many in flight: retry after `Retry-After` seconds"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add an item",
+        "tags": [
+          "Cart"
+        ]
+      }
+    },
+    "/api/v1/cart/items/{cartItemId}": {
+      "delete": {
+        "description": "BUYER. 404 when the item is absent or in another buyer's cart.",
+        "operationId": "Cart_removeItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cartItemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "CART_ITEM_NOT_FOUND"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "A mutation could not get the buyer's lock in time, or the buyer has too many in flight: retry after `Retry-After` seconds"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove an item",
+        "tags": [
+          "Cart"
+        ]
+      },
+      "patch": {
+        "description": "BUYER. `quantity` is the absolute new value. Returns the whole updated cart.",
+        "operationId": "Cart_updateItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cartItemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Read only when the buyer has no preferred currency (the \"Auto\" setting, ADR-0011)",
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCartItemDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Invalid quantity"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "CART_ITEM_NOT_FOUND: no such item, or it is in another buyer's cart"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "INSUFFICIENT_STOCK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "A mutation could not get the buyer's lock in time, or the buyer has too many in flight: retry after `Retry-After` seconds"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set an item quantity",
+        "tags": [
+          "Cart"
+        ]
+      }
+    },
+    "/api/v1/cart/merge": {
+      "post": {
+        "description": "BUYER. Quantities are summed per offer and capped at live stock; the server quantity is never lowered. Every guest item that did not arrive at its requested quantity is in `mergeReport`. Not idempotent by replay: a second identical call sums again (see api-design/cart.md); the client clears its guest cart after a 200.",
+        "operationId": "Cart_mergeCart",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Read only when the buyer has no preferred currency (the \"Auto\" setting, ADR-0011)",
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeCartDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "More than 50 guest items, a non-UUID offerId, or a quantity that is not a positive integer"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "A mutation could not get the buyer's lock in time, or the buyer has too many in flight: retry after `Retry-After` seconds"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Merge the guest cart",
+        "tags": [
+          "Cart"
         ]
       }
     },

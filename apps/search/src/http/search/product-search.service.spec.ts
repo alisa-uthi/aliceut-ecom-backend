@@ -47,7 +47,7 @@ function setup(hits: ProductHit[], rates: Record<string, DisplayRate> = {}, aggr
     const rate = rates[`${native}>${display}`] ?? (native === display ? SAME : undefined);
     return rate === undefined ? Promise.reject(new Error(`no rate ${native}>${display}`)) : Promise.resolve(rate);
   });
-  const service = new ProductSearchService(client, { getDisplayRate });
+  const service = new ProductSearchService(client, { getDisplayRate, getDisplayRates: jest.fn(() => Promise.reject(new Error('not used by this service'))) });
   return { service, requests, getDisplayRate };
 }
 

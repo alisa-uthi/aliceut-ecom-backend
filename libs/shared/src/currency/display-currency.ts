@@ -1,4 +1,5 @@
 /** The currencies buyers may be shown (the seller-price allowlist, ADR-0019). */
+export const SUPPORTED_DISPLAY_CURRENCIES: readonly string[] = ['USD', 'THB', 'JPY', 'SGD'];
 export const AUTO_FALLBACK_CURRENCY = 'USD';
 
 const CURRENCY_BY_REGION: Readonly<Record<string, string>> = { US: 'USD', TH: 'THB', JP: 'JPY', SG: 'SGD' };

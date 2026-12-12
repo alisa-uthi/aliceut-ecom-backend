@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
 
-import type { DisplayRate } from '@lib/contracts';
+import type { DisplayRate, DisplayRates } from '@lib/contracts';
 
 import { PRICING_CLOCK, PRICING_OPTIONS, type PricingClock, type PricingOptions } from '../../config/pricing.options';
 import { CurrencyNotSupportedError, CurrencyScaleUnavailableError } from '../../domain/errors/pricing-errors';
@@ -10,6 +10,13 @@ import { PRICING_REPOSITORY, type IPricingRepository } from '../../domain/reposi
 export class GetDisplayRateQuery {
   constructor(
     public readonly nativeCurrency: string,
+    public readonly displayCurrency: string,
+  ) {}
+}
+
+export class GetDisplayRatesQuery {
+  constructor(
+    public readonly nativeCurrencies: readonly string[],
     public readonly displayCurrency: string,
   ) {}
 }
@@ -23,6 +30,36 @@ export class GetDisplayRateHandler {
     @Inject(PRICING_OPTIONS) private readonly options: PricingOptions,
     @Inject(PRICING_CLOCK) private readonly clock: PricingClock,
   ) {}
+
+  /** The batch form: same per-pair rules as `execute`, one currency read and one FX read for all pairs. */
+  async executeMany(query: GetDisplayRatesQuery): Promise<DisplayRates> {
+    const natives = [...new Set(query.nativeCurrencies)];
+    const currencies = await this.repository.findCurrencies([...new Set([...natives, query.displayCurrency])]);
+    const display = currencies.find((c) => c.code === query.displayCurrency);
+    if (display === undefined || !display.isSellerPriceAllowed) {
+      throw new CurrencyNotSupportedError(query.displayCurrency);
+    }
+    const converting = natives.filter((n) => n !== query.displayCurrency);
+    const fx = await this.repository.findFxRatesToQuote(converting, query.displayCurrency);
+    const staleAfterMs = this.options.fxStaleAfterHours * MS_PER_HOUR;
+    const rates = new Map<string, DisplayRate>();
+    for (const code of natives) {
+      const native = currencies.find((c) => c.code === code);
+      if (native === undefined) {
+        throw new CurrencyScaleUnavailableError(code);
+      }
+      const scales = { nativeScale: native.minorUnitScale, displayScale: display.minorUnitScale };
+      const row = code === query.displayCurrency ? undefined : fx.get(code);
+      if (code === query.displayCurrency) {
+        rates.set(code, { ...scales, fxRate: null, fxAsOf: null, fxStale: false });
+      } else if (row === undefined) {
+        rates.set(code, { ...scales, fxRate: null, fxAsOf: null, fxStale: null });
+      } else {
+        rates.set(code, { ...scales, fxRate: new Decimal(row.rate).toFixed(8), fxAsOf: row.asOf, fxStale: this.clock().getTime() - row.asOf.getTime() > staleAfterMs });
+      }
+    }
+    return { displayScale: display.minorUnitScale, rates };
+  }
 
   async execute(query: GetDisplayRateQuery): Promise<DisplayRate> {
     const currencies = await this.repository.findCurrencies([query.nativeCurrency, query.displayCurrency]);

@@ -36,6 +36,17 @@ export interface OfferRecord {
   status: string;
 }
 
+/** One offer with the product title and variant attributes of its own product, in any offer status (cart lines). */
+export interface OfferSummaryRecord {
+  id: string;
+  sellerProfileId: string;
+  nativeCurrencyCode: string;
+  status: string;
+  productTitle: string;
+  productStatus: string;
+  variantAttributes: Record<string, unknown> | null;
+}
+
 /** Reads of the catalog schema only. No other module's table is touched here; prices, sellers and stock come through libs/contracts. */
 export interface ICatalogRepository {
   /** Every category, ordered by parent (roots first) then name. */
@@ -50,6 +61,8 @@ export interface ICatalogRepository {
   findImages(productId: string): Promise<ImageRecord[]>;
   /** ACTIVE offers only, ordered by id. */
   findActiveOffers(productId: string): Promise<OfferRecord[]>;
+  /** The offers that exist among `offerIds`, whatever their status. An unknown id is simply absent. */
+  findOfferSummaries(offerIds: readonly string[]): Promise<OfferSummaryRecord[]>;
 }
 
 export const CATALOG_REPOSITORY = Symbol('ICatalogRepository');
