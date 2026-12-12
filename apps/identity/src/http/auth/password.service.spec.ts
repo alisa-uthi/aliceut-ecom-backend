@@ -64,4 +64,43 @@ describe('PasswordService', () => {
     expect((overflow as ServiceBusyError).retryAfterSeconds).toBeGreaterThan(0);
     await Promise.all([running, queued]);
   });
+
+  describe('separate registration lane', () => {
+    const LANES = { hashConcurrency: 2, hashQueueLimit: 32, registerHashConcurrency: 1, registerHashQueueLimit: 1 } as IdentityOptions;
+
+    it('should answer 503 busy on a full REGISTRATION queue (1 running, 1 queued, the third refused) with a Retry-After', async () => {
+      const service = new PasswordService(LANES);
+
+      const first = service.hash('Passw0rd-one');
+      const second = service.hash('Passw0rd-two');
+      const overflow = await service.hash('Passw0rd-three').catch((e: unknown) => e);
+
+      expect(overflow).toBeInstanceOf(ServiceBusyError);
+      expect((overflow as ServiceBusyError).retryAfterSeconds).toBeGreaterThan(0);
+      await Promise.all([first, second]);
+    });
+
+    it('should NOT delay a login verification behind a saturated registration lane', async () => {
+      const service = new PasswordService(LANES);
+      const stored = await service.hash('Correct-Horse-1');
+      const flood = [service.hash('Passw0rd-a'), service.hash('Passw0rd-b')];
+      const overflow = await service.hash('Passw0rd-c').catch((e: unknown) => e);
+      expect(overflow).toBeInstanceOf(ServiceBusyError);
+
+      // Registration lane is full; a login verify still gets a login slot and succeeds (it is not refused as busy).
+      await expect(service.verify(stored, 'Correct-Horse-1')).resolves.toBe(true);
+      await Promise.all(flood);
+    });
+
+    it('should not let a login flood starve registration either (independent lanes)', async () => {
+      const service = new PasswordService({ ...LANES, hashConcurrency: 1, hashQueueLimit: 0 });
+      const stored = await service.hash('Correct-Horse-1');
+      const loginRunning = service.verify(stored, 'x');
+      const loginRefused = await service.verify(stored, 'y').catch((e: unknown) => e);
+
+      expect(loginRefused).toBeInstanceOf(ServiceBusyError);
+      await expect(service.hash('Passw0rd-reg')).resolves.toMatch(/^\$argon2id\$/);
+      await loginRunning;
+    });
+  });
 });

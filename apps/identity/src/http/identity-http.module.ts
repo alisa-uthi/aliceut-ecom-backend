@@ -1,7 +1,7 @@
 import { Module, type DynamicModule, type MiddlewareConsumer, type NestModule, type Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { MetricsModule } from '@lib/platform';
+import { MetricsModule, PlatformModule } from '@lib/platform';
 import { RateLimitModule } from '@lib/platform/redis';
 import { parseAllowedOrigins } from '@lib/shared';
 
@@ -10,10 +10,15 @@ import { AuthService } from './auth/auth.service';
 import { CookieOriginGuard } from './auth/cookie-origin.guard';
 import { LoginThrottle } from './auth/login-throttle';
 import { noStore } from './auth/no-store.middleware';
+import { OAuthStore } from './auth/oauth-store';
+import { createPassportStrategy } from './auth/oauth-strategies';
+import { OAuthService, type OAuthStrategyFactory } from './auth/oauth.service';
 import { PasswordService } from './auth/password.service';
+import { RegistrationService } from './auth/registration.service';
 import { RevocationBumper } from './auth/revocation-bumper';
 import { TokenService } from './auth/token.service';
-import { IDENTITY_CLOCK, IDENTITY_OPTIONS, type IdentityOptions } from '../config/identity.options';
+import { IDENTITY_CLOCK, IDENTITY_OPTIONS, OAUTH_CONFIG, OAUTH_STRATEGY_FACTORY, type IdentityOptions } from '../config/identity.options';
+import { buildOAuthConfig } from '../config/oauth-config';
 import { IDENTITY_REPOSITORY } from '../domain/repositories/identity.repository.interface';
 import { IdentityTypeOrmRepository } from '../persistence/identity.typeorm-repository';
 
@@ -30,10 +35,14 @@ export class IdentityHttpModule implements NestModule {
     consumer.apply(noStore).forRoutes(AuthController);
   }
 
-  static register(options: { providers: Array<Type<unknown> | DynamicModule> }): DynamicModule {
+  /**
+   * `oauthStrategyFactory` exists so an integration test can drive the real Passport strategies with their two network calls
+   * replaced; production never passes it.
+   */
+  static register(options: { providers: Array<Type<unknown> | DynamicModule>; oauthStrategyFactory?: OAuthStrategyFactory }): DynamicModule {
     return {
       module: IdentityHttpModule,
-      imports: [RateLimitModule, MetricsModule, ...options.providers],
+      imports: [RateLimitModule, MetricsModule, PlatformModule, ...options.providers],
       controllers: [AuthController],
       providers: [
         { provide: IDENTITY_REPOSITORY, useClass: IdentityTypeOrmRepository },
@@ -48,9 +57,19 @@ export class IdentityHttpModule implements NestModule {
             loginGlobalPerMinute: config.get<number>('AUTH_LOGIN_GLOBAL_PER_MINUTE') ?? 600,
             revocationRetryDelayMs: 50,
             allowedOrigins: parseAllowedOrigins(config.get<string>('ALLOWED_ORIGINS') ?? ''),
+            registerHashConcurrency: config.get<number>('AUTH_REGISTER_HASH_CONCURRENCY') ?? 1,
+            registerHashQueueLimit: config.get<number>('AUTH_REGISTER_HASH_QUEUE_LIMIT') ?? 8,
+            registerGlobalPerMinute: config.get<number>('AUTH_REGISTER_GLOBAL_PER_MINUTE') ?? 120,
+            oauthMaxInflight: config.get<number>('OAUTH_MAX_INFLIGHT') ?? 50,
+            secureCookies: config.get<string>('NODE_ENV') === 'production' || (config.get<string>('NODE_ENV') !== 'development' && config.get<string>('NODE_ENV') !== 'test'),
           }),
         },
         { provide: IDENTITY_CLOCK, useValue: (): Date => new Date() },
+        { provide: OAUTH_CONFIG, inject: [ConfigService], useFactory: buildOAuthConfig },
+        { provide: OAUTH_STRATEGY_FACTORY, useValue: options.oauthStrategyFactory ?? createPassportStrategy },
+        OAuthStore,
+        OAuthService,
+        RegistrationService,
         CookieOriginGuard,
         LoginThrottle,
         RevocationBumper,

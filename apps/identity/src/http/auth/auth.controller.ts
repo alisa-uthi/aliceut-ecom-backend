@@ -1,5 +1,19 @@
-import { Body, Controller, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiForbiddenResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTooManyRequestsResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiFoundResponse,
+  ApiNoContentResponse,
+  ApiAcceptedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 
 import { RateLimit } from '@lib/platform/redis';
@@ -7,9 +21,23 @@ import { ApiModuleTag, CurrentUser, ErrorEnvelopeDto, SkipJwtAuth, UnauthorizedE
 
 import { AuthService, type DeviceMetadata, type IssuedSession } from './auth.service';
 import { CookieOriginGuard } from './cookie-origin.guard';
-import { clearRefreshCookieOptions, readCookie, REFRESH_COOKIE_NAME, refreshCookieOptions } from './cookies';
-import { AuthSessionDto, LoginDto, LogoutAllResponseDto } from './dto/auth.dto';
-import { DEFAULT_RATE_LIMIT, IDENTITY_OPTIONS, LOGIN_RATE_LIMIT, type IdentityOptions } from '../../config/identity.options';
+import { clearOauthStateCookieOptions, clearRefreshCookieOptions, oauthStateCookieOptions, readCookie, REFRESH_COOKIE_NAME, refreshCookieOptions } from './cookies';
+import { AuthSessionDto, LoginDto, LogoutAllResponseDto, MessageResponseDto, OAuthExchangeDto, RegisterDto, VerifyEmailDto } from './dto/auth.dto';
+import { OAuthService, type OAuthRedirect } from './oauth.service';
+import { RegistrationService } from './registration.service';
+import {
+  DEFAULT_RATE_LIMIT,
+  IDENTITY_OPTIONS,
+  LOGIN_RATE_LIMIT,
+  OAUTH_CALLBACK_RATE_LIMIT,
+  OAUTH_EXCHANGE_RATE_LIMIT,
+  OAUTH_INITIATE_RATE_LIMIT,
+  REGISTER_RATE_LIMIT,
+  RESEND_IP_RATE_LIMIT,
+  VERIFY_EMAIL_RATE_LIMIT,
+  type IdentityOptions,
+} from '../../config/identity.options';
+import { oauthStateCookieName, type OAuthProvider } from '../../domain/oauth';
 
 const deviceOf = (req: Request): DeviceMetadata => ({ userAgent: req.get('user-agent') ?? '', ip: req.ip ?? '' });
 
@@ -19,12 +47,150 @@ const deviceOf = (req: Request): DeviceMetadata => ({ userAgent: req.get('user-a
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly registration: RegistrationService,
+    private readonly oauth: OAuthService,
     @Inject(IDENTITY_OPTIONS) private readonly options: IdentityOptions,
   ) {}
 
   private setSession(res: Response, session: IssuedSession): AuthSessionDto {
     res.cookie(REFRESH_COOKIE_NAME, session.refreshToken, refreshCookieOptions(this.options.refreshTtlSeconds));
     return session.body;
+  }
+
+  @Post('register')
+  @HttpCode(201)
+  @SkipJwtAuth()
+  @RateLimit(REGISTER_RATE_LIMIT)
+  @ApiOperation({
+    summary: 'Register a buyer account and open a session',
+    description:
+      'PUBLIC. 5 attempts per IP per 15 minutes. Password: 8-128 characters with at least one letter and one number. Creates the BUYER account (email unverified), a single-use verification token and a session in one transaction, ' +
+      'and queues the verification email through the outbox (never sent inline). Returns { accessToken, user } at the top level (ADR-0001) and sets the refreshToken HttpOnly cookie. 409 when the email is already registered.',
+  })
+  @ApiBody({ type: RegisterDto })
+  @ApiCreatedResponse({ type: AuthSessionDto, description: 'Sets Set-Cookie: refreshToken=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800' })
+  @ApiBadRequestResponse({ type: ErrorEnvelopeDto, description: 'Validation failed' })
+  @ApiConflictResponse({ type: ErrorEnvelopeDto, description: 'Email already registered' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async register(@Body() dto: RegisterDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthSessionDto> {
+    return this.setSession(res, await this.registration.register(dto, deviceOf(req)));
+  }
+
+  @Post('verify-email')
+  @HttpCode(200)
+  @SkipJwtAuth()
+  @RateLimit(VERIFY_EMAIL_RATE_LIMIT)
+  @ApiOperation({ summary: 'Verify an email address', description: 'PUBLIC. Consumes the single-use, 24 hour token. 400 for an unknown, expired or already-used token (one answer), 409 when the account is already verified.' })
+  @ApiBody({ type: VerifyEmailDto })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiBadRequestResponse({ type: ErrorEnvelopeDto, description: 'Invalid or expired token' })
+  @ApiConflictResponse({ type: ErrorEnvelopeDto, description: 'Email already verified' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async verifyEmail(@Body() dto: VerifyEmailDto): Promise<MessageResponseDto> {
+    await this.registration.verifyEmail(dto.token);
+    return { data: { message: 'Email verified' } };
+  }
+
+  @Post('resend-verification')
+  @HttpCode(202)
+  @RateLimit(RESEND_IP_RATE_LIMIT)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Re-send the verification email',
+    description:
+      'JWT. 3 per hour per authenticated user. Takes no body. The previous token stops working. The email is queued through the outbox; the variant follows the account (BUYER when it holds BUYER, otherwise SELLER, ADR-0015).',
+  })
+  @ApiAcceptedResponse({ type: MessageResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorEnvelopeDto })
+  @ApiConflictResponse({ type: ErrorEnvelopeDto, description: 'Email already verified' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async resendVerification(@CurrentUser('sub') userId: string): Promise<MessageResponseDto> {
+    await this.registration.resendVerification(userId);
+    return { data: { message: 'Verification email queued' } };
+  }
+
+  /**
+   * The OAuth 302s carry a one-time code or a state in their URL, so the response must not be cached, and the next navigation
+   * (the buyer app, or the provider) must not receive this URL as a Referer.
+   */
+  private redirect(res: Response, provider: OAuthProvider, path: string, result: OAuthRedirect, clearState: boolean): void {
+    const secure = this.options.secureCookies;
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    if (result.setStateCookie !== undefined) {
+      res.cookie(result.setStateCookie.name, result.setStateCookie.value, oauthStateCookieOptions(result.setStateCookie.path, result.setStateCookie.maxAgeSeconds, secure));
+    }
+    if (clearState) {
+      res.clearCookie(oauthStateCookieName(provider, secure), clearOauthStateCookieOptions(path, secure));
+    }
+    res.redirect(302, result.location);
+  }
+
+  @Get('google')
+  @SkipJwtAuth()
+  @RateLimit(OAUTH_INITIATE_RATE_LIMIT)
+  @ApiOperation({ summary: 'Start Google sign-in (buyer only)', description: 'PUBLIC. 20 per IP per minute. Requires ?code_challenge=<base64url SHA-256 of a verifier the SPA keeps> (43 characters); without it, or when Google is not configured, 302 to the buyer app with ?error=oauth_error. 302 to the Google consent screen with a signed, single-use state bound to this browser by a cookie.' })
+  @ApiFoundResponse({ description: 'Redirect to Google, or to the buyer app with ?error=oauth_error when Google is not configured' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async google(@Req() req: Request, @Res() res: Response): Promise<void> {
+    this.redirect(res, 'GOOGLE', this.oauth.callbackPath('GOOGLE'), await this.oauth.begin('GOOGLE', req), false);
+  }
+
+  @Get('google/callback')
+  @SkipJwtAuth()
+  @RateLimit(OAUTH_CALLBACK_RATE_LIMIT)
+  @ApiOperation({
+    summary: 'Google sign-in callback',
+    description:
+      'PUBLIC. Validates the state, links or creates the buyer account and 302s to ${BUYER_APP_URL}/auth/callback?code=<one-time code> (60 seconds, single use), or ?error=oauth_state_invalid | oauth_error | oauth_email_missing | oauth_account_exists. No token is ever in the URL.',
+  })
+  @ApiFoundResponse({ description: 'Redirect to the buyer app' })
+  async googleCallback(@Req() req: Request, @Res() res: Response): Promise<void> {
+    this.redirect(res, 'GOOGLE', this.oauth.callbackPath('GOOGLE'), await this.oauth.complete('GOOGLE', req, readCookie(req.headers.cookie, oauthStateCookieName('GOOGLE', this.options.secureCookies))), true);
+  }
+
+  @Get('facebook')
+  @SkipJwtAuth()
+  @RateLimit(OAUTH_INITIATE_RATE_LIMIT)
+  @ApiOperation({ summary: 'Start Facebook sign-in (buyer only)', description: 'PUBLIC. 20 per IP per minute. Same flow and the same required ?code_challenge as Google.' })
+  @ApiFoundResponse({ description: 'Redirect to Facebook, or to the buyer app with ?error=oauth_error when Facebook is not configured' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async facebook(@Req() req: Request, @Res() res: Response): Promise<void> {
+    this.redirect(res, 'FACEBOOK', this.oauth.callbackPath('FACEBOOK'), await this.oauth.begin('FACEBOOK', req), false);
+  }
+
+  @Get('facebook/callback')
+  @SkipJwtAuth()
+  @RateLimit(OAUTH_CALLBACK_RATE_LIMIT)
+  @ApiOperation({
+    summary: 'Facebook sign-in callback',
+    description: 'PUBLIC. Same one-time-code flow as Google. A Facebook profile without an email redirects with ?error=oauth_email_missing and creates nothing.',
+  })
+  @ApiFoundResponse({ description: 'Redirect to the buyer app' })
+  async facebookCallback(@Req() req: Request, @Res() res: Response): Promise<void> {
+    this.redirect(res, 'FACEBOOK', this.oauth.callbackPath('FACEBOOK'), await this.oauth.complete('FACEBOOK', req, readCookie(req.headers.cookie, oauthStateCookieName('FACEBOOK', this.options.secureCookies))), true);
+  }
+
+  @Post('oauth/exchange')
+  @HttpCode(200)
+  @SkipJwtAuth()
+  @UseGuards(CookieOriginGuard)
+  @RateLimit(OAUTH_EXCHANGE_RATE_LIMIT)
+  @ApiOperation({
+    summary: 'Exchange the one-time OAuth code for a session',
+    description:
+      'PUBLIC, from an allowed origin (an Origin header outside ALLOWED_ORIGINS is 403). Requires the code_verifier whose SHA-256 the SPA sent as code_challenge when it started the flow. The code is single use and lives 60 seconds; it is spent (GETDEL) before the verifier is checked, so a wrong verifier burns the code. 401 for an unknown, expired, already-used or wrongly-bound code (one answer). ' +
+      'Returns { accessToken, user } at the top level and sets the refreshToken HttpOnly cookie.',
+  })
+  @ApiBody({ type: OAuthExchangeDto })
+  @ApiOkResponse({ type: AuthSessionDto, description: 'Sets Set-Cookie: refreshToken=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800' })
+  @ApiBadRequestResponse({ type: ErrorEnvelopeDto })
+  @ApiUnauthorizedResponse({ type: ErrorEnvelopeDto, description: 'Invalid or expired authorization code' })
+  @ApiForbiddenResponse({ type: ErrorEnvelopeDto, description: 'Origin not allowed' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async exchange(@Body() dto: OAuthExchangeDto, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthSessionDto> {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    return this.setSession(res, await this.auth.exchangeOauthCode(dto.code, dto.codeVerifier, deviceOf(req)));
   }
 
   @Post('login')

@@ -1,0 +1,22 @@
+meta {
+  name: OAuth Google (open in a browser)
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/auth/google?code_challenge={{codeChallenge}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 302
+}
+
+docs {
+  GET /auth/google?code_challenge=<base64url SHA-256 of your code_verifier, 43 characters> (PUBLIC, 20 per IP per minute). Buyer only, no portal parameter. Without a valid code_challenge the route redirects with ?error=oauth_error.
+  Make a verifier and its challenge once: node -e "const v=require('crypto').randomBytes(48).toString('base64url');console.log(v,require('crypto').createHash('sha256').update(v).digest('base64url'))" (verifier, then challenge); put them in codeVerifier and codeChallenge. 302 to the Google consent screen and sets the __Secure-oauth_state_google cookie (HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/google/callback; 5 minutes; the plain oauth_state_google name outside production).
+  Run this from a browser, not Bruno: the callback must see the same browser's state cookie. The callback redirects to ${BUYER_APP_URL}/auth/callback?code=<one-time code> (or ?error=oauth_state_invalid | oauth_error | oauth_email_missing | oauth_account_exists).
+  Without GOOGLE_CLIENT_ID/SECRET set to real values the route redirects with ?error=oauth_error. Facebook is the same at /auth/facebook.
+}

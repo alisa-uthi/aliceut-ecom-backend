@@ -41,3 +41,20 @@ export function readCookie(header: string | undefined, name: string): string | u
   }
   return undefined;
 }
+
+/**
+ * The OAuth state cookie: HttpOnly, SameSite=Lax (the provider's redirect back is a cross-site top-level GET, which Strict would
+ * not carry), scoped to the callback path taken from the configured callback URL, and to the state TTL. Secure (with the
+ * `__Secure-` name prefix, applied by the caller) in production; only development and test may drop it, so local Safari works.
+ */
+export interface OAuthStateCookieOptions {
+  httpOnly: true;
+  secure: boolean;
+  sameSite: 'lax';
+  path: string;
+  maxAge: number;
+}
+export function oauthStateCookieOptions(path: string, maxAgeSeconds: number, secure: boolean): OAuthStateCookieOptions {
+  return { httpOnly: true, secure, sameSite: 'lax', path, maxAge: maxAgeSeconds * 1000 };
+}
+export const clearOauthStateCookieOptions = (path: string, secure: boolean): Omit<OAuthStateCookieOptions, 'maxAge'> => ({ httpOnly: true, secure, sameSite: 'lax', path });

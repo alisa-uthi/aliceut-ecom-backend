@@ -5,11 +5,13 @@ import { UnauthorizedError } from '@lib/shared';
 
 import type { AuthSessionDto, LoginDto } from './dto/auth.dto';
 import { LoginThrottle } from './login-throttle';
+import { OAuthStore } from './oauth-store';
 import { PasswordService } from './password.service';
 import { RevocationBumper } from './revocation-bumper';
 import { TokenService } from './token.service';
 import { IDENTITY_CLOCK, type IdentityClock } from '../../config/identity.options';
 import { AccountSuspendedError, PortalMismatchError } from '../../domain/errors/identity-errors';
+import { isWellFormedOAuthCode, isWellFormedVerifier, verifierMatches } from '../../domain/oauth';
 import { canEnterPortal } from '../../domain/portal';
 import { hashRefreshToken, isWellFormedRefreshToken } from '../../domain/refresh-token';
 import { IDENTITY_REPOSITORY, type IIdentityRepository, type SellerStanding, type UserRecord } from '../../domain/repositories/identity.repository.interface';
@@ -28,6 +30,7 @@ export interface IssuedSession {
 
 export const INVALID_CREDENTIALS_MESSAGE = 'Invalid credentials';
 const INVALID_REFRESH_MESSAGE = 'Invalid refresh token';
+export const INVALID_OAUTH_CODE_MESSAGE = 'Invalid or expired authorization code';
 const MAX_USER_AGENT_LENGTH = 256;
 /** A rotation retried once when the account's roles changed between the pre-read and the lock. */
 const MAX_ROTATION_ATTEMPTS = 2;
@@ -53,6 +56,7 @@ export class AuthService {
     private readonly bumper: RevocationBumper,
     @Inject(SELLER_CLAIMS_READER) private readonly sellers: SellerClaimsReader,
     @Inject(IDENTITY_CLOCK) private readonly clock: IdentityClock,
+    private readonly oauthStore: OAuthStore,
   ) {}
 
   private metadata(device: DeviceMetadata): Record<string, string> {
@@ -82,12 +86,41 @@ export class AuthService {
       throw new PortalMismatchError(user.id, dto.portal);
     }
     // An unverified account signs in: the session is what makes the resend-verification route reachable (auth.md Registration).
+    return this.startSession(user, device);
+  }
+
+  /** Reads every external input first, then writes the session row last, so a failed read leaves no session behind. */
+  private async startSession(user: UserRecord, device: DeviceMetadata): Promise<IssuedSession> {
     const seller = await this.sellerStanding(user);
     const issuedAt = await this.tokens.nextIssuedAt(user.id);
     const accessToken = await this.tokens.signAccessToken(user, seller, issuedAt);
     const refresh = this.tokens.issueRefreshToken();
     await this.repository.createSession({ userId: user.id, tokenHash: refresh.hash, expiresAt: refresh.expiresAt, deviceMetadata: this.metadata(device), now: this.clock() });
     return { body: { accessToken, user: toUserDto(user) }, refreshToken: refresh.token };
+  }
+
+  /**
+   * api-design/auth.md "Exchange OAuth authorization code". GETDEL spends the code before any token exists, so a replay or a
+   * concurrent attempt finds nothing. Only THEN is the verifier compared with the challenge stored with the code, in constant
+   * time: a wrong verifier has already consumed the code, so someone who stole the code (a log, a Referer, a history entry) but
+   * not the verifier gets exactly one attempt and no oracle. The price is that a wrong attempt also burns the legitimate user's
+   * code (they sign in again); checking before spending would let a thief probe at will. Unknown, expired, spent, malformed,
+   * wrongly-bound and "the account is gone or no longer active" are ONE 401, so none of them tells an attacker whether a
+   * guessed code ever existed. This is the only place an OAuth session is issued.
+   */
+  async exchangeOauthCode(code: string, verifier: string, device: DeviceMetadata): Promise<IssuedSession> {
+    if (!isWellFormedOAuthCode(code) || !isWellFormedVerifier(verifier)) {
+      throw new UnauthorizedError(INVALID_OAUTH_CODE_MESSAGE);
+    }
+    const spent = await this.oauthStore.consumeCode(code);
+    if (spent === null || !verifierMatches(verifier, spent.challenge)) {
+      throw new UnauthorizedError(INVALID_OAUTH_CODE_MESSAGE);
+    }
+    const user = await this.repository.findUserById(spent.userId);
+    if (user === null || !isActive(user.status) || !user.roles.includes('BUYER')) {
+      throw new UnauthorizedError(INVALID_OAUTH_CODE_MESSAGE);
+    }
+    return this.startSession(user, device);
   }
 
   /**

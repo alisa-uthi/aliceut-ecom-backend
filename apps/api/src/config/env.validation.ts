@@ -36,6 +36,23 @@ const trustProxy = Joi.string()
   })
   .messages({ 'any.invalid': '{{#label}} must be a hop count (1-10) or a comma-separated list of proxy IPs or CIDR ranges; "true" is not allowed' });
 
+/**
+ * OAuth provider settings. Dev and test accept the compose placeholder (`change-me`): the routes then fail closed with the
+ * spec's `oauth_error`. Production refuses a placeholder and requires an https callback URL, so a real deployment cannot boot
+ * with sign-in silently dead.
+ */
+const oauthCredential = Joi.string().when('NODE_ENV', {
+  is: 'production',
+  then: Joi.string().invalid('change-me', 'changeme').min(8).required(),
+  otherwise: Joi.string().required(),
+});
+const oauthCallbackUrl = (path: string): Joi.Schema =>
+  Joi.when('NODE_ENV', {
+    is: 'production',
+    then: Joi.string().uri({ scheme: ['https'] }).required(),
+    otherwise: Joi.string().uri({ scheme: ['http', 'https'] }).default(`http://localhost:3000/api/v1/auth/${path}/callback`),
+  });
+
 /** Real file locations, relative to the repo root (development-flow Step 2): app file first, then root. */
 export const API_ENV_FILE_PATHS = ['apps/api/.env', '.env'];
 
@@ -97,20 +114,52 @@ export const apiEnvSchema = Joi.object({
   AUTH_HASH_QUEUE_LIMIT: Joi.number().integer().min(0).max(1000).default(32),
   // Login attempts per minute across every IP and account (a coarse flood ceiling, not the per-IP 10 per 15 min).
   AUTH_LOGIN_GLOBAL_PER_MINUTE: Joi.number().integer().min(1).default(600),
+  // Registration hashing has its own lane (64 MiB each) so a register flood cannot starve login; beyond the queue: 503 + Retry-After.
+  AUTH_REGISTER_HASH_CONCURRENCY: Joi.number().integer().min(1).max(8).default(1),
+  AUTH_REGISTER_HASH_QUEUE_LIMIT: Joi.number().integer().min(0).max(200).default(8),
+  // Registrations per minute across every IP (the per-IP 5 per 15 min is the primary limit).
+  AUTH_REGISTER_GLOBAL_PER_MINUTE: Joi.number().integer().min(1).default(120),
+  // Provider (Google/Facebook) calls in flight at once; beyond it a callback fails fast with oauth_error.
+  OAUTH_MAX_INFLIGHT: Joi.number().integer().min(1).max(1000).default(50),
   // Unset or 0: trust no proxy, so X-Forwarded-For is ignored. See apps/api/.env.example for the topologies.
   TRUST_PROXY: trustProxy.optional(),
   KAFKA_BROKERS: kafkaBrokers.required(),
   SCHEMA_REGISTRY_URL: Joi.string().uri().required(),
   ELASTICSEARCH_NODE: Joi.string().uri().required(),
-  GOOGLE_CLIENT_ID: Joi.string().required(),
-  GOOGLE_CLIENT_SECRET: Joi.string().required(),
-  FACEBOOK_APP_ID: Joi.string().required(),
-  FACEBOOK_APP_SECRET: Joi.string().required(),
-  ALLOWED_ORIGINS: Joi.string().default('http://localhost:4200,http://localhost:4201,http://localhost:4202'),
-  BUYER_APP_URL: Joi.string().uri().default('http://localhost:4200'),
+  GOOGLE_CLIENT_ID: oauthCredential,
+  GOOGLE_CLIENT_SECRET: oauthCredential,
+  GOOGLE_CALLBACK_URL: oauthCallbackUrl('google'),
+  FACEBOOK_APP_ID: oauthCredential,
+  FACEBOOK_APP_SECRET: oauthCredential,
+  FACEBOOK_CALLBACK_URL: oauthCallbackUrl('facebook'),
+  ALLOWED_ORIGINS: Joi.when('NODE_ENV', { is: 'production', then: Joi.string().required(), otherwise: Joi.string().default('http://localhost:4200,http://localhost:4201,http://localhost:4202') }),
+  BUYER_APP_URL: Joi.when('NODE_ENV', { is: 'production', then: Joi.string().uri().required(), otherwise: Joi.string().uri().default('http://localhost:4200') }),
   SELLER_APP_URL: Joi.string().uri().default('http://localhost:4201'),
   ADMIN_APP_URL: Joi.string().uri().default('http://localhost:4202'),
-}).or('REDIS_URL', 'REDIS_HOST');
+})
+  .or('REDIS_URL', 'REDIS_HOST')
+  .custom((env: Record<string, string | undefined>, helpers) => {
+    // Production: the buyer app is https, its origin is allowed to call the API, and no allowed origin is a local one.
+    if (env['NODE_ENV'] !== 'production') {
+      return env;
+    }
+    const origins = (env['ALLOWED_ORIGINS'] ?? '').split(',').map((o) => o.trim()).filter((o) => o !== '');
+    let buyerOrigin = '';
+    try {
+      const url = new URL(env['BUYER_APP_URL'] ?? '');
+      buyerOrigin = url.protocol === 'https:' ? url.origin : '';
+    } catch {
+      buyerOrigin = '';
+    }
+    if (buyerOrigin === '') {
+      return helpers.message({ custom: 'BUYER_APP_URL must be an https URL in production' });
+    }
+    if (!origins.includes(buyerOrigin)) {
+      return helpers.message({ custom: 'the origin of BUYER_APP_URL must be listed in ALLOWED_ORIGINS in production' });
+    }
+    const local = origins.find((o) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:|\/|$)/i.test(o));
+    return local === undefined ? env : helpers.message({ custom: 'ALLOWED_ORIGINS must not list a localhost origin in production' });
+  });
 
 /** Every variable that has no default and is required for `api`; Redis is the either-or pair. */
 export const API_REQUIRED_VARS = [

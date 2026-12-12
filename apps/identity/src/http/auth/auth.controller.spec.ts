@@ -12,6 +12,8 @@ import { AppLoggerModule } from '@lib/shared';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { CookieOriginGuard } from './cookie-origin.guard';
+import { OAuthService } from './oauth.service';
+import { RegistrationService } from './registration.service';
 import { IDENTITY_OPTIONS } from '../../config/identity.options';
 
 const SESSION = { body: { accessToken: 'a.b.c', user: { id: 'u1', email: 'x@example.com', fullName: 'X', roles: ['BUYER'], emailVerified: true, accountType: 'B2C' } }, refreshToken: 'r'.repeat(64) };
@@ -37,7 +39,9 @@ class FakeRateLimitModule {}
 
 describe('AuthController (HTTP wiring with a fake AuthService)', () => {
   let app: INestApplication;
-  const auth = { login: jest.fn(), refresh: jest.fn(), logout: jest.fn(), logoutAll: jest.fn() };
+  const auth = { login: jest.fn(), refresh: jest.fn(), logout: jest.fn(), logoutAll: jest.fn(), exchangeOauthCode: jest.fn() };
+  const registration = { register: jest.fn(), verifyEmail: jest.fn(), resendVerification: jest.fn() };
+  const oauth = { begin: jest.fn(), complete: jest.fn(), callbackPath: jest.fn((p: string) => `/api/v1/auth/${p.toLowerCase()}/callback`) };
   const http = (): App => app.getHttpServer() as App;
 
   beforeAll(async () => {
@@ -46,7 +50,9 @@ describe('AuthController (HTTP wiring with a fake AuthService)', () => {
       controllers: [AuthController],
       providers: [
         { provide: AuthService, useValue: auth },
-        { provide: IDENTITY_OPTIONS, useValue: { accessTtlSeconds: 900, refreshTtlSeconds: 604800, allowedOrigins: ['http://localhost:4200'] } },
+        { provide: RegistrationService, useValue: registration },
+        { provide: OAuthService, useValue: oauth },
+        { provide: IDENTITY_OPTIONS, useValue: { accessTtlSeconds: 900, refreshTtlSeconds: 604800, allowedOrigins: ['http://localhost:4200'], secureCookies: true } },
         CookieOriginGuard,
         { provide: APP_GUARD, useValue: fakeGuard },
       ],
@@ -151,5 +157,140 @@ describe('AuthController (HTTP wiring with a fake AuthService)', () => {
 
     expect(res.body).toEqual({ data: { sessionsRevoked: 2 } });
     expect(auth.logoutAll).toHaveBeenCalledWith('u1');
+  });
+
+  describe('register, verify-email, resend-verification', () => {
+    const body = { email: 'New@Example.com', password: 'Passw0rdOK', fullName: 'New Buyer', accountType: 'B2C' };
+    const registered = { body: { ...SESSION.body, user: { ...SESSION.body.user, emailVerified: false } }, refreshToken: 'r'.repeat(64) };
+
+    it('should answer 201 with the session top-level and the refresh token only in the cookie', async () => {
+      registration.register.mockResolvedValue(registered);
+
+      const res = await request(http()).post('/api/v1/auth/register').set('User-Agent', 'jest-agent').send(body).expect(201);
+
+      expect(res.body).toEqual(registered.body);
+      expect(JSON.stringify(res.body)).not.toContain(registered.refreshToken);
+      expect((res.headers['set-cookie'] as unknown as string[])[0]).toMatch(/^refreshToken=r+;.*HttpOnly.*SameSite=Strict/i);
+      expect(res.headers['cache-control']).toBeUndefined();
+      expect(registration.register).toHaveBeenCalledWith(body, expect.objectContaining({ userAgent: 'jest-agent' }));
+    });
+
+    it.each([
+      ['a short password', { password: 'abc1' }],
+      ['a password without a digit', { password: 'abcdefgh' }],
+      ['a password without a letter', { password: '12345678' }],
+      ['a password over 128 characters', { password: `a1${'x'.repeat(127)}` }],
+      ['a bad email', { email: 'nope' }],
+      ['an empty full name', { fullName: '   ' }],
+      ['an unknown account type', { accountType: 'ADMIN' }],
+      ['an extra field (roles)', { roles: ['ADMIN'] }],
+    ])('should answer 400 for %s and never call the service', async (_label, over) => {
+      const res = await request(http()).post('/api/v1/auth/register').send({ ...body, ...over }).expect(400);
+
+      expect(registration.register).not.toHaveBeenCalled();
+      expect(JSON.stringify(res.body)).not.toContain('Passw0rdOK');
+    });
+
+    it('should accept the boundary passwords of 8 and 128 characters', async () => {
+      registration.register.mockResolvedValue(registered);
+
+      await request(http()).post('/api/v1/auth/register').send({ ...body, password: 'abcdefg1' }).expect(201);
+      await request(http()).post('/api/v1/auth/register').send({ ...body, password: `a1${'x'.repeat(126)}` }).expect(201);
+    });
+
+    it('should answer 200 { data: { message } } for verify-email and 400 without a token', async () => {
+      registration.verifyEmail.mockResolvedValue(undefined);
+
+      const res = await request(http()).post('/api/v1/auth/verify-email').send({ token: 'a'.repeat(64) }).expect(200);
+      await request(http()).post('/api/v1/auth/verify-email').send({}).expect(400);
+
+      expect(res.body).toEqual({ data: { message: 'Email verified' } });
+    });
+
+    it('should keep resend-verification behind the access token and answer 202 for the caller', async () => {
+      registration.resendVerification.mockResolvedValue(undefined);
+
+      await request(http()).post('/api/v1/auth/resend-verification').expect(401);
+      const res = await request(http()).post('/api/v1/auth/resend-verification').set('Authorization', 'Bearer x').expect(202);
+
+      expect(res.body).toEqual({ data: { message: 'Verification email queued' } });
+      expect(registration.resendVerification).toHaveBeenCalledWith('u1');
+    });
+  });
+
+  describe('OAuth routes', () => {
+    it('should 302 to the location the service chose, set the signed __Secure- state cookie scoped to the callback, and forbid caching and referrers', async () => {
+      oauth.begin.mockResolvedValue({
+        location: 'https://accounts.example/consent?state=abc',
+        setStateCookie: { name: '__Secure-oauth_state_google', value: 'v', maxAgeSeconds: 300, path: '/api/v1/auth/google/callback' },
+      });
+
+      const res = await request(http()).get('/api/v1/auth/google?code_challenge=x').expect(302);
+
+      expect(res.headers['location']).toBe('https://accounts.example/consent?state=abc');
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      const cookie = (res.headers['set-cookie'] as unknown as string[])[0]!;
+      expect(cookie).toMatch(/^__Secure-oauth_state_google=v;/);
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(cookie).toMatch(/Secure/);
+      expect(cookie).toMatch(/SameSite=Lax/);
+      expect(cookie).toMatch(/Path=\/api\/v1\/auth\/google\/callback/);
+      expect(cookie).toMatch(/Max-Age=300/);
+    });
+
+    it.each(['google', 'facebook'])('should pass the state cookie of the %s callback to the service, clear it and redirect with no-store and no-referrer', async (provider) => {
+      oauth.complete.mockResolvedValue({ location: 'http://localhost:4200/auth/callback?code=x' });
+
+      const res = await request(http()).get(`/api/v1/auth/${provider}/callback?code=c&state=s`).set('Cookie', `__Secure-oauth_state_${provider}=signed`).expect(302);
+
+      expect(res.headers['location']).toBe('http://localhost:4200/auth/callback?code=x');
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(oauth.complete).toHaveBeenCalledWith(provider.toUpperCase(), expect.anything(), 'signed');
+      expect((res.headers['set-cookie'] as unknown as string[])[0]).toMatch(new RegExp(`^__Secure-oauth_state_${provider}=;.*Path=/api/v1/auth/${provider}/callback`));
+    });
+
+    it('should use the plain cookie name and drop Secure only when the deployment says so (development and test)', async () => {
+      const dev = await Test.createTestingModule({
+        imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => ({ SERVICE_NAME: 't', LOG_LEVEL: 'fatal' })] }), AppLoggerModule.forRoot(), FakeRateLimitModule],
+        controllers: [AuthController],
+        providers: [
+          { provide: AuthService, useValue: auth },
+          { provide: RegistrationService, useValue: registration },
+          { provide: OAuthService, useValue: oauth },
+          { provide: IDENTITY_OPTIONS, useValue: { allowedOrigins: [], secureCookies: false } },
+          CookieOriginGuard,
+          { provide: APP_GUARD, useValue: fakeGuard },
+        ],
+      }).compile();
+      const devApp = dev.createNestApplication();
+      configureApp(devApp, configureObservability(devApp));
+      await devApp.init();
+      oauth.complete.mockResolvedValue({ location: 'http://localhost:4200/auth/callback?code=x' });
+
+      const res = await request(devApp.getHttpServer() as App).get('/api/v1/auth/google/callback?code=c&state=s').set('Cookie', 'oauth_state_google=signed').expect(302);
+
+      expect(oauth.complete).toHaveBeenLastCalledWith('GOOGLE', expect.anything(), 'signed');
+      expect((res.headers['set-cookie'] as unknown as string[])[0]).not.toMatch(/Secure/);
+      await devApp.close();
+    });
+
+    it('should exchange a code with a verifier: session top-level, refresh cookie, no-store, no-referrer; 403 for a foreign Origin; 400 without a verifier', async () => {
+      auth.exchangeOauthCode.mockResolvedValue(SESSION);
+      const body = { code: 'c'.repeat(64), codeVerifier: 'v'.repeat(50) };
+
+      const ok = await request(http()).post('/api/v1/auth/oauth/exchange').send(body).expect(200);
+      await request(http()).post('/api/v1/auth/oauth/exchange').set('Origin', 'https://evil.example').send(body).expect(403);
+      await request(http()).post('/api/v1/auth/oauth/exchange').send({ code: body.code }).expect(400);
+      await request(http()).post('/api/v1/auth/oauth/exchange').send({ ...body, codeVerifier: 'short' }).expect(400);
+      await request(http()).post('/api/v1/auth/oauth/exchange').send({}).expect(400);
+
+      expect(ok.body).toEqual(SESSION.body);
+      expect(ok.headers['referrer-policy']).toBe('no-referrer');
+      expect((ok.headers['set-cookie'] as unknown as string[])[0]).toContain(`refreshToken=${SESSION.refreshToken}`);
+      expect(auth.exchangeOauthCode).toHaveBeenCalledTimes(1);
+      expect(auth.exchangeOauthCode).toHaveBeenCalledWith(body.code, body.codeVerifier, expect.anything());
+    });
   });
 });

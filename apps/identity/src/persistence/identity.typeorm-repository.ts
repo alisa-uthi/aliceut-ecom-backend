@@ -1,15 +1,25 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
+
+import { OUTBOX_SERVICE, type IOutboxService } from '@lib/platform';
 
 import { classifySession, hashesEqual } from '../domain/refresh-token';
 import type {
   IIdentityRepository,
+  NewBuyer,
   NewSession,
+  OAuthProfileInput,
+  OAuthResolution,
+  RegisterOutcome,
+  ResendInput,
+  ResendOutcome,
   RotationInput,
   RotationOutcome,
   UserRecord,
+  VerifyOutcome,
 } from '../domain/repositories/identity.repository.interface';
 import { isActive } from '../domain/user-status';
+import { buildVerificationEvent, verificationPortal } from '../domain/verification-event';
 
 interface UserRow {
   id: string;
@@ -43,6 +53,20 @@ function changedRows(result: unknown): number {
   return Array.isArray(result) ? result.length : 0;
 }
 
+/** `UPDATE`/`DELETE ... RETURNING` yields `[rows, count]` on TypeORM's postgres driver, `INSERT/SELECT` yields the rows: normalise to rows. */
+function returnedRows<T>(result: unknown): T[] {
+  if (Array.isArray(result) && result.length === 2 && Array.isArray(result[0]) && typeof result[1] === 'number') {
+    return result[0] as T[];
+  }
+  return Array.isArray(result) ? (result as T[]) : [];
+}
+
+/** Postgres 23505: a concurrent writer took the unique value first. */
+const isUniqueViolation = (error: unknown): boolean => {
+  const e = error as { code?: unknown; driverError?: { code?: unknown } } | null;
+  return e?.code === '23505' || e?.driverError?.code === '23505';
+};
+
 const sameRoles = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && [...a].sort().join(',') === [...b].sort().join(',');
 
 /**
@@ -62,7 +86,10 @@ const sameRoles = (a: readonly string[], b: readonly string[]): boolean => a.len
  */
 @Injectable()
 export class IdentityTypeOrmRepository implements IIdentityRepository {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Inject(OUTBOX_SERVICE) private readonly outbox: IOutboxService,
+  ) {}
 
   async findUserByEmail(email: string): Promise<UserRecord | null> {
     // ux_user_email_lower is on LOWER(email), so this predicate is index-backed.
@@ -168,5 +195,222 @@ export class IdentityTypeOrmRepository implements IIdentityRepository {
       await this.lockUser(manager, userId);
       return this.revokeFamily(manager, userId, now);
     });
+  }
+
+  /** Serialises everything that decides who owns an email address: register, OAuth first login and takeover. Always taken BEFORE a user lock. */
+  private async lockEmail(manager: EntityManager, email: string): Promise<void> {
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`identity-email:${email.toLowerCase()}`]);
+  }
+
+  /**
+   * Lock order, everywhere: email lock (if any) -> per-user advisory lock -> row locks. verify-email and resend take only the
+   * user lock, so no path ever takes the email lock while holding a user lock and the order cannot cycle.
+   */
+  async registerBuyer(input: NewBuyer): Promise<RegisterOutcome> {
+    try {
+      return await this.dataSource.transaction(async (manager): Promise<RegisterOutcome> => {
+        await this.lockEmail(manager, input.email);
+        const found = await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE LOWER(email) = LOWER($1)`, [input.email]);
+        const existing = found[0];
+        if (existing === undefined) {
+          await manager.query(
+            `INSERT INTO identity."user" (id, email, full_name, roles, email_verified, account_type, password_hash, status, created_at, updated_at)
+             VALUES ($1, $2, $3, ARRAY['BUYER'], false, $4, $5, 'ACTIVE', $6, $6)`,
+            [input.id, input.email, input.fullName, input.accountType, input.passwordHash, input.now],
+          );
+        } else {
+          if (existing.id !== input.id) {
+            // The account appeared (or changed owner id) after the service's pre-read: it must re-read and decide again.
+            return { kind: 'RETRY' };
+          }
+          await this.lockUser(manager, existing.id);
+          const locked = (await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE id = $1 FOR UPDATE`, [existing.id]))[0];
+          const links = await manager.query<unknown[]>('SELECT 1 FROM identity.oauth_identity WHERE user_id = $1 LIMIT 1', [existing.id]);
+          if (locked === undefined) {
+            return { kind: 'RETRY' };
+          }
+          // Only a never-verified, active, buyer-only, password-only account is replaceable. A verified, OAuth-linked or non-buyer
+          // account holds the address for good.
+          const replaceable = !locked.email_verified && isActive(locked.status) && locked.password_hash !== null && sameRoles(locked.roles, ['BUYER']) && links.length === 0;
+          if (!replaceable) {
+            return { kind: 'CONFLICT' };
+          }
+          await manager.query('UPDATE identity."user" SET password_hash = $2, full_name = $3, account_type = $4, updated_at = $5 WHERE id = $1', [
+            existing.id,
+            input.passwordHash,
+            input.fullName,
+            input.accountType,
+            input.now,
+          ]);
+          await manager.query('DELETE FROM identity.email_verification_token WHERE user_id = $1', [existing.id]);
+          await manager.query('DELETE FROM identity.password_reset_token WHERE user_id = $1', [existing.id]);
+          await this.revokeFamily(manager, existing.id, input.now);
+        }
+        await manager.query('INSERT INTO identity.email_verification_token (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)', [
+          input.id,
+          input.verificationTokenHash,
+          input.verificationExpiresAt,
+          input.now,
+        ]);
+        await this.insertSession(manager, { ...input.session, userId: input.id });
+        await this.outbox.append(input.event, manager);
+        return existing === undefined ? { kind: 'CREATED' } : { kind: 'REPLACED' };
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return { kind: 'RETRY' };
+      }
+      throw error;
+    }
+  }
+
+  async verifyEmail(tokenHash: string, now: Date): Promise<VerifyOutcome> {
+    return this.dataSource.transaction(async (manager): Promise<VerifyOutcome> => {
+      // Same order as resend and takeover: find the owner, take the per-user lock, THEN touch the token and the user row.
+      const owner = (await manager.query<Array<{ user_id: string }>>('SELECT user_id FROM identity.email_verification_token WHERE token_hash = $1 AND expires_at > $2', [tokenHash, now]))[0];
+      if (owner === undefined) {
+        return { kind: 'INVALID' };
+      }
+      await this.lockUser(manager, owner.user_id);
+      // DELETE ... RETURNING consumes the token atomically: of two concurrent presentations only one gets a row.
+      const consumed = returnedRows<{ user_id: string }>(
+        await manager.query('DELETE FROM identity.email_verification_token WHERE token_hash = $1 AND expires_at > $2 RETURNING user_id', [tokenHash, now]),
+      );
+      const userId = consumed[0]?.user_id;
+      if (userId === undefined) {
+        return { kind: 'INVALID' };
+      }
+      const updated = returnedRows<{ id: string }>(
+        await manager.query('UPDATE identity."user" SET email_verified = true, updated_at = $2 WHERE id = $1 AND email_verified = false RETURNING id', [userId, now]),
+      );
+      return updated.length === 0 ? { kind: 'ALREADY_VERIFIED' } : { kind: 'VERIFIED', userId };
+    });
+  }
+
+  async resendVerification(input: ResendInput): Promise<ResendOutcome> {
+    return this.dataSource.transaction(async (manager): Promise<ResendOutcome> => {
+      await this.lockUser(manager, input.userId);
+      const rows = await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE id = $1 FOR UPDATE`, [input.userId]);
+      const row = rows[0];
+      if (row === undefined) {
+        return { kind: 'NOT_FOUND' };
+      }
+      if (!isActive(row.status)) {
+        return { kind: 'INACTIVE' };
+      }
+      if (row.email_verified) {
+        return { kind: 'ALREADY_VERIFIED' };
+      }
+      const portal = verificationPortal(row.roles);
+      if (portal === null) {
+        return { kind: 'NO_PORTAL' };
+      }
+      // One active token per user: the previous one stops working in this same transaction.
+      await manager.query('DELETE FROM identity.email_verification_token WHERE user_id = $1', [input.userId]);
+      await manager.query('INSERT INTO identity.email_verification_token (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)', [
+        input.userId,
+        input.tokenHash,
+        input.expiresAt,
+        input.now,
+      ]);
+      await this.outbox.append(
+        buildVerificationEvent({ userId: row.id, email: row.email, fullName: row.full_name, rawToken: input.rawToken, expiresAt: input.expiresAt, portal, occurredAt: input.now }),
+        manager,
+      );
+      return { kind: 'QUEUED' };
+    });
+  }
+
+  /** A unique violation here means a concurrent writer won the race for the same email or link: one retry re-reads and decides again. */
+  async resolveOAuthAccount(profile: OAuthProfileInput, now: Date): Promise<OAuthResolution> {
+    try {
+      return await this.resolveOnce(profile, now);
+    } catch (error) {
+      if (!isUniqueViolation(error)) {
+        throw error;
+      }
+      return this.resolveOnce(profile, now);
+    }
+  }
+
+  private async resolveOnce(profile: OAuthProfileInput, now: Date): Promise<OAuthResolution> {
+    return this.dataSource.transaction(async (manager): Promise<OAuthResolution> => {
+      await this.lockEmail(manager, profile.email);
+      const linked = await manager.query<UserRow[]>(
+        `SELECT u.id, u.email, u.full_name, u.roles, u.email_verified, u.account_type, u.password_hash, u.status
+           FROM identity.oauth_identity o JOIN identity."user" u ON u.id = o.user_id
+          WHERE o.provider = $1 AND o.provider_subject = $2`,
+        [profile.provider, profile.subject],
+      );
+      const existingLink = linked[0];
+      if (existingLink !== undefined) {
+        if (!isActive(existingLink.status)) {
+          return { kind: 'INACTIVE' };
+        }
+        return existingLink.roles.includes('BUYER') ? { kind: 'OK', userId: existingLink.id, created: false, takeover: false } : { kind: 'UNLINKABLE' };
+      }
+
+      const verifiedEmail = profile.emailAssertedVerified ? profile.email : null;
+      const found = (await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE LOWER(email) = LOWER($1)`, [profile.email]))[0];
+      if (found === undefined) {
+        // Google asserted the address: pre-verified. Facebook did not: the account starts unverified and gets the same verification
+        // email as a local registration, in this same transaction.
+        const created = await manager.query<Array<{ id: string }>>(
+          `INSERT INTO identity."user" (email, full_name, roles, email_verified, account_type, password_hash, status, created_at, updated_at)
+           VALUES ($1, $2, ARRAY['BUYER'], $3, 'B2C', NULL, 'ACTIVE', $4, $4) RETURNING id`,
+          [profile.email, profile.name, profile.emailAssertedVerified, now],
+        );
+        const userId = created[0]?.id;
+        if (userId === undefined) {
+          throw new Error('user insert returned no id');
+        }
+        await this.insertIdentity(manager, userId, profile, verifiedEmail, now);
+        if (!profile.emailAssertedVerified) {
+          await manager.query('INSERT INTO identity.email_verification_token (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)', [
+            userId,
+            profile.verification.tokenHash,
+            profile.verification.expiresAt,
+            now,
+          ]);
+          await this.outbox.append(
+            buildVerificationEvent({ userId, email: profile.email, fullName: profile.name, rawToken: profile.verification.rawToken, expiresAt: profile.verification.expiresAt, portal: 'BUYER', occurredAt: now }),
+            manager,
+          );
+        }
+        return { kind: 'OK', userId, created: true, takeover: false };
+      }
+
+      // Per-user lock BEFORE the row lock and before any session revocation (same order as verify and resend).
+      await this.lockUser(manager, found.id);
+      const owner = (await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE id = $1 FOR UPDATE`, [found.id]))[0];
+      if (owner === undefined || !isActive(owner.status)) {
+        return { kind: 'INACTIVE' };
+      }
+      // Linking to an existing account needs the provider to vouch for the address AND a buyer account whose other links
+      // are of the same standing (a link made on an unasserted address must not become a back door into a later link).
+      const unasserted = await manager.query<unknown[]>('SELECT 1 FROM identity.oauth_identity WHERE user_id = $1 AND verified_email IS NULL LIMIT 1', [owner.id]);
+      if (!profile.emailAssertedVerified || !owner.roles.includes('BUYER') || unasserted.length > 0) {
+        return { kind: 'UNLINKABLE' };
+      }
+      await this.insertIdentity(manager, owner.id, profile, verifiedEmail, now);
+      if (owner.email_verified) {
+        return { kind: 'OK', userId: owner.id, created: false, takeover: false };
+      }
+      // Pre-hijack defence: the local account was never proven to belong to whoever typed the address at registration, so
+      // whoever knows its password must not keep access once the real owner proves the address through the provider.
+      // A BUYER+SELLER account also loses its password here (the seller must set one again).
+      await manager.query('UPDATE identity."user" SET email_verified = true, password_hash = NULL, updated_at = $2 WHERE id = $1', [owner.id, now]);
+      await manager.query('DELETE FROM identity.email_verification_token WHERE user_id = $1', [owner.id]);
+      await manager.query('DELETE FROM identity.password_reset_token WHERE user_id = $1', [owner.id]);
+      await this.revokeFamily(manager, owner.id, now);
+      return { kind: 'OK', userId: owner.id, created: false, takeover: true };
+    });
+  }
+
+  private async insertIdentity(manager: EntityManager, userId: string, profile: OAuthProfileInput, verifiedEmail: string | null, now: Date): Promise<void> {
+    await manager.query(
+      'INSERT INTO identity.oauth_identity (user_id, provider, provider_subject, verified_email, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)',
+      [userId, profile.provider, profile.subject, verifiedEmail, now],
+    );
   }
 }

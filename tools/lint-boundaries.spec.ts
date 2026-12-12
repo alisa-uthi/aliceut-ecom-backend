@@ -94,6 +94,9 @@ const CASES = {
   outboxRelayImportsCatalog: { dir: 'apps/outbox-relay/src', specifier: '@catalog/http' },
   catalogImportedByLib: { dir: 'libs/orders/src', specifier: '@catalog/http' },
   identityHttpFromApi: { dir: 'apps/api/src', specifier: '@identity/http' },
+  identityTestingFromApiSrc: { dir: 'apps/api/src', specifier: '@identity/http/testing' },
+  identityTestingFromApiTest: { dir: 'apps/api/test', specifier: '@identity/http/testing' },
+  identityDeepFromApiTest: { dir: 'apps/api/test', specifier: '@identity/persistence/identity.typeorm-repository' },
   identityDeepFromApi: { dir: 'apps/api/src', specifier: '@identity/persistence/identity.typeorm-repository' },
   identityImportsCatalog: { dir: 'apps/identity/src/http', specifier: '@catalog/http' },
   identityImportsPricing: { dir: 'apps/identity/src/http', specifier: '@pricing/http' },
@@ -310,6 +313,10 @@ describe('module boundary lint', () => {
   it('should let apps/api import only @identity/http, and keep apps/identity off every other app, domain lib and relative escape', () => {
     expect(reported.identityHttpFromApi).toEqual([]);
     expect(reported.identityDeepFromApi.join(' ')).toContain('@identity/http');
+    // The identity test seam: forbidden in production code, allowed in apps/api/test, and the rest of identity stays closed there.
+    expect(reported.identityTestingFromApiSrc.join(' ')).toContain('@identity/http');
+    expect(reported.identityTestingFromApiTest).toEqual([]);
+    expect(reported.identityDeepFromApiTest.join(' ')).toContain('@identity/http');
     expect(reported.identityImportsCatalog.join(' ')).toContain('apps/identity must not import another app');
     expect(reported.identityImportsPricing.join(' ')).toContain('apps/identity must not import another app');
     expect(reported.identityImportsApi.join(' ')).toContain('apps/identity must not import another app');

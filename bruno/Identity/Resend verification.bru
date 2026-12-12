@@ -1,0 +1,25 @@
+meta {
+  name: Resend verification
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/auth/resend-verification
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 202
+  res.body.data.message: eq Verification email queued
+}
+
+docs {
+  POST /auth/resend-verification (JWT, 3 per hour per user, no body). Replaces the previous token (the old link stops working) and queues the email through the outbox.
+  The variant follows the account: BUYER when it holds BUYER, otherwise SELLER (ADR-0015). 409 when already verified, 429 with Retry-After when the budget is spent.
+}

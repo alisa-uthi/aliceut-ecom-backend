@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsDefined, IsEmail, IsIn, IsString, Matches, MaxLength, MinLength, registerDecorator, type ValidationOptions } from 'class-validator';
 
+import { isAcceptablePassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../../domain/password-policy';
 import { PORTALS, type Portal } from '../../../domain/portal';
 
 export class LoginDto {
@@ -58,4 +60,79 @@ export class SessionsRevokedDto {
 export class LogoutAllResponseDto {
   @ApiProperty({ type: SessionsRevokedDto })
   data!: SessionsRevokedDto;
+}
+
+/** US-B-01: 8 to 128 characters, at least one letter and one number. The message never echoes the value. */
+function IsAcceptablePassword(options?: ValidationOptions): PropertyDecorator {
+  return (target, propertyName) =>
+    registerDecorator({
+      name: 'isAcceptablePassword',
+      target: target.constructor,
+      propertyName: propertyName as string,
+      options: { message: `password must be ${String(PASSWORD_MIN_LENGTH)} to ${String(PASSWORD_MAX_LENGTH)} characters with at least one letter and one number`, ...options },
+      validator: { validate: (value: unknown): boolean => typeof value === 'string' && isAcceptablePassword(value) },
+    });
+}
+
+const trimmed = ({ value }: { value: unknown }): unknown => (typeof value === 'string' ? value.trim() : value);
+
+export const ACCOUNT_TYPES = ['B2C', 'B2B'] as const;
+
+export class RegisterDto {
+  @ApiProperty({ example: 'buyer@example.com', maxLength: 254 })
+  @Transform(trimmed)
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH, format: 'password', description: 'At least one letter and one number.' })
+  @IsString()
+  @IsAcceptablePassword()
+  password!: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 100 })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  @Matches(/^[^\p{C}]+$/u, { message: 'fullName must not contain control characters' })
+  fullName!: string;
+
+  @ApiProperty({ enum: ACCOUNT_TYPES })
+  @IsIn(ACCOUNT_TYPES)
+  accountType!: 'B2C' | 'B2B';
+}
+
+export class VerifyEmailDto {
+  @ApiProperty({ description: 'The single-use token from the verification email (64 hex characters, 24 hour TTL).', maxLength: 256 })
+  @IsDefined()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(256)
+  token!: string;
+}
+
+export class OAuthExchangeDto {
+  @ApiProperty({ description: 'The one-time authorization code from the callback redirect (single use, 60 second TTL).', maxLength: 256 })
+  @IsDefined()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(256)
+  code!: string;
+
+  @ApiProperty({ description: 'The PKCE-style verifier (43 to 128 characters of A-Z a-z 0-9 - . _ ~) whose base64url SHA-256 the SPA sent as code_challenge when it started the flow.', minLength: 43, maxLength: 128 })
+  @IsDefined()
+  @IsString()
+  @Matches(/^[A-Za-z0-9._~-]{43,128}$/, { message: 'codeVerifier must be 43 to 128 characters of A-Z a-z 0-9 - . _ ~' })
+  codeVerifier!: string;
+}
+
+export class MessageDataDto {
+  @ApiProperty()
+  message!: string;
+}
+
+export class MessageResponseDto {
+  @ApiProperty({ type: MessageDataDto })
+  data!: MessageDataDto;
 }
