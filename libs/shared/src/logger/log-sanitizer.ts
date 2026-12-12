@@ -7,7 +7,7 @@ import { StreamableFile } from '@nestjs/common';
 export const DEFAULT_SENSITIVE_KEYS: readonly string[] = [
   'password', 'newpassword', 'currentpassword', 'passwordhash',
   'token', 'accesstoken', 'refreshtoken', 'idtoken',
-  'verificationtoken', 'resettoken',
+  'verificationtoken', 'resettoken', 'code', 'codeverifier', 'codechallenge',
   'secret', 'apikey', 'privatekey', 'clientsecret',
   'authorization', 'cookie', 'ssn', 'cardnumber', 'cvv',
   'taxid',
@@ -15,7 +15,7 @@ export const DEFAULT_SENSITIVE_KEYS: readonly string[] = [
 
 /** An override may not drop these: removing one is a security regression, not configuration. */
 export const REQUIRED_SENSITIVE_KEYS: readonly string[] = [
-  'password', 'token', 'authorization', 'cookie', 'taxid', 'secret', 'refreshtoken',
+  'password', 'token', 'authorization', 'cookie', 'taxid', 'secret', 'refreshtoken', 'verificationtoken', 'code',
 ];
 
 export const DEFAULT_MAX_BODY_BYTES = 4096;

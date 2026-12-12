@@ -757,6 +757,48 @@
         ],
         "type": "object"
       },
+      "MessageDataDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "MessageResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MessageDataDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "OAuthExchangeDto": {
+        "properties": {
+          "code": {
+            "description": "The one-time authorization code from the callback redirect (single use, 60 second TTL).",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "codeVerifier": {
+            "description": "The PKCE-style verifier (43 to 128 characters of A-Z a-z 0-9 - . _ ~) whose base64url SHA-256 the SPA sent as code_challenge when it started the flow.",
+            "maxLength": 128,
+            "minLength": 43,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "codeVerifier"
+        ],
+        "type": "object"
+      },
       "Object": {
         "properties": {},
         "type": "object"
@@ -988,6 +1030,41 @@
         ],
         "type": "object"
       },
+      "RegisterDto": {
+        "properties": {
+          "accountType": {
+            "enum": [
+              "B2C",
+              "B2B"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "example": "buyer@example.com",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "fullName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "description": "At least one letter and one number.",
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "fullName",
+          "accountType"
+        ],
+        "type": "object"
+      },
       "SearchFacetsDto": {
         "properties": {
           "categories": {
@@ -1064,6 +1141,19 @@
           "attributes"
         ],
         "type": "object"
+      },
+      "VerifyEmailDto": {
+        "properties": {
+          "token": {
+            "description": "The single-use token from the verification email (64 hex characters, 24 hour TTL).",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1082,6 +1172,90 @@
   },
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/auth/facebook": {
+      "get": {
+        "description": "PUBLIC. 20 per IP per minute. Same flow and the same required ?code_challenge as Google.",
+        "operationId": "Auth_facebook",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redirect to Facebook, or to the buyer app with ?error=oauth_error when Facebook is not configured"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Start Facebook sign-in (buyer only)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/facebook/callback": {
+      "get": {
+        "description": "PUBLIC. Same one-time-code flow as Google. A Facebook profile without an email redirects with ?error=oauth_email_missing and creates nothing.",
+        "operationId": "Auth_facebookCallback",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redirect to the buyer app"
+          }
+        },
+        "summary": "Facebook sign-in callback",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/google": {
+      "get": {
+        "description": "PUBLIC. 20 per IP per minute. Requires ?code_challenge=<base64url SHA-256 of a verifier the SPA keeps> (43 characters); without it, or when Google is not configured, 302 to the buyer app with ?error=oauth_error. 302 to the Google consent screen with a signed, single-use state bound to this browser by a cookie.",
+        "operationId": "Auth_google",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redirect to Google, or to the buyer app with ?error=oauth_error when Google is not configured"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Start Google sign-in (buyer only)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/google/callback": {
+      "get": {
+        "description": "PUBLIC. Validates the state, links or creates the buyer account and 302s to ${BUYER_APP_URL}/auth/callback?code=<one-time code> (60 seconds, single use), or ?error=oauth_state_invalid | oauth_error | oauth_email_missing | oauth_account_exists. No token is ever in the URL.",
+        "operationId": "Auth_googleCallback",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redirect to the buyer app"
+          }
+        },
+        "summary": "Google sign-in callback",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "description": "PUBLIC. 10 attempts per IP per 15 minutes. Returns { accessToken, user } at the top level (ADR-0001) and sets the refreshToken HttpOnly cookie; the refresh token is never in the body. 401 for an unknown email and for a wrong password alike. 403 ACCOUNT_SUSPENDED for a suspended or banned account, 403 PORTAL_MISMATCH when the account does not hold the portal role.",
@@ -1219,6 +1393,79 @@
         ]
       }
     },
+    "/api/v1/auth/oauth/exchange": {
+      "post": {
+        "description": "PUBLIC, from an allowed origin (an Origin header outside ALLOWED_ORIGINS is 403). Requires the code_verifier whose SHA-256 the SPA sent as code_challenge when it started the flow. The code is single use and lives 60 seconds; it is spent (GETDEL) before the verifier is checked, so a wrong verifier burns the code. 401 for an unknown, expired, already-used or wrongly-bound code (one answer). Returns { accessToken, user } at the top level and sets the refreshToken HttpOnly cookie.",
+        "operationId": "Auth_exchange",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthExchangeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionDto"
+                }
+              }
+            },
+            "description": "Sets Set-Cookie: refreshToken=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Invalid or expired authorization code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Origin not allowed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Exchange the one-time OAuth code for a session",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/refresh": {
       "post": {
         "description": "PUBLIC; the refresh token is read from the refreshToken HttpOnly cookie, never from a body. A request that carries an Origin header outside ALLOWED_ORIGINS is 403. The presented token is revoked and replaced. Presenting an already-rotated token is treated as theft: every session of the user is revoked and in-flight access tokens stop passing the guard.",
@@ -1267,6 +1514,190 @@
           }
         },
         "summary": "Rotate the refresh token",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "description": "PUBLIC. 5 attempts per IP per 15 minutes. Password: 8-128 characters with at least one letter and one number. Creates the BUYER account (email unverified), a single-use verification token and a session in one transaction, and queues the verification email through the outbox (never sent inline). Returns { accessToken, user } at the top level (ADR-0001) and sets the refreshToken HttpOnly cookie. 409 when the email is already registered.",
+        "operationId": "Auth_register",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionDto"
+                }
+              }
+            },
+            "description": "Sets Set-Cookie: refreshToken=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age=604800"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Email already registered"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Register a buyer account and open a session",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/resend-verification": {
+      "post": {
+        "description": "JWT. 3 per hour per authenticated user. Takes no body. The previous token stops working. The email is queued through the outbox; the variant follows the account (BUYER when it holds BUYER, otherwise SELLER, ADR-0015).",
+        "operationId": "Auth_resendVerification",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Email already verified"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Re-send the verification email",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "description": "PUBLIC. Consumes the single-use, 24 hour token. 400 for an unknown, expired or already-used token (one answer), 409 when the account is already verified.",
+        "operationId": "Auth_verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Invalid or expired token"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Email already verified"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Verify an email address",
         "tags": [
           "Auth"
         ]

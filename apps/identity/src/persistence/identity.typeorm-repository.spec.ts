@@ -18,11 +18,12 @@ const input = (over: Partial<RotationInput> = {}): RotationInput => ({
 });
 
 /** A DataSource whose transaction hands the same scripted `query` to the callback. */
-function build(script: Array<unknown>): { repo: IdentityTypeOrmRepository; query: jest.Mock } {
+function build(script: Array<unknown>): { repo: IdentityTypeOrmRepository; query: jest.Mock; outbox: { append: jest.Mock } } {
   const query = jest.fn().mockImplementation(() => Promise.resolve(script.shift()));
   const manager = { query };
   const dataSource = { query, manager, transaction: (cb: (m: unknown) => Promise<unknown>) => cb(manager) } as unknown as DataSource;
-  return { repo: new IdentityTypeOrmRepository(dataSource), query };
+  const outbox = { append: jest.fn().mockResolvedValue(undefined) };
+  return { repo: new IdentityTypeOrmRepository(dataSource, outbox), query, outbox };
 }
 
 const session = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -154,5 +155,191 @@ describe('IdentityTypeOrmRepository', () => {
     await expect(repo.findSessionOwner(HASH)).resolves.toBe('u1');
     await expect(repo.findSessionOwner(HASH)).resolves.toBeNull();
     await expect(repo.findUserById('u1')).resolves.toMatchObject({ id: 'u1' });
+  });
+
+  describe('registration, verification and OAuth (SQL order; the real-database behaviour is in apps/api/test)', () => {
+    const event = { aggregateType: 'identity.user', aggregateId: 'u1', topic: 'auth.email_verification_requested', eventType: 'auth.email_verification_requested', eventVersion: 1, payload: {} as never, occurredAt: NOW };
+    const buyer = {
+      id: 'u1', email: 'a@b.co', fullName: 'A', accountType: 'B2C' as const, passwordHash: 'h', verificationTokenHash: 't'.repeat(64), verificationExpiresAt: NOW,
+      session: { tokenHash: 's'.repeat(64), expiresAt: NOW, deviceMetadata: null, now: NOW }, event, now: NOW,
+    };
+    const sql = (query: jest.Mock): string[] => query.mock.calls.map((c) => String(c[0]));
+    const idx = (all: string[], needle: string): number => all.findIndex((q) => q.includes(needle));
+    const lockedUserRow = { ...userRow, email_verified: false, roles: ['BUYER'] };
+
+    it('should take the email lock, find nothing, then insert the user, token, session and outbox row', async () => {
+      const { repo, query, outbox } = build([undefined, [], undefined, undefined, [{ id: 's1' }]]);
+
+      await expect(repo.registerBuyer(buyer)).resolves.toEqual({ kind: 'CREATED' });
+
+      const all = sql(query);
+      expect(all[0]).toContain("pg_advisory_xact_lock(hashtext($1))");
+      expect(query.mock.calls[0]?.[1]).toEqual(['identity-email:a@b.co']);
+      expect(idx(all, 'INSERT INTO identity."user"')).toBeGreaterThan(0);
+      expect(idx(all, 'INSERT INTO identity.email_verification_token')).toBeGreaterThan(idx(all, 'INSERT INTO identity."user"'));
+      expect(outbox.append).toHaveBeenCalledWith(event, expect.anything());
+    });
+
+    it('should REPLACE an unverified password-only buyer: user lock, then update, delete tokens, revoke sessions, new token/session/event', async () => {
+      const { repo, query, outbox } = build([undefined, [{ ...lockedUserRow, id: 'u1' }], undefined, [lockedUserRow], [], undefined, undefined, undefined, [[], 0], undefined, [{ id: 's1' }]]);
+
+      await expect(repo.registerBuyer(buyer)).resolves.toEqual({ kind: 'REPLACED' });
+
+      const all = sql(query);
+      expect(idx(all, 'pg_advisory_xact_lock(hashtext($1))')).toBe(0);
+      expect(all.filter((q) => q.includes('pg_advisory_xact_lock')).length).toBe(2); // email lock, then user lock
+      expect(idx(all, 'UPDATE identity."user" SET password_hash')).toBeGreaterThan(idx(all, 'FOR UPDATE'));
+      expect(idx(all, 'DELETE FROM identity.email_verification_token')).toBeGreaterThan(0);
+      expect(idx(all, 'DELETE FROM identity.password_reset_token')).toBeGreaterThan(0);
+      expect(idx(all, 'UPDATE identity.refresh_session SET revoked_at')).toBeGreaterThan(0);
+      expect(outbox.append).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a verified account', { ...lockedUserRow, email_verified: true }, []],
+      ['an OAuth-linked account', lockedUserRow, [{ '?column?': 1 }]],
+      ['a seller account', { ...lockedUserRow, roles: ['SELLER'] }, []],
+      ['a suspended account', { ...lockedUserRow, status: 'SUSPENDED' }, []],
+      ['an account with no password', { ...lockedUserRow, password_hash: null }, []],
+    ])('should answer CONFLICT and write nothing for %s', async (_label, locked, links) => {
+      const { repo, query, outbox } = build([undefined, [{ ...locked, id: 'u1' }], undefined, [locked], links]);
+
+      await expect(repo.registerBuyer(buyer)).resolves.toEqual({ kind: 'CONFLICT' });
+
+      expect(idx(sql(query), 'UPDATE identity."user"')).toBe(-1);
+      expect(outbox.append).not.toHaveBeenCalled();
+    });
+
+    it('should answer RETRY when the address belongs to another id than the service read, and when the insert hits the unique index', async () => {
+      const other = build([undefined, [{ ...lockedUserRow, id: 'someone-else' }]]);
+      const raced = build([undefined, []]);
+      raced.query.mockImplementationOnce(() => Promise.resolve(undefined)).mockImplementationOnce(() => Promise.resolve([])).mockImplementationOnce(() => Promise.reject(Object.assign(new Error('dup'), { code: '23505' })));
+
+      await expect(other.repo.registerBuyer(buyer)).resolves.toEqual({ kind: 'RETRY' });
+      await expect(raced.repo.registerBuyer(buyer)).resolves.toEqual({ kind: 'RETRY' });
+      expect(other.outbox.append).not.toHaveBeenCalled();
+    });
+
+    it('should rethrow any other database error from registerBuyer', async () => {
+      const { repo, query } = build([]);
+      query.mockImplementation(() => Promise.reject(Object.assign(new Error('connection terminated'), { code: '57P01' })));
+
+      await expect(repo.registerBuyer(buyer)).rejects.toThrow('connection terminated');
+    });
+
+    it('should find the owner, take the per-user lock FIRST, then delete the token and verify the user (same order as resend and takeover)', async () => {
+      const { repo, query } = build([[{ user_id: 'u1' }], undefined, [[{ user_id: 'u1' }], 1], [[{ id: 'u1' }], 1]]);
+
+      await expect(repo.verifyEmail('h'.repeat(64), NOW)).resolves.toEqual({ kind: 'VERIFIED', userId: 'u1' });
+
+      const all = sql(query);
+      expect(all[0]).toContain('SELECT user_id FROM identity.email_verification_token');
+      expect(all[1]).toContain('pg_advisory_xact_lock');
+      expect(all[2]).toMatch(/DELETE FROM identity\.email_verification_token WHERE token_hash = \$1 AND expires_at > \$2 RETURNING/);
+      expect(all[3]).toContain('UPDATE identity."user" SET email_verified = true');
+    });
+
+    it('should report INVALID without locking when no live token exists, and ALREADY_VERIFIED when the user was verified meanwhile', async () => {
+      const none = build([[]]);
+      await expect(none.repo.verifyEmail('h', NOW)).resolves.toEqual({ kind: 'INVALID' });
+      expect(sql(none.query).some((q) => q.includes('pg_advisory'))).toBe(false);
+      await expect(build([[{ user_id: 'u1' }], undefined, [[{ user_id: 'u1' }], 1], [[], 0]]).repo.verifyEmail('h', NOW)).resolves.toEqual({ kind: 'ALREADY_VERIFIED' });
+      // the token was consumed by a concurrent presentation between the pre-read and the lock
+      await expect(build([[{ user_id: 'u1' }], undefined, [[], 0]]).repo.verifyEmail('h', NOW)).resolves.toEqual({ kind: 'INVALID' });
+    });
+
+    const resend = { userId: 'u1', tokenHash: 'n'.repeat(64), expiresAt: NOW, rawToken: 'r'.repeat(64), now: NOW };
+
+    it('should take the user lock BEFORE reading the row, replace the token and queue an event built from the row (portal from roles)', async () => {
+      const { repo, query, outbox } = build([undefined, [{ ...userRow, email_verified: false, roles: ['SELLER'] }], undefined, undefined]);
+
+      await expect(repo.resendVerification(resend)).resolves.toEqual({ kind: 'QUEUED' });
+
+      const all = sql(query);
+      expect(all[0]).toContain('pg_advisory_xact_lock');
+      expect(all[1]).toContain('FOR UPDATE');
+      expect(all[2]).toContain('DELETE FROM identity.email_verification_token WHERE user_id');
+      expect(outbox.append.mock.calls[0]![0]).toMatchObject({ aggregateId: 'u1', payload: { email: 'a@b.c', full_name: 'A', portal: 'SELLER', verification_token: 'r'.repeat(64) } });
+    });
+
+    it.each([
+      ['NOT_FOUND', []],
+      ['INACTIVE', [{ ...userRow, status: 'SUSPENDED', email_verified: false }]],
+      ['ALREADY_VERIFIED', [userRow]],
+      ['NO_PORTAL', [{ ...userRow, email_verified: false, roles: ['ADMIN'] }]],
+    ])('should answer %s without writing a token or an event', async (kind, rows) => {
+      const { repo, query, outbox } = build([undefined, rows]);
+
+      await expect(repo.resendVerification(resend)).resolves.toEqual({ kind });
+      expect(query).toHaveBeenCalledTimes(2);
+      expect(outbox.append).not.toHaveBeenCalled();
+    });
+
+    const profile = (over: Record<string, unknown> = {}): Parameters<IdentityTypeOrmRepository['resolveOAuthAccount']>[0] => ({
+      provider: 'GOOGLE', subject: 'g-1', email: 'a@b.co', emailAssertedVerified: true, name: 'A',
+      verification: { tokenHash: 'v'.repeat(64), rawToken: 'w'.repeat(64), expiresAt: NOW }, ...over,
+    });
+
+    it('should create a Google account PRE-VERIFIED with no verification token or event', async () => {
+      const { repo, query, outbox } = build([undefined, [], [], [{ id: 'new-1' }], undefined]);
+
+      await expect(repo.resolveOAuthAccount(profile(), NOW)).resolves.toEqual({ kind: 'OK', userId: 'new-1', created: true, takeover: false });
+
+      expect(query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO identity."user"'))?.[1]).toEqual(['a@b.co', 'A', true, NOW]);
+      expect(idx(sql(query), 'email_verification_token')).toBe(-1);
+      expect(outbox.append).not.toHaveBeenCalled();
+    });
+
+    it('should create a Facebook account UNVERIFIED with a link row of verified_email NULL, a token and the registration event, together', async () => {
+      const { repo, query, outbox } = build([undefined, [], [], [{ id: 'new-1' }], undefined, undefined]);
+
+      await expect(repo.resolveOAuthAccount(profile({ provider: 'FACEBOOK', emailAssertedVerified: false }), NOW)).resolves.toMatchObject({ kind: 'OK', created: true });
+
+      expect(query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO identity."user"'))?.[1]).toEqual(['a@b.co', 'A', false, NOW]);
+      expect(query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO identity.oauth_identity'))?.[1]).toEqual(['new-1', 'FACEBOOK', 'g-1', null, NOW]);
+      expect(idx(sql(query), 'INSERT INTO identity.email_verification_token')).toBeGreaterThan(0);
+      expect(outbox.append.mock.calls[0]![0]).toMatchObject({ aggregateId: 'new-1', payload: { portal: 'BUYER', email: 'a@b.co', full_name: 'A', user_id: 'new-1', verification_token: 'w'.repeat(64) } });
+    });
+
+    it('should take the per-user lock BEFORE the row lock and BEFORE revoking sessions in the takeover, and clear password, tokens and reset tokens', async () => {
+      const unverified = { ...userRow, id: 'u1', email_verified: false, roles: ['BUYER'] };
+      const { repo, query } = build([undefined, [], [unverified], undefined, [unverified], [], undefined, undefined, undefined, undefined, undefined]);
+
+      await expect(repo.resolveOAuthAccount(profile(), NOW)).resolves.toEqual({ kind: 'OK', userId: 'u1', created: false, takeover: true });
+
+      const all = sql(query);
+      const userLock = all.findIndex((q, i) => i > 0 && q.includes('pg_advisory_xact_lock'));
+      expect(userLock).toBeGreaterThan(0);
+      expect(userLock).toBeLessThan(idx(all, 'FOR UPDATE'));
+      expect(idx(all, 'FOR UPDATE')).toBeLessThan(idx(all, 'UPDATE identity.refresh_session SET revoked_at'));
+      expect(idx(all, 'password_hash = NULL')).toBeGreaterThan(0);
+      expect(idx(all, 'DELETE FROM identity.email_verification_token')).toBeGreaterThan(0);
+      expect(idx(all, 'DELETE FROM identity.password_reset_token')).toBeGreaterThan(0);
+    });
+
+    it('should retry the lookup ONCE after a unique violation (a concurrent register or sign-in took the address), then succeed', async () => {
+      const { repo, query } = build([]);
+      let userInserts = 0;
+      query.mockImplementation((sqlText: string) => {
+        if (String(sqlText).includes('INSERT INTO identity."user"')) {
+          userInserts += 1;
+          return userInserts === 1 ? Promise.reject(Object.assign(new Error('dup'), { code: '23505' })) : Promise.resolve([{ id: 'new-1' }]);
+        }
+        return Promise.resolve([]);
+      });
+
+      await expect(repo.resolveOAuthAccount(profile(), NOW)).resolves.toMatchObject({ kind: 'OK', userId: 'new-1', created: true });
+      expect(userInserts).toBe(2);
+    });
+
+    it('should not retry a second time: a second unique violation, or any other error, propagates', async () => {
+      const dup = build([]);
+      dup.query.mockImplementation((q: string) => (String(q).includes('INSERT INTO identity."user"') ? Promise.reject(Object.assign(new Error('dup'), { driverError: { code: '23505' } })) : Promise.resolve([])));
+      const down = build([]);
+      down.query.mockImplementation(() => Promise.reject(new Error('connection terminated')));
+
+      await expect(dup.repo.resolveOAuthAccount(profile(), NOW)).rejects.toThrow('dup');
+      await expect(down.repo.resolveOAuthAccount(profile(), NOW)).rejects.toThrow('connection terminated');
+    });
   });
 });

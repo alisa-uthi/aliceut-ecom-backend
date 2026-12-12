@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
+
 import { ServiceUnavailableError, UnauthorizedError } from '@lib/shared';
 
 import { AuthService } from './auth.service';
 import type { LoginThrottle } from './login-throttle';
+import type { OAuthStore } from './oauth-store';
 import type { PasswordService } from './password.service';
 import type { RevocationBumper } from './revocation-bumper';
 import type { TokenService } from './token.service';
 import { AccountSuspendedError, PortalMismatchError } from '../../domain/errors/identity-errors';
 import { hashRefreshToken } from '../../domain/refresh-token';
-import type { RotationOutcome, UserRecord } from '../../domain/repositories/identity.repository.interface';
+import type { IIdentityRepository, RotationOutcome, UserRecord } from '../../domain/repositories/identity.repository.interface';
 
 const NOW = new Date('2026-01-10T00:00:00Z');
 const TOKEN = 'a'.repeat(64);
@@ -33,6 +36,7 @@ interface Opts {
   sellerError?: Error;
   throttleError?: Error;
   iatError?: Error;
+  codeOwner?: { userId: string; challenge: string } | null;
 }
 
 function build(opts: Opts = {}) {
@@ -54,19 +58,21 @@ function build(opts: Opts = {}) {
   };
   const throttle = { check: jest.fn().mockImplementation(() => (opts.throttleError ? Promise.reject(opts.throttleError) : Promise.resolve())) };
   const bumper = { bump: jest.fn().mockResolvedValue(true) };
+  const oauthStore = { consumeCode: jest.fn().mockResolvedValue(opts.codeOwner === undefined ? null : opts.codeOwner) };
   const sellers = {
     findByUserId: jest.fn().mockImplementation(() => (opts.sellerError ? Promise.reject(opts.sellerError) : Promise.resolve({ kycStatus: 'APPROVED', suspensionStatus: 'ACTIVE' }))),
   };
   const service = new AuthService(
-    repository,
+    repository as unknown as IIdentityRepository,
     passwords as unknown as PasswordService,
     tokens as unknown as TokenService,
     throttle as unknown as LoginThrottle,
     bumper as unknown as RevocationBumper,
     sellers,
     () => NOW,
+    oauthStore as unknown as OAuthStore,
   );
-  return { service, repository, passwords, tokens, sellers, bumper, throttle };
+  return { service, repository, passwords, tokens, sellers, bumper, throttle, oauthStore };
 }
 
 const login = { email: 'consumer@aliceut.dev', password: 'Consumer1234!', portal: 'BUYER' as const };
@@ -318,5 +324,69 @@ describe('AuthService.logout and logoutAll', () => {
     await expect(service.logoutAll('u1')).resolves.toEqual({ sessionsRevoked: 3 });
     expect(repository.revokeAllSessions).toHaveBeenCalledWith('u1', NOW);
     expect(bumper.bump).toHaveBeenCalledWith('u1');
+  });
+});
+
+describe('AuthService.exchangeOauthCode', () => {
+  const CODE = 'c'.repeat(64);
+  const VERIFIER = 'v'.repeat(50);
+  const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
+  const spent = { userId: 'u1', challenge: CHALLENGE };
+
+  it('should spend the code, check the verifier, issue a session and return the user at the top level', async () => {
+    const { service, repository, oauthStore } = build({ codeOwner: spent });
+
+    const session = await service.exchangeOauthCode(CODE, VERIFIER, DEVICE);
+
+    expect(oauthStore.consumeCode).toHaveBeenCalledWith(CODE);
+    expect(session.body).toEqual({ accessToken: 'access.jwt', user: expect.objectContaining({ id: 'u1', emailVerified: true }) });
+    expect(session.refreshToken).toBe('b'.repeat(64));
+    expect(repository.createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('should spend the code BEFORE comparing, so a wrong verifier burns it and issues nothing', async () => {
+    const { service, repository, oauthStore } = build({ codeOwner: spent });
+
+    await expect(service.exchangeOauthCode(CODE, 'x'.repeat(50), DEVICE)).rejects.toMatchObject({ message: 'Invalid or expired authorization code' });
+
+    expect(oauthStore.consumeCode).toHaveBeenCalledTimes(1);
+    expect(repository.createSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a malformed code', 'nope', VERIFIER],
+    ['an upper-case code', 'C'.repeat(64), VERIFIER],
+    ['a malformed verifier', CODE, 'short'],
+    ['a missing verifier', CODE, ''],
+  ])('should answer 401 without touching Redis for %s', async (_label, code, verifier) => {
+    const { service, oauthStore } = build({ codeOwner: spent });
+
+    await expect(service.exchangeOauthCode(code, verifier, DEVICE)).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(oauthStore.consumeCode).not.toHaveBeenCalled();
+  });
+
+  it('should answer the same 401 for an unknown, expired or spent code', async () => {
+    const { service, repository } = build({ codeOwner: null });
+
+    await expect(service.exchangeOauthCode(CODE, VERIFIER, DEVICE)).rejects.toMatchObject({ message: 'Invalid or expired authorization code' });
+    expect(repository.createSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a missing account', null],
+    ['a suspended account', user({ status: 'SUSPENDED' })],
+    ['a non-buyer account', user({ roles: ['SELLER'] })],
+  ])('should answer the same 401 and issue no session for %s', async (_label, account) => {
+    const { service, repository } = build({ user: account, codeOwner: spent });
+
+    await expect(service.exchangeOauthCode(CODE, VERIFIER, DEVICE)).rejects.toMatchObject({ message: 'Invalid or expired authorization code' });
+    expect(repository.createSession).not.toHaveBeenCalled();
+  });
+
+  it('should leave no session behind when the revocation store cannot be read', async () => {
+    const { service, repository } = build({ codeOwner: spent, iatError: new ServiceUnavailableError() });
+
+    await expect(service.exchangeOauthCode(CODE, VERIFIER, DEVICE)).rejects.toBeInstanceOf(ServiceUnavailableError);
+    expect(repository.createSession).not.toHaveBeenCalled();
   });
 });

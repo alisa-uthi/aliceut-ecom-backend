@@ -90,7 +90,9 @@ const PER_APP = [
   { files: ['apps/catalog/**/*.ts'], extra: [OTHER_APPS_FROM_CATALOG, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/identity/**/*.ts'], extra: [OTHER_APPS_FROM_IDENTITY, DOMAIN_LIB_BARRELS_PATTERN] },
   { files: ['apps/outbox-relay/**/*.ts'], extra: [OTHER_APPS_FROM_OUTBOX_RELAY, DOMAIN_LIB_BARRELS_PATTERN] },
-  { files: ['apps/api/**/*.ts'], extra: [OTHER_APPS_FROM_API] },
+  { files: ['apps/api/src/**/*.ts'], extra: [OTHER_APPS_FROM_API] },
+  // apps/api/test (integration specs) may additionally use the identity test seam; production code in apps/api/src may not.
+  { files: ['apps/api/test/**/*.ts'], extra: [{ ...OTHER_APPS_FROM_API, group: [...OTHER_APPS_FROM_API.group, '!@identity/http/testing'] }] },
 ];
 
 export default tseslint.config(

@@ -172,10 +172,20 @@ describe('parseSensitiveKeys', () => {
   });
 
   it('should accept an override that keeps the mandatory keys, normalising each', () => {
-    const parsed = parseSensitiveKeys('Password, token,authorization,cookie,tax_id,secret,refresh-token,extra_key');
+    const parsed = parseSensitiveKeys('Password, token,authorization,cookie,tax_id,secret,refresh-token,verification_token,code,extra_key');
 
     expect(parsed.has('extrakey')).toBe(true);
     expect(parsed.has('refreshtoken')).toBe(true);
+  });
+
+  it.each(['verificationToken', 'verification_token', 'code', 'codeVerifier', 'code_challenge'])('should redact the one-time credential key %s in a logged body', (key) => {
+    expect(sanitize({ [key]: 'x'.repeat(64), keep: 'ok' })).toEqual({ [key]: REDACTED, keep: 'ok' });
+  });
+
+  it.each(['verificationtoken', 'code'])('should refuse an override that drops the mandatory key %s', (dropped) => {
+    const all = ['password', 'token', 'authorization', 'cookie', 'taxid', 'secret', 'refreshtoken', 'verificationtoken', 'code'].filter((k) => k !== dropped);
+
+    expect(() => parseSensitiveKeys(all.join(','))).toThrow('mandatory keys');
   });
 
   it('should reject an override that drops a mandatory key', () => {

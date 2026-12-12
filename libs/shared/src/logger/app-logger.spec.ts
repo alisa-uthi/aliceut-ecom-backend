@@ -196,7 +196,7 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
   });
 
   it('should honour LOG_SENSITIVE_KEYS overrides', async () => {
-    const keys = 'password,token,authorization,cookie,taxid,secret,refreshtoken,echoed';
+    const keys = 'password,token,authorization,cookie,taxid,secret,refreshtoken,verificationtoken,code,echoed';
     const { app, lines } = await boot({ ...baseEnv, LOG_SENSITIVE_KEYS: keys });
 
     await request(app.getHttpServer() as App).post('/api/v1/t/login').send({ email: 'a@b.co' }).expect(201);

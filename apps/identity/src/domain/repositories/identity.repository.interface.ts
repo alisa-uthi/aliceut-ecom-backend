@@ -1,3 +1,5 @@
+import type { VerificationEvent } from '../verification-event';
+
 export interface UserRecord {
   id: string;
   email: string;
@@ -46,6 +48,61 @@ export type RotationOutcome =
   | { kind: 'STALE' }
   | { kind: 'ROTATED'; user: UserRecord };
 
+export interface NewBuyer {
+  /** The id to create, or the id of the unverified local account being replaced (the service read it before signing the token). */
+  id: string;
+  /** Already normalised (trimmed, lower case). */
+  email: string;
+  fullName: string;
+  accountType: 'B2C' | 'B2B';
+  passwordHash: string;
+  verificationTokenHash: string;
+  verificationExpiresAt: Date;
+  session: Omit<NewSession, 'userId'>;
+  event: VerificationEvent;
+  now: Date;
+}
+
+/**
+ * CREATED: a new account. REPLACED: an UNVERIFIED local account with the same email was overwritten (new password, name and
+ * type; old token deleted; every old session revoked) because nobody proved they own that address. CONFLICT: a verified,
+ * linked, suspended or non-buyer account holds the email. RETRY: the account changed between the pre-read and the lock.
+ */
+export type RegisterOutcome = { kind: 'CREATED' } | { kind: 'REPLACED' } | { kind: 'CONFLICT' } | { kind: 'RETRY' };
+
+export interface ResendInput {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  /** The raw token for the outbox payload; the repository builds the rest of the event from the locked user row. */
+  rawToken: string;
+  now: Date;
+}
+
+export type ResendOutcome = { kind: 'QUEUED' } | { kind: 'ALREADY_VERIFIED' } | { kind: 'NOT_FOUND' } | { kind: 'INACTIVE' } | { kind: 'NO_PORTAL' };
+
+export type VerifyOutcome = { kind: 'VERIFIED'; userId: string } | { kind: 'ALREADY_VERIFIED' } | { kind: 'INVALID' };
+
+export interface OAuthProfileInput {
+  provider: 'GOOGLE' | 'FACEBOOK';
+  subject: string;
+  email: string;
+  emailAssertedVerified: boolean;
+  name: string;
+  /** Used only when the sign-in creates an account the provider did not vouch for (Facebook): it gets the registration verification email. */
+  verification: { tokenHash: string; rawToken: string; expiresAt: Date };
+}
+
+/**
+ * What resolving a provider profile to an account did. UNLINKABLE: the email belongs to an account this provider may not be
+ * linked to; nothing was changed. `takeover`: an unverified local account was claimed by its provider-verified owner (password
+ * cleared, sessions revoked), so the caller must bump `auth:revoke_before`.
+ */
+export type OAuthResolution =
+  | { kind: 'OK'; userId: string; created: boolean; takeover: boolean }
+  | { kind: 'UNLINKABLE' }
+  | { kind: 'INACTIVE' };
+
 export interface IIdentityRepository {
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserById(userId: string): Promise<UserRecord | null>;
@@ -61,6 +118,18 @@ export interface IIdentityRepository {
   revokeSessionByHash(tokenHash: string, now: Date): Promise<number>;
   /** Under the per-user lock: soft-revokes every active session of the user; returns the count. */
   revokeAllSessions(userId: string, now: Date): Promise<number>;
+  /**
+   * One transaction: the BUYER user, its single verification token, its first session and the outbox row for
+   * auth.email_verification_requested. Returns false when the email is already taken (the unique index decides, so two
+   * racing registrations cannot both win). Nothing is written in that case.
+   */
+  registerBuyer(input: NewBuyer): Promise<RegisterOutcome>;
+  /** Atomically consumes the token (single use) and marks the account verified. */
+  verifyEmail(tokenHash: string, now: Date): Promise<VerifyOutcome>;
+  /** One transaction: replace the user's token and write the outbox row; the event is built from the locked user row. */
+  resendVerification(input: ResendInput): Promise<ResendOutcome>;
+  /** One transaction: link-or-create per auth.md. Retried once internally on a unique-constraint race. */
+  resolveOAuthAccount(profile: OAuthProfileInput, now: Date): Promise<OAuthResolution>;
 }
 
 export const IDENTITY_REPOSITORY = Symbol('IDENTITY_REPOSITORY');

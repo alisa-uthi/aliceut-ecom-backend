@@ -1,0 +1,41 @@
+meta {
+  name: Register buyer
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/auth/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "new.buyer+{{$timestamp}}@example.com",
+    "password": "Passw0rdOK",
+    "fullName": "New Buyer",
+    "accountType": "B2C"
+  }
+}
+
+script:post-response {
+  const raw = (res.getHeader('set-cookie') || [])[0] || '';
+  const m = /^refreshToken=([0-9a-f]{64})/.exec(raw);
+  if (m) bru.setEnvVar('refreshToken', m[1]);
+  if (res.body && res.body.accessToken) bru.setEnvVar('accessToken', res.body.accessToken);
+}
+
+assert {
+  res.status: eq 201
+  res.body.accessToken: isString
+  res.body.user.emailVerified: eq false
+  res.body.user.roles: isArray
+  res.body.refreshToken: isUndefined
+}
+
+docs {
+  POST /auth/register (PUBLIC, 5 per IP per 15 min). Password 8-128 characters with at least one letter and one number. Creates the BUYER account (email unverified), opens a session
+  and queues the verification email through the outbox (it is never sent inline: read the raw token from the platform.outbox_event row or the notification consumer's mail log).
+  The body is { accessToken, user } at the top level; the refresh token is only in the Set-Cookie header. 400 validation, 409 "Email already registered".
+}

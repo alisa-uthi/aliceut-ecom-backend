@@ -1,0 +1,37 @@
+meta {
+  name: OAuth exchange
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/auth/oauth/exchange
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "code": "{{oauthCode}}",
+    "codeVerifier": "{{codeVerifier}}"
+  }
+}
+
+script:post-response {
+  const raw = (res.getHeader('set-cookie') || [])[0] || '';
+  const m = /^refreshToken=([0-9a-f]{64})/.exec(raw);
+  if (m) bru.setEnvVar('refreshToken', m[1]);
+  if (res.body && res.body.accessToken) bru.setEnvVar('accessToken', res.body.accessToken);
+}
+
+assert {
+  res.status: eq 200
+  res.body.accessToken: isString
+  res.body.user.emailVerified: eq true
+}
+
+docs {
+  POST /auth/oauth/exchange (PUBLIC, 20 per IP per minute). Set oauthCode to the code from /auth/callback?code=... and codeVerifier to the verifier whose SHA-256 you sent as code_challenge. The code is single use and lives 60 seconds; it is spent BEFORE the verifier is checked, so a wrong codeVerifier burns the code (sign in again).
+  401 "Invalid or expired authorization code" for an unknown, expired or already-used code (one answer). 403 for an Origin outside ALLOWED_ORIGINS.
+  Returns { accessToken, user } at the top level and sets the refreshToken cookie.
+}
