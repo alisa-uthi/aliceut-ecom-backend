@@ -138,7 +138,7 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
       status: 201,
       correlationId: UUID,
       requestId: UUID,
-      requestBody: { email: 'a@b.co', password: '[Redacted]' },
+      requestBody: { email: '[Redacted]', password: '[Redacted]' },
       responseBody: { data: { accessToken: '[Redacted]', echoed: 'a@b.co' } },
     });
     expect(typeof calls[0]?.['durationMs']).toBe('number');
@@ -261,7 +261,7 @@ describe('AppLoggerModule (pino-http + LoggingInterceptor)', () => {
         level: 'warn',
         method: 'POST',
         status: 400,
-        requestBody: { email: 'bad', password: '[Redacted]' },
+        requestBody: { email: '[Redacted]', password: '[Redacted]' },
         responseBody: { statusCode: 400, error: 'BAD_REQUEST', message: 'Validation failed' },
       });
       expect(JSON.stringify(lines)).not.toContain('hunter2');

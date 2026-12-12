@@ -186,6 +186,14 @@ describe('parseSensitiveKeys', () => {
     expect(sanitize({ [key]: 'secret-value', keep: 'ok' })).toEqual({ [key]: REDACTED, keep: 'ok' });
   });
 
+  it.each(['recipientName', 'recipient_name', 'addressLine1', 'address_line_2', 'city', 'stateRegion', 'postalCode', 'postal_code', 'countryCode', 'phone', 'label', 'fullName', 'full_name', 'businessName', 'businessLogoUrl', 'email', 'Email', 'x-amz-signature', 'X-Amz-Credential', 'x-amz-security-token'])(
+    'should redact the address and logo-URL key %s by default (PII and a bearer URL never reach a log line)',
+    (key) => {
+      expect(sanitize({ [key]: '221B Baker Street', keep: 'ok' })).toEqual({ [key]: REDACTED, keep: 'ok' });
+      expect(sanitize({ data: [{ [key]: 'x' }] })).toEqual({ data: [{ [key]: REDACTED }] });
+    },
+  );
+
   it.each(['verificationtoken', 'code'])('should refuse an override that drops the mandatory key %s', (dropped) => {
     const all = ['password', 'token', 'authorization', 'cookie', 'taxid', 'secret', 'refreshtoken', 'verificationtoken', 'code'].filter((k) => k !== dropped);
 

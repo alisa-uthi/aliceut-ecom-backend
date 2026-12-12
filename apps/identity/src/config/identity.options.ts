@@ -98,3 +98,12 @@ export const CHANGE_PASSWORD_REFUSED_MESSAGE = 'Current password is incorrect';
 /** Change password: 10 wrong or right attempts per user per 15 minutes, the same budget as a login account. */
 export const CHANGE_PASSWORD_USER_RATE_LIMIT = { limit: 10, windowSeconds: 15 * 60 } as const;
 export const CHANGE_PASSWORD_IP_RATE_LIMIT = { name: 'auth-change-password', limit: 20, windowSeconds: 15 * 60 } as const;
+
+/** Profile and address routes (api-design/profile.md): the default API budget, 100 per IP per minute, under their own counter names. */
+export const PROFILE_RATE_LIMIT = { name: 'profile', limit: 100, windowSeconds: 60 } as const;
+/** Logo upload decodes and re-encodes an image: 10 per IP per hour, and the same 10 per user per hour in the service. */
+export const LOGO_IP_RATE_LIMIT = { name: 'profile-logo', limit: 10, windowSeconds: 60 * 60 } as const;
+export const LOGO_USER_RATE_LIMIT = { limit: 10, windowSeconds: 60 * 60 } as const;
+/** Image decodes run on the libuv pool; at most this many at once, this many waiting, then 503 + Retry-After. */
+export const LOGO_PROCESS_CONCURRENCY = 2;
+export const LOGO_PROCESS_QUEUE_LIMIT = 8;

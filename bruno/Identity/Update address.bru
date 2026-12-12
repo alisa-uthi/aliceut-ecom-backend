@@ -1,0 +1,29 @@
+meta {
+  name: Update address
+  type: http
+  seq: 20
+}
+
+patch {
+  url: {{baseUrl}}{{apiPrefix}}/profile/addresses/{{addressId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "city": "Chiang Mai"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  PATCH /profile/addresses/:addressId (BUYER). At least one field. Another account's address is 404.
+}

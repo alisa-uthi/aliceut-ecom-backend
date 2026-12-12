@@ -18,6 +18,7 @@ import { IdentityHttpModule } from '@identity/http';
 import { RateLimiter, REDIS_CLIENT, TokenRevocationModule } from '@lib/platform/redis';
 import { AppLoggerModule, configureApp, configureObservability, JwtAuthGuard } from '@lib/shared';
 
+import { fakeObjectStorageModule } from './support/in-memory-object-storage';
 import { startTestDatabase, type TestDatabase } from '../../../tools/test-db';
 import { InterimReadersModule } from '../src/interim/interim-readers.module';
 
@@ -147,7 +148,7 @@ describe('identity: forgot, reset and change password (real Postgres, real Redis
         AppLoggerModule.forRoot(),
         globalDataSourceModule(dataSource),
         TokenRevocationModule,
-        IdentityHttpModule.register({ providers: [InterimReadersModule] }),
+        IdentityHttpModule.register({ providers: [InterimReadersModule, fakeObjectStorageModule()] }),
       ],
       providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],
     }).compile();

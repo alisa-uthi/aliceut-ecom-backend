@@ -1,0 +1,36 @@
+meta {
+  name: Create address
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/profile/addresses
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "label": "Home",
+    "recipientName": "Demo Buyer",
+    "addressLine1": "1 Sukhumvit Road",
+    "addressLine2": null,
+    "city": "Bangkok",
+    "stateRegion": "Bangkok",
+    "postalCode": "10110",
+    "countryCode": "TH"
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  POST /profile/addresses (BUYER). Max 10 (422). The first address becomes the default. Copy data.id into addressId.
+}

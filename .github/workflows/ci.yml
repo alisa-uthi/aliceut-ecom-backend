@@ -150,6 +150,15 @@ jobs:
             if (missing.length) { console.error('missing from image: ' + missing.join(', ')); process.exit(1); }
             console.log(list.length + ' externals resolve');
           "
+      # sharp is a native module loaded lazily by the logo route: prove it really loads and encodes inside the built image
+      # (a missing optional binary package would otherwise only show up on the first logo upload).
+      - name: Smoke (sharp loads and encodes in the image)
+        if: matrix.image == 'api'
+        run: |
+          docker run --rm --entrypoint node "entry-smoke:${{ matrix.image }}" -e "
+            const s = require('sharp');
+            s({ create: { width: 1, height: 1, channels: 3, background: '#fff' } }).png().toBuffer().then((b) => { if (!b.length) process.exit(1); console.log('sharp ok'); });
+          "
 
   # The single required-check name. It keeps the name the branch rules and docs already use, and it passes only
   # when every parallel job passed. `always()` makes it run (and fail) when one of them failed or was skipped,
@@ -201,6 +210,8 @@ jobs:
           docker compose up -d --wait minio
           docker compose run --rm minio-init
           npx jest -c libs/integrations/jest.config.js --runInBand minio
+          # The profile spec reruns against the real MinIO: the real presign host, put and delete path (Postgres and Redis come from testcontainers).
+          npx jest -c apps/api/jest.config.js --runInBand identity-profile
           docker compose down -v
 
   commitlint:

@@ -1,0 +1,28 @@
+meta {
+  name: Upload business logo
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/profile/me/logo
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:multipart-form {
+  logo: @file({{logoFile}})
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.businessLogoUrl: isString
+}
+
+docs {
+  POST /profile/me/logo (JWT, B2B only: 422 otherwise). multipart field `logo`: JPEG, PNG or WebP, max 2 MB; type is read from the bytes. Set logoFile in the environment to a local image path. 10 uploads per user per hour.
+}

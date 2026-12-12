@@ -1,0 +1,30 @@
+meta {
+  name: Update profile
+  type: http
+  seq: 16
+}
+
+patch {
+  url: {{baseUrl}}{{apiPrefix}}/profile/me
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "fullName": "Demo Buyer",
+    "preferredCurrency": "THB"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  PATCH /profile/me (JWT). fullName 2-80, preferredCurrency USD|THB|JPY|SGD|null (Auto), businessName max 120 (B2B only, 422 otherwise). email, roles, accountType are 400.
+}
