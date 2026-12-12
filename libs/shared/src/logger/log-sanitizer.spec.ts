@@ -182,6 +182,10 @@ describe('parseSensitiveKeys', () => {
     expect(sanitize({ [key]: 'x'.repeat(64), keep: 'ok' })).toEqual({ [key]: REDACTED, keep: 'ok' });
   });
 
+  it.each(['newPassword', 'currentPassword', 'resetToken', 'reset_token', 'token', 'password'])('should redact the password-flow key %s by default', (key) => {
+    expect(sanitize({ [key]: 'secret-value', keep: 'ok' })).toEqual({ [key]: REDACTED, keep: 'ok' });
+  });
+
   it.each(['verificationtoken', 'code'])('should refuse an override that drops the mandatory key %s', (dropped) => {
     const all = ['password', 'token', 'authorization', 'cookie', 'taxid', 'secret', 'refreshtoken', 'verificationtoken', 'code'].filter((k) => k !== dropped);
 

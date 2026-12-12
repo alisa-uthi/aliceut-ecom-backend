@@ -28,17 +28,17 @@ export class RevocationBumper {
   }
 
   /** Never throws. Returns whether the bump was written. */
-  async bump(userId: string): Promise<boolean> {
-    for (let attempt = 1; attempt <= REVOCATION_BUMP_ATTEMPTS; attempt += 1) {
+  async bump(userId: string, retry: { attempts: number; delayMs: number } = { attempts: REVOCATION_BUMP_ATTEMPTS, delayMs: this.options.revocationRetryDelayMs }): Promise<boolean> {
+    for (let attempt = 1; attempt <= retry.attempts; attempt += 1) {
       try {
         await this.revoker.revokeBefore(userId);
         return true;
       } catch (error) {
-        if (attempt < REVOCATION_BUMP_ATTEMPTS) {
-          await new Promise((resolve) => setTimeout(resolve, this.options.revocationRetryDelayMs * attempt));
+        if (attempt < retry.attempts) {
+          await new Promise((resolve) => setTimeout(resolve, retry.delayMs * attempt));
         } else {
           this.failures.inc();
-          this.logger.error(`auth:revoke_before write failed after ${String(REVOCATION_BUMP_ATTEMPTS)} attempts for user ${userId}: ${error instanceof Error ? error.name : 'unknown error'}`);
+          this.logger.error(`auth:revoke_before write failed after ${String(retry.attempts)} attempts for user ${userId}: ${error instanceof Error ? error.name : 'unknown error'}`);
         }
       }
     }

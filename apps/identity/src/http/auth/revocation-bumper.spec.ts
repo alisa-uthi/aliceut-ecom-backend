@@ -43,4 +43,14 @@ describe('RevocationBumper', () => {
     expect(logged).toContain('u1');
     expect(logged).not.toContain('secret');
   });
+
+  it('should honour a longer retry budget (the recovery routes), count ONE failure and still never throw', async () => {
+    const revoker = { revokeBefore: jest.fn().mockRejectedValue(new Error('x')) };
+    const m = metrics();
+
+    await expect(new RevocationBumper(revoker, OPTIONS, m as never).bump('u1', { attempts: 5, delayMs: 1 })).resolves.toBe(false);
+    expect(revoker.revokeBefore).toHaveBeenCalledTimes(5);
+    expect(m.inc).toHaveBeenCalledTimes(1);
+    expect(String((Logger.prototype.error as jest.Mock).mock.calls[0]?.[0])).toContain('5 attempts');
+  });
 });

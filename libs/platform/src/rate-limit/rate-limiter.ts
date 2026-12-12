@@ -32,11 +32,19 @@ type WindowCommand = (key: string, windowSeconds: string) => Promise<[number, nu
 export class RateLimiter {
   private readonly run: WindowCommand;
 
-  constructor(@Inject(REDIS_CLIENT) redis: Redis) {
+  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {
     // defineCommand sends EVALSHA and falls back to EVAL only on NOSCRIPT, so the script body crosses the wire once.
     redis.defineCommand(COMMAND, { numberOfKeys: 1, lua: WINDOW_SCRIPT });
     this.run = (redis as unknown as Record<string, WindowCommand>)[COMMAND] as WindowCommand;
     this.run = this.run.bind(redis);
+  }
+
+  /** Gives one attempt back (a request that failed for a reason that says nothing about the caller, e.g. a 503). Never below zero. */
+  async release(key: string): Promise<void> {
+    const left = await this.redis.decr(key);
+    if (left < 0) {
+      await this.redis.incr(key);
+    }
   }
 
   async consume(key: string, limit: number, windowSeconds: number): Promise<RateLimitDecision> {

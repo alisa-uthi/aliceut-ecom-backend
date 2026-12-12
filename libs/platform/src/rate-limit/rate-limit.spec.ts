@@ -92,6 +92,30 @@ describe('RateLimiter', () => {
   });
 });
 
+describe('RateLimiter.release', () => {
+  const build = (decr: number): { limiter: RateLimiter; redis: { decr: jest.Mock; incr: jest.Mock } } => {
+    const redis: Record<string, unknown> & { decr: jest.Mock; incr: jest.Mock } = { defineCommand: jest.fn((name: string) => (redis[name] = jest.fn())), decr: jest.fn().mockResolvedValue(decr), incr: jest.fn().mockResolvedValue(1) };
+    return { limiter: new RateLimiter(redis as never), redis };
+  };
+
+  it('should give one attempt back', async () => {
+    const { limiter, redis } = build(2);
+
+    await limiter.release('k');
+
+    expect(redis.decr).toHaveBeenCalledWith('k');
+    expect(redis.incr).not.toHaveBeenCalled();
+  });
+
+  it('should never take a counter below zero', async () => {
+    const { limiter, redis } = build(-1);
+
+    await limiter.release('k');
+
+    expect(redis.incr).toHaveBeenCalledWith('k');
+  });
+});
+
 describe('clientKey', () => {
   it('should use an IPv4 address as is and the unknown bucket for nothing', () => {
     expect(clientKey('203.0.113.9')).toBe('203.0.113.9');

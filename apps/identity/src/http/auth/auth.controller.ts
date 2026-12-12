@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -22,11 +22,14 @@ import { ApiModuleTag, CurrentUser, ErrorEnvelopeDto, SkipJwtAuth, UnauthorizedE
 import { AuthService, type DeviceMetadata, type IssuedSession } from './auth.service';
 import { CookieOriginGuard } from './cookie-origin.guard';
 import { clearOauthStateCookieOptions, clearRefreshCookieOptions, oauthStateCookieOptions, readCookie, REFRESH_COOKIE_NAME, refreshCookieOptions } from './cookies';
-import { AuthSessionDto, LoginDto, LogoutAllResponseDto, MessageResponseDto, OAuthExchangeDto, RegisterDto, VerifyEmailDto } from './dto/auth.dto';
+import { AuthSessionDto, ChangePasswordDto, ForgotPasswordDto, LoginDto, LogoutAllResponseDto, MessageResponseDto, OAuthExchangeDto, RegisterDto, ResetPasswordDto, VerifyEmailDto } from './dto/auth.dto';
 import { OAuthService, type OAuthRedirect } from './oauth.service';
+import { CHANGE_PASSWORD_MESSAGE, FORGOT_PASSWORD_MESSAGE, PasswordRecoveryService, RESET_PASSWORD_MESSAGE } from './password-recovery.service';
 import { RegistrationService } from './registration.service';
 import {
+  CHANGE_PASSWORD_IP_RATE_LIMIT,
   DEFAULT_RATE_LIMIT,
+  FORGOT_IP_RATE_LIMIT,
   IDENTITY_OPTIONS,
   LOGIN_RATE_LIMIT,
   OAUTH_CALLBACK_RATE_LIMIT,
@@ -34,6 +37,7 @@ import {
   OAUTH_INITIATE_RATE_LIMIT,
   REGISTER_RATE_LIMIT,
   RESEND_IP_RATE_LIMIT,
+  RESET_IP_RATE_LIMIT,
   VERIFY_EMAIL_RATE_LIMIT,
   type IdentityOptions,
 } from '../../config/identity.options';
@@ -49,6 +53,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly registration: RegistrationService,
     private readonly oauth: OAuthService,
+    private readonly recovery: PasswordRecoveryService,
     @Inject(IDENTITY_OPTIONS) private readonly options: IdentityOptions,
   ) {}
 
@@ -107,6 +112,66 @@ export class AuthController {
   async resendVerification(@CurrentUser('sub') userId: string): Promise<MessageResponseDto> {
     await this.registration.resendVerification(userId);
     return { data: { message: 'Verification email queued' } };
+  }
+
+  @Post('forgot-password')
+  @HttpCode(202)
+  @SkipJwtAuth()
+  @RateLimit(FORGOT_IP_RATE_LIMIT)
+  @ApiOperation({
+    summary: 'Request a password reset link',
+    description:
+      'PUBLIC. 10 per IP per hour, 3 per hour per address and a global ceiling, all spent for known and unknown addresses alike. portal is BUYER or SELLER (ADMIN is refused). ' +
+      'The response is identical, in body and in time, whether the address is unregistered, lacks the portal role, has no usable account or is eligible; only an eligible ACTIVE account gets a token and an outbox row (the email is sent by the notification consumer, never here). ' +
+      'The previous token for the same user and portal stops working.',
+  })
+  @ApiBody({ type: ForgotPasswordDto })
+  @ApiAcceptedResponse({ type: MessageResponseDto })
+  @ApiBadRequestResponse({ type: ErrorEnvelopeDto, description: 'Validation failed' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<MessageResponseDto> {
+    await this.recovery.forgotPassword(dto);
+    return { data: { message: FORGOT_PASSWORD_MESSAGE } };
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @SkipJwtAuth()
+  @RateLimit(RESET_IP_RATE_LIMIT)
+  @ApiOperation({
+    summary: 'Reset the password with an emailed token',
+    description:
+      'PUBLIC. 5 attempts per token per hour (and 20 per IP per hour). Consumes the single-use, 60 minute token minted for the same portal; an unknown, expired, already-used or wrong-portal token is one 400 "Invalid or expired token". ' +
+      'Password: 8-128 characters with at least one letter and one number. Also serves the OAuth-only "set password" case. Revokes every session and every access token already issued; issues no session. Queues auth.password_changed through the outbox.',
+  })
+  @ApiBody({ type: ResetPasswordDto })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiBadRequestResponse({ type: ErrorEnvelopeDto, description: 'Invalid or expired token, or the password fails the policy' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<MessageResponseDto> {
+    await this.recovery.resetPassword(dto);
+    return { data: { message: RESET_PASSWORD_MESSAGE } };
+  }
+
+  @Patch('change-password')
+  @HttpCode(200)
+  @UseGuards(CookieOriginGuard)
+  @RateLimit(CHANGE_PASSWORD_IP_RATE_LIMIT)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Change the password while signed in',
+    description:
+      'JWT plus the refreshToken cookie (it names the session to keep). 10 attempts per user per 15 minutes, the current password included. Revokes every other session and every access token issued before now (the caller refreshes to get a new one). An Origin header outside ALLOWED_ORIGINS is 403. Queues auth.password_changed through the outbox.',
+  })
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiBadRequestResponse({ type: ErrorEnvelopeDto, description: 'Validation failed' })
+  @ApiUnauthorizedResponse({ type: ErrorEnvelopeDto, description: 'Current password wrong, or the refresh cookie is missing or no longer active' })
+  @ApiForbiddenResponse({ type: ErrorEnvelopeDto, description: 'Origin not allowed' })
+  @ApiTooManyRequestsResponse({ type: ErrorEnvelopeDto })
+  async changePassword(@CurrentUser('sub') userId: string, @Body() dto: ChangePasswordDto, @Req() req: Request): Promise<MessageResponseDto> {
+    await this.recovery.changePassword(userId, dto, readCookie(req.headers.cookie, REFRESH_COOKIE_NAME));
+    return { data: { message: CHANGE_PASSWORD_MESSAGE } };
   }
 
   /**

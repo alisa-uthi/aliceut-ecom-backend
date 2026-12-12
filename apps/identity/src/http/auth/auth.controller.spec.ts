@@ -13,6 +13,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { CookieOriginGuard } from './cookie-origin.guard';
 import { OAuthService } from './oauth.service';
+import { PasswordRecoveryService } from './password-recovery.service';
 import { RegistrationService } from './registration.service';
 import { IDENTITY_OPTIONS } from '../../config/identity.options';
 
@@ -41,6 +42,7 @@ describe('AuthController (HTTP wiring with a fake AuthService)', () => {
   let app: INestApplication;
   const auth = { login: jest.fn(), refresh: jest.fn(), logout: jest.fn(), logoutAll: jest.fn(), exchangeOauthCode: jest.fn() };
   const registration = { register: jest.fn(), verifyEmail: jest.fn(), resendVerification: jest.fn() };
+  const recovery = { forgotPassword: jest.fn(), resetPassword: jest.fn(), changePassword: jest.fn() };
   const oauth = { begin: jest.fn(), complete: jest.fn(), callbackPath: jest.fn((p: string) => `/api/v1/auth/${p.toLowerCase()}/callback`) };
   const http = (): App => app.getHttpServer() as App;
 
@@ -52,6 +54,7 @@ describe('AuthController (HTTP wiring with a fake AuthService)', () => {
         { provide: AuthService, useValue: auth },
         { provide: RegistrationService, useValue: registration },
         { provide: OAuthService, useValue: oauth },
+        { provide: PasswordRecoveryService, useValue: recovery },
         { provide: IDENTITY_OPTIONS, useValue: { accessTtlSeconds: 900, refreshTtlSeconds: 604800, allowedOrigins: ['http://localhost:4200'], secureCookies: true } },
         CookieOriginGuard,
         { provide: APP_GUARD, useValue: fakeGuard },
@@ -259,6 +262,7 @@ describe('AuthController (HTTP wiring with a fake AuthService)', () => {
           { provide: AuthService, useValue: auth },
           { provide: RegistrationService, useValue: registration },
           { provide: OAuthService, useValue: oauth },
+          { provide: PasswordRecoveryService, useValue: recovery },
           { provide: IDENTITY_OPTIONS, useValue: { allowedOrigins: [], secureCookies: false } },
           CookieOriginGuard,
           { provide: APP_GUARD, useValue: fakeGuard },
@@ -291,6 +295,75 @@ describe('AuthController (HTTP wiring with a fake AuthService)', () => {
       expect((ok.headers['set-cookie'] as unknown as string[])[0]).toContain(`refreshToken=${SESSION.refreshToken}`);
       expect(auth.exchangeOauthCode).toHaveBeenCalledTimes(1);
       expect(auth.exchangeOauthCode).toHaveBeenCalledWith(body.code, body.codeVerifier, expect.anything());
+    });
+  });
+  describe('password recovery', () => {
+    const TOKEN = 'a'.repeat(64);
+
+    it('should answer 202 with the fixed message and pass only the dto', async () => {
+      recovery.forgotPassword.mockResolvedValue(undefined);
+
+      const res = await request(http()).post('/api/v1/auth/forgot-password').send({ email: ' Ada@Example.com ', portal: 'SELLER' }).expect(202);
+
+      expect(res.body).toEqual({ data: { message: 'If the email exists, a reset link has been sent' } });
+      expect(recovery.forgotPassword).toHaveBeenCalledWith({ email: 'Ada@Example.com', portal: 'SELLER' });
+    });
+
+    it.each([{ email: 'a@b.co', portal: 'ADMIN' }, { email: 'a@b.co', portal: 'nope' }, { email: 'a@b.co' }, { email: 'not-an-email', portal: 'BUYER' }, { portal: 'BUYER' }])('should answer 400 for the forgot body %j without reaching the service', async (body) => {
+      await request(http()).post('/api/v1/auth/forgot-password').send(body).expect(400);
+      expect(recovery.forgotPassword).not.toHaveBeenCalled();
+    });
+
+    it('should reset with 200 and the fixed message, sending no cookie and no session', async () => {
+      recovery.resetPassword.mockResolvedValue(undefined);
+
+      const res = await request(http()).post('/api/v1/auth/reset-password').send({ token: TOKEN, newPassword: 'NewPassw0rd', portal: 'BUYER' }).expect(200);
+
+      expect(res.body).toEqual({ data: { message: 'Password updated. All sessions revoked.' } });
+      expect(res.headers['set-cookie']).toBeUndefined();
+      expect(recovery.resetPassword).toHaveBeenCalledWith({ token: TOKEN, newPassword: 'NewPassw0rd', portal: 'BUYER' });
+    });
+
+    it.each([
+      { token: TOKEN, newPassword: 'short1', portal: 'BUYER' },
+      { token: TOKEN, newPassword: 'onlyletters', portal: 'BUYER' },
+      { token: TOKEN, newPassword: '12345678', portal: 'BUYER' },
+      { token: TOKEN, newPassword: `a1${'x'.repeat(127)}`, portal: 'BUYER' },
+      { token: TOKEN, newPassword: 'NewPassw0rd', portal: 'ADMIN' },
+      { newPassword: 'NewPassw0rd', portal: 'BUYER' },
+      { token: '', newPassword: 'NewPassw0rd', portal: 'BUYER' },
+    ])('should answer 400 for the reset body %j and never echo the password', async (body) => {
+      const res = await request(http()).post('/api/v1/auth/reset-password').send(body).expect(400);
+
+      expect(JSON.stringify(res.body)).not.toContain('NewPassw0rd');
+      expect(recovery.resetPassword).not.toHaveBeenCalled();
+    });
+
+    it('should change the password for the JWT user, handing the refresh cookie to the service', async () => {
+      recovery.changePassword.mockResolvedValue(undefined);
+
+      const res = await request(http()).patch('/api/v1/auth/change-password').set('Authorization', 'Bearer x').set('Cookie', COOKIE).send({ currentPassword: 'OldPassw0rd', newPassword: 'NewPassw0rd' }).expect(200);
+
+      expect(res.body).toEqual({ data: { message: 'Password changed. All other sessions revoked.' } });
+      expect(recovery.changePassword).toHaveBeenCalledWith('u1', { currentPassword: 'OldPassw0rd', newPassword: 'NewPassw0rd' }, 'c'.repeat(64));
+    });
+
+    it('should require a JWT, refuse a foreign Origin with 403, and validate the new password before the service', async () => {
+      const body = { currentPassword: 'OldPassw0rd', newPassword: 'NewPassw0rd' };
+
+      await request(http()).patch('/api/v1/auth/change-password').send(body).expect(401);
+      await request(http()).patch('/api/v1/auth/change-password').set('Authorization', 'Bearer x').set('Origin', 'https://evil.example').set('Cookie', COOKIE).send(body).expect(403);
+      await request(http()).patch('/api/v1/auth/change-password').set('Authorization', 'Bearer x').set('Cookie', COOKIE).send({ currentPassword: 'OldPassw0rd', newPassword: 'weak' }).expect(400);
+      await request(http()).patch('/api/v1/auth/change-password').set('Authorization', 'Bearer x').set('Cookie', COOKIE).send({ newPassword: 'NewPassw0rd' }).expect(400);
+      expect(recovery.changePassword).not.toHaveBeenCalled();
+    });
+
+    it('should pass an absent cookie through as undefined so the service answers 401', async () => {
+      recovery.changePassword.mockRejectedValue(new UnauthorizedError('Session cookie missing — sign in again'));
+
+      await request(http()).patch('/api/v1/auth/change-password').set('Authorization', 'Bearer x').send({ currentPassword: 'OldPassw0rd', newPassword: 'NewPassw0rd' }).expect(401);
+
+      expect(recovery.changePassword).toHaveBeenCalledWith('u1', expect.anything(), undefined);
     });
   });
 });

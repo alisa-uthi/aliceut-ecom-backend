@@ -20,6 +20,13 @@ export interface IdentityOptions {
   oauthMaxInflight: number;
   /** Whether cookies carry the Secure attribute and the `__Secure-` prefix: always in production, optional in development and test. */
   secureCookies: boolean;
+  /** Reset and change hashing lane (64 MiB each), separate from registration and login. */
+  recoveryHashConcurrency: number;
+  recoveryHashQueueLimit: number;
+  /** Process-wide forgot-password requests per minute across every IP and address. */
+  forgotGlobalPerMinute: number;
+  /** Floor on the forgot-password response time (ms), so a queued request and a silent no-op take about as long. 0 disables it. */
+  forgotMinResponseMs: number;
 }
 export const IDENTITY_OPTIONS = Symbol('IDENTITY_OPTIONS');
 
@@ -74,3 +81,20 @@ export const OAUTH_CONFIG = Symbol('OAUTH_CONFIG');
 
 /** Creates the Passport strategy of one provider. Overridden in tests so no network is ever touched. */
 export const OAUTH_STRATEGY_FACTORY = Symbol('OAUTH_STRATEGY_FACTORY');
+
+/** Forgot password: 3 per hour per address (auth-jwt-design 5), counted for known and unknown addresses alike. */
+export const FORGOT_EMAIL_RATE_LIMIT = { limit: 3, windowSeconds: 60 * 60 } as const;
+export const FORGOT_GLOBAL_KEY = 'rl:auth-forgot:global';
+/** Per IP, in front of the per-address limit: bounds one client spraying addresses. */
+export const FORGOT_IP_RATE_LIMIT = { name: 'auth-forgot', limit: 10, windowSeconds: 60 * 60 } as const;
+/** Reset password: 5 attempts per token per hour (auth-jwt-design 5); keyed on the hash of whatever string was presented. */
+export const RESET_TOKEN_RATE_LIMIT = { limit: 5, windowSeconds: 60 * 60 } as const;
+/** Per IP, in front of the per-token limit: a client cannot dodge it by presenting a fresh garbage token each time. */
+export const RESET_IP_RATE_LIMIT = { name: 'auth-reset', limit: 20, windowSeconds: 60 * 60 } as const;
+/** Recovery routes: the longer budget (about 1 s in total) for the auth:revoke_before write, because the password already changed. */
+export const RECOVERY_REVOCATION_RETRY = { attempts: 5, delayMs: 100 } as const;
+/** The one message for every failure of a change-password credential check (wrong password, stale hash, bad session, inactive account). */
+export const CHANGE_PASSWORD_REFUSED_MESSAGE = 'Current password is incorrect';
+/** Change password: 10 wrong or right attempts per user per 15 minutes, the same budget as a login account. */
+export const CHANGE_PASSWORD_USER_RATE_LIMIT = { limit: 10, windowSeconds: 15 * 60 } as const;
+export const CHANGE_PASSWORD_IP_RATE_LIMIT = { name: 'auth-change-password', limit: 20, windowSeconds: 15 * 60 } as const;

@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS identity.password_reset_token (
   portal     TEXT        NOT NULL,
   -- TTL 60 minutes from creation.
   expires_at TIMESTAMPTZ NOT NULL,
-  -- Set on successful use; a used token is rejected.
+  -- Unused as built: a token is single-use because redeeming it deletes the row; a non-null value would still be rejected.
   used_at    TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL,
   CONSTRAINT ux_password_reset_token_hash UNIQUE (token_hash)
