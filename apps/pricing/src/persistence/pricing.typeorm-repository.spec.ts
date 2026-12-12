@@ -102,6 +102,25 @@ describe('PricingTypeOrmRepository', () => {
     });
   });
 
+  describe('findFxRatesToQuote', () => {
+    it('should read every base for one quote in ONE query, keyed by base', async () => {
+      const asOf = new Date();
+      const { repository, query } = repositoryReturning([{ base_currency_code: 'USD', rate: '34.4', as_of: asOf }]);
+
+      await expect(repository.findFxRatesToQuote(['USD', 'JPY'], 'THB')).resolves.toEqual(new Map([['USD', { rate: '34.4', asOf }]]));
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(String(query.mock.calls[0]?.[0])).toContain('base_currency_code = ANY($1::char(3)[]) AND quote_currency_code = $2');
+      expect(query.mock.calls[0]?.[1]).toEqual([['USD', 'JPY'], 'THB']);
+    });
+
+    it('should not query for no bases', async () => {
+      const { repository, query } = repositoryReturning([]);
+
+      await expect(repository.findFxRatesToQuote([], 'THB')).resolves.toEqual(new Map());
+      expect(query).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findFxRate', () => {
     it('should map the single row and bind base and quote as parameters', async () => {
       const asOf = new Date('2026-03-15T06:00:00Z');

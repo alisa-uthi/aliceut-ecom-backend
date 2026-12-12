@@ -112,6 +112,23 @@ const CASES = {
   searchImportsIdentity: { dir: 'apps/search/src/http', specifier: '@identity/http' },
   outboxRelayImportsIdentity: { dir: 'apps/outbox-relay/src', specifier: '@identity/http' },
   identityImportedByLib: { dir: 'libs/orders/src', specifier: '@identity/http' },
+  cartHttpFromApi: { dir: 'apps/api/src', specifier: '@cart/http' },
+  cartDeepFromApi: { dir: 'apps/api/src', specifier: '@cart/persistence/cart.typeorm-repository' },
+  cartImportsCatalog: { dir: 'apps/cart/src/http', specifier: '@catalog/http' },
+  cartImportsPricing: { dir: 'apps/cart/src/http', specifier: '@pricing/http' },
+  cartImportsIdentity: { dir: 'apps/cart/src/http', specifier: '@identity/http' },
+  cartImportsApi: { dir: 'apps/cart/src/http', specifier: '@app/main' },
+  cartImportsOrders: { dir: 'apps/cart/src/http', specifier: '@lib/orders' },
+  cartDomainImportsNest: { dir: 'apps/cart/src/domain', specifier: '@nestjs/common' },
+  cartDomainImportsInventory: { dir: 'apps/cart/src/domain', specifier: '@lib/inventory' },
+  cartRelativeEscape: { dir: 'apps/cart/src/http/x/y', specifier: '../../../../catalog/src/main' },
+  cartContractsOk: { dir: 'apps/cart/src/http', specifier: '@lib/contracts' },
+  cartImportedByCatalog: { dir: 'apps/catalog/src/http', specifier: '@cart/http' },
+  cartImportedByIdentity: { dir: 'apps/identity/src/http', specifier: '@cart/http' },
+  cartImportedByPricing: { dir: 'apps/pricing/src/http', specifier: '@cart/http' },
+  cartImportedBySearch: { dir: 'apps/search/src/http', specifier: '@cart/http' },
+  cartImportedByOutboxRelay: { dir: 'apps/outbox-relay/src', specifier: '@cart/http' },
+  cartImportedByLib: { dir: 'libs/orders/src', specifier: '@cart/http' },
   minioImportsPlatform: { dir: 'libs/integrations/minio', specifier: '@lib/platform' },
   minioImportsSibling: { dir: 'libs/integrations/minio', specifier: '@lib/integrations/open-er-api' },
   minioContractsOk: { dir: 'libs/integrations/minio', specifier: '@lib/contracts' },
@@ -213,9 +230,9 @@ describe('module boundary lint', () => {
   });
 
   it('should ban every @pricing and @search path from apps/api except their http entries', () => {
-    expect(reported.pricingDeepPricing.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http and @identity/http');
+    expect(reported.pricingDeepPricing.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http, @identity/http and @cart/http');
     expect(reported.pricingHttpFromApi).toEqual([]);
-    expect(reported.searchDeepSearch.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http and @identity/http');
+    expect(reported.searchDeepSearch.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http, @identity/http and @cart/http');
     expect(reported.searchHttpFromApi).toEqual([]);
   });
 
@@ -259,7 +276,7 @@ describe('module boundary lint', () => {
   });
 
   it('should keep every other app and every lib off apps/outbox-relay', () => {
-    expect(reported.apiImportsOutboxRelay.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http and @identity/http');
+    expect(reported.apiImportsOutboxRelay.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http, @identity/http and @cart/http');
     expect(reported.pricingImportsOutboxRelay.join(' ')).toContain('apps/pricing must not import another app');
     expect(reported.searchImportsOutboxRelay.join(' ')).toContain('apps/search must not import another app');
     expect(reported.libImportsOutboxRelay.join(' ')).toContain('apps');
@@ -303,11 +320,31 @@ describe('module boundary lint', () => {
 
   it('should let apps/api import only @catalog/http, and keep every other app and lib off apps/catalog', () => {
     expect(reported.catalogHttpFromApi).toEqual([]);
-    expect(reported.catalogDeepFromApi.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http and @identity/http');
+    expect(reported.catalogDeepFromApi.join(' ')).toContain('only @pricing/http, @search/http, @catalog/http, @identity/http and @cart/http');
     expect(reported.pricingImportsCatalog.join(' ')).toContain('apps/pricing must not import another app');
     expect(reported.searchImportsCatalog.join(' ')).toContain('apps/search must not import another app');
     expect(reported.outboxRelayImportsCatalog.join(' ')).toContain('apps/outbox-relay must not import another app');
     expect(reported.catalogImportedByLib.join(' ')).toContain('apps');
+  });
+
+  it('should let apps/api import only @cart/http, and keep apps/cart off every other app, domain lib and relative escape', () => {
+    expect(reported.cartHttpFromApi).toEqual([]);
+    expect(reported.cartDeepFromApi.join(' ')).toContain('@cart/http');
+    expect(reported.cartImportsCatalog.join(' ')).toContain('apps/cart must not import another app');
+    expect(reported.cartImportsPricing.join(' ')).toContain('apps/cart must not import another app');
+    expect(reported.cartImportsIdentity.join(' ')).toContain('apps/cart must not import another app');
+    expect(reported.cartImportsApi.join(' ')).toContain('apps/cart must not import another app');
+    expect(reported.cartImportsOrders.join(' ')).toContain('domain lib');
+    expect(reported.cartDomainImportsNest.join(' ')).toContain('zero framework imports');
+    expect(reported.cartDomainImportsInventory.join(' ')).toContain('domain lib');
+    expect(reported.cartRelativeEscape.join(' ')).toContain('sibling');
+    expect(reported.cartContractsOk).toEqual([]);
+    expect(reported.cartImportedByCatalog.join(' ')).toContain('apps/catalog must not import another app');
+    expect(reported.cartImportedByIdentity.join(' ')).toContain('apps/identity must not import another app');
+    expect(reported.cartImportedByPricing.join(' ')).toContain('apps/pricing must not import another app');
+    expect(reported.cartImportedBySearch.join(' ')).toContain('apps/search must not import another app');
+    expect(reported.cartImportedByOutboxRelay.join(' ')).toContain('apps/outbox-relay must not import another app');
+    expect(reported.cartImportedByLib.join(' ')).toContain('apps');
   });
 
   it('should let apps/api import only @identity/http, and keep apps/identity off every other app, domain lib and relative escape', () => {

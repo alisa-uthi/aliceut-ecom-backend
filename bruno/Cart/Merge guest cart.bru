@@ -1,0 +1,36 @@
+meta {
+  name: Merge guest cart
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/cart/merge
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "guestItems": [
+      { "offerId": "{{offerListUsd}}", "quantity": 1 },
+      { "offerId": "{{offerInactive}}", "quantity": 1 }
+    ]
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.cart.items: isArray
+  res.body.data.mergeReport.skippedItems: isArray
+}
+
+docs {
+  POST /cart/merge (BUYER), called right after login with the guest localStorage cart (at most 50 items). Quantities are summed per offer and capped at live stock; the server quantity is never lowered.
+  mergeReport lists every guest item that did not arrive as asked: cappedItems, and skippedItems with OFFER_UNAVAILABLE, OUT_OF_STOCK or CART_LIMIT_REACHED (offerInactive above is reported as OFFER_UNAVAILABLE).
+  Not idempotent by replay: sending the same body twice sums twice. The client clears its guest cart after a 200.
+}

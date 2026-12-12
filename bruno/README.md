@@ -13,6 +13,7 @@ Each endpoint is **one** `.bru` request. Its default case carries the assertions
 | `GET /catalog/categories`, `GET /catalog/categories/:categoryId` | `Catalog/List categories.bru`, `Catalog/Get category.bru` | none yet |
 | `GET /catalog/products/:productId`, `GET /catalog/products/:productId/offers` | `Catalog/Get product detail.bru`, `Catalog/Get product offers.bru` | none yet. Needs the catalog sandbox rows below |
 | `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/logout-all` | `Identity/Login buyer.bru`, `Login wrong portal.bru`, `Login wrong password.bru`, `Refresh.bru`, `Logout.bru`, `Logout all.bru` | none yet. Run `npm run seed:dev` first; run them in order (Login stores `accessToken` and `refreshToken` in the environment) |
+| `GET /cart`, `POST /cart/items`, `PATCH /cart/items/:cartItemId`, `DELETE /cart/items/:cartItemId`, `DELETE /cart`, `POST /cart/merge` | `Cart/Get cart.bru`, `Add item.bru`, `Update item quantity.bru`, `Remove item.bru`, `Clear cart.bru`, `Merge guest cart.bru` | none yet. Run `Identity/Login buyer.bru` first (the BUYER access token); `Add item` uses the `offerListUsd` sandbox offer and stores `cartItemId` for the next two requests |
 | `GET /search/products` | `Search/Search Product.bru` | none yet. Run `Search/Load test product document to ElasticSearch.bru` first: search reads the `products` index, which nothing fills yet |
 
 A new endpoint gets one new request file with its examples. Do not add one file per scenario.

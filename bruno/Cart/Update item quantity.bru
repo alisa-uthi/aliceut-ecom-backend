@@ -1,0 +1,35 @@
+meta {
+  name: Update item quantity
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}{{apiPrefix}}/cart/items/:cartItemId
+  body: json
+  auth: bearer
+}
+
+params:path {
+  cartItemId: {{cartItemId}}
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "quantity": 2
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.items: isArray
+}
+
+docs {
+  PATCH /cart/items/:cartItemId (BUYER). quantity is the absolute new value. Returns the whole updated cart. Run Add item first (it stores cartItemId).
+  404 CART_ITEM_NOT_FOUND for an unknown id or another buyer's item (never 403), 422 INSUFFICIENT_STOCK.
+}

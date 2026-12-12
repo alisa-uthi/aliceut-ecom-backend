@@ -1,0 +1,38 @@
+meta {
+  name: Add item
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}{{apiPrefix}}/cart/items
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "offerId": "{{offerListUsd}}",
+    "quantity": 1
+  }
+}
+
+script:post-response {
+  const items = (res.body && res.body.data && res.body.data.items) || [];
+  const line = items.find((i) => i.offerId === bru.getEnvVar('offerListUsd'));
+  if (line) bru.setEnvVar('cartItemId', line.id);
+}
+
+assert {
+  res.status: eq 201
+  res.body.data.items: isArray
+}
+
+docs {
+  POST /cart/items (BUYER). quantity is ADDED to the stored quantity of an offer already in the cart. Returns the whole updated cart and stores the cart item id in cartItemId.
+  400 invalid body (unknown properties such as price or userId are rejected), 404 OFFER_NOT_FOUND (not ACTIVE, no live price or ineligible seller), 422 INSUFFICIENT_STOCK or CART_LIMIT_REACHED (50 distinct offers).
+}

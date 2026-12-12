@@ -23,6 +23,7 @@ module.exports = {
     '^@app/(.*)$': '<rootDir>/../../apps/api/src/$1',
     '^@pricing/(.*)$': '<rootDir>/../../apps/pricing/src/$1',
     '^@catalog/(.*)$': '<rootDir>/../../apps/catalog/src/$1',
+    '^@cart/(.*)$': '<rootDir>/../../apps/cart/src/$1',
     '^@identity/(.*)$': '<rootDir>/../../apps/identity/src/$1',
     '^@search/(.*)$': '<rootDir>/../../apps/search/src/$1',
     '^@outbox-relay/(.*)$': '<rootDir>/../../apps/outbox-relay/src/$1',

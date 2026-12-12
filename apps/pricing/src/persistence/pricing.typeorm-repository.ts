@@ -88,6 +88,17 @@ export class PricingTypeOrmRepository implements IPricingRepository {
     return row === undefined ? null : { rate: row.rate, asOf: row.as_of };
   }
 
+  async findFxRatesToQuote(baseCurrencyCodes: readonly string[], quoteCurrencyCode: string): Promise<Map<string, FxRateRecord>> {
+    if (baseCurrencyCodes.length === 0) {
+      return new Map();
+    }
+    const rows = await this.dataSource.query<Array<{ base_currency_code: string; rate: string; as_of: Date }>>(
+      'SELECT base_currency_code, rate, as_of FROM pricing.fx_rate WHERE base_currency_code = ANY($1::char(3)[]) AND quote_currency_code = $2',
+      [[...baseCurrencyCodes], quoteCurrencyCode],
+    );
+    return new Map(rows.map((r) => [r.base_currency_code, { rate: r.rate, asOf: r.as_of }]));
+  }
+
   async findOldestFxAsOf(): Promise<Date | null> {
     const rows = await this.dataSource.query<Array<{ as_of: Date | null }>>('SELECT MIN(as_of) AS as_of FROM pricing.fx_rate');
     return rows[0]?.as_of ?? null;

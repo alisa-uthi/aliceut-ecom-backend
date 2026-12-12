@@ -92,7 +92,7 @@ function build(overrides: Partial<World> = {}): { service: ProductsService; worl
       getOfferPrices: jest.fn(() => Promise.resolve(world.prices)),
       getCurrencyScales: jest.fn((codes: readonly string[]) => Promise.resolve(new Map(codes.filter((c) => c in world.scales).map((c) => [c, world.scales[c] as number])))),
     },
-    { getDisplayRate },
+    { getDisplayRate, getDisplayRates: jest.fn(() => Promise.reject(new Error('not used by this service'))) },
     { findEligibleSellers: jest.fn(() => Promise.resolve(world.sellers)) },
     { getAvailableQuantities: jest.fn(() => Promise.resolve(world.stock)) },
   );

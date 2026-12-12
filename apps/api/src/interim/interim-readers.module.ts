@@ -2,9 +2,11 @@ import { Injectable, Module } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import {
+  IDENTITY_BUYER_PREFERENCE_READER,
   INVENTORY_STOCK_READER,
   SELLER_CLAIMS_READER,
   SELLER_DIRECTORY,
+  type BuyerPreferenceReader,
   type EligibleSeller,
   type SellerClaimsReader,
   type SellerClaimsStatus,
@@ -14,8 +16,9 @@ import {
 
 /*
  * REMOVAL CONDITION: delete this whole file once `apps/seller` and `apps/inventory` each export a module that
- * provides SELLER_DIRECTORY, SELLER_CLAIMS_READER and INVENTORY_STOCK_READER (libs/contracts), and bind those modules in app.module.ts
- * in place of InterimReadersModule. Until then these are the only cross-schema reads made on catalog's behalf.
+ * provides SELLER_DIRECTORY, SELLER_CLAIMS_READER and INVENTORY_STOCK_READER (libs/contracts), and `apps/identity` exports
+ * a module that provides IDENTITY_BUYER_PREFERENCE_READER, and bind those modules in app.module.ts in place of
+ * InterimReadersModule. Until then these are the only cross-schema reads made on catalog's, identity's and cart's behalf.
  */
 
 /**
@@ -72,8 +75,25 @@ export class InterimSellerClaimsReader implements SellerClaimsReader {
   }
 }
 
+/**
+ * INTERIM adapter for the `IDENTITY_BUYER_PREFERENCE_READER` port: reads `identity.user.preferred_currency` on behalf of the
+ * cart (api-design/cart.md "Display currency"). `apps/identity` exports no module that provides the port yet. Delete this
+ * adapter when it does. An unknown user reads as null ("Auto").
+ */
+@Injectable()
+export class InterimBuyerPreferenceReader implements BuyerPreferenceReader {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async getPreferredCurrency(userId: string): Promise<string | null> {
+    const rows = await this.dataSource.query<Array<{ preferred_currency: string | null }>>('SELECT preferred_currency FROM identity."user" WHERE id = $1', [userId]);
+    return rows[0]?.preferred_currency ?? null;
+  }
+}
+
 @Module({
   providers: [
+    InterimBuyerPreferenceReader,
+    { provide: IDENTITY_BUYER_PREFERENCE_READER, useExisting: InterimBuyerPreferenceReader },
     InterimSellerDirectory,
     InterimSellerClaimsReader,
     { provide: SELLER_CLAIMS_READER, useExisting: InterimSellerClaimsReader },
@@ -81,6 +101,6 @@ export class InterimSellerClaimsReader implements SellerClaimsReader {
     { provide: SELLER_DIRECTORY, useExisting: InterimSellerDirectory },
     { provide: INVENTORY_STOCK_READER, useExisting: InterimStockReader },
   ],
-  exports: [SELLER_DIRECTORY, INVENTORY_STOCK_READER, SELLER_CLAIMS_READER],
+  exports: [SELLER_DIRECTORY, INVENTORY_STOCK_READER, SELLER_CLAIMS_READER, IDENTITY_BUYER_PREFERENCE_READER],
 })
 export class InterimReadersModule {}

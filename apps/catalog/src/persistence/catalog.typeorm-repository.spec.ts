@@ -70,4 +70,18 @@ describe('CatalogTypeOrmRepository', () => {
     await expect(offers.repository.findActiveOffers(ID)).resolves.toEqual([{ id: 'o', sellerProfileId: 's', variantId: 'v', nativeCurrencyCode: 'USD', status: 'ACTIVE' }]);
     expect(String(offers.query.mock.calls[0]?.[0])).toContain("status = 'ACTIVE'");
   });
+
+  it('should read offer summaries by bound id array, in any status, and not query for no ids', async () => {
+    const { repository, query } = build([
+      { id: ID, seller_profile_id: 's', native_currency_code: 'USD', status: 'INACTIVE', title: 't', product_status: 'ACTIVE', attributes: { variantLabel: 'x' } },
+    ]);
+
+    await expect(repository.findOfferSummaries([ID])).resolves.toEqual([
+      { id: ID, sellerProfileId: 's', nativeCurrencyCode: 'USD', status: 'INACTIVE', productTitle: 't', productStatus: 'ACTIVE', variantAttributes: { variantLabel: 'x' } },
+    ]);
+    expect(query.mock.calls[0]?.[1]).toEqual([[ID]]);
+    expect(String(query.mock.calls[0]?.[0])).not.toContain("status = 'ACTIVE'");
+    await expect(repository.findOfferSummaries([])).resolves.toEqual([]);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
 });

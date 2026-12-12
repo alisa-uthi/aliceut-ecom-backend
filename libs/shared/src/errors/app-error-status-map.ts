@@ -31,6 +31,9 @@ export const APP_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
   CURRENCY_NOT_SUPPORTED: 422, // the buyer asked for a display currency sellers cannot price in (api-design/pricing.md)
   NO_ACTIVE_PRICE: 422, // the offer has no live LIST row, so no effective price exists (api-design/pricing.md)
   INSUFFICIENT_INVENTORY: 409,
+  CART_ITEM_NOT_FOUND: 404, // an item that is absent or in another buyer's cart (api-design/cart.md)
+  INSUFFICIENT_STOCK: 422, // cart add/update beyond live available_qty; the stored quantity is unchanged (api-design/cart.md)
+  CART_LIMIT_REACHED: 422, // a 51st distinct offer (api-design/cart.md, US-B-06)
   CURRENCY_SCALE_UNAVAILABLE: 500, // server fault, not a validation failure (coding standards 3.2)
   OUTBOX_TRANSACTION_REQUIRED: 500, // calling module's fault: append outside a transaction (US-P-10)
   EVENT_SCHEMA_MISSING: 500, // a topic has no registered schema: relay-side, never the caller's

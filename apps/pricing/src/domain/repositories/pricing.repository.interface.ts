@@ -41,6 +41,8 @@ export interface IPricingRepository {
   findLivePricesForOffers(offerIds: readonly string[]): Promise<OfferLivePrice[]>;
   /** The single stored row for the ordered pair, or null. One row per pair, no history. */
   findFxRate(baseCurrencyCode: string, quoteCurrencyCode: string): Promise<FxRateRecord | null>;
+  /** The stored rows `base = ANY(bases) AND quote = quoteCurrencyCode`, in ONE read, keyed by base. A pair with no row is absent. */
+  findFxRatesToQuote(baseCurrencyCodes: readonly string[], quoteCurrencyCode: string): Promise<Map<string, FxRateRecord>>;
   /** The oldest `as_of` over every stored pair, or null when the table is empty (staleness check). */
   findOldestFxAsOf(): Promise<Date | null>;
   /** The newest `as_of` over every stored pair, or null when the table is empty (unchanged check). */

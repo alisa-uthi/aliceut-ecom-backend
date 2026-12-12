@@ -1,0 +1,13 @@
+{
+  "name": "cart",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/cart/src",
+  "tags": ["type:app"],
+  "targets": {
+    "build": { "executor": "nx:run-commands", "options": { "command": "tsc -p apps/cart/tsconfig.app.json && tsc-alias -p apps/cart/tsconfig.app.json" }, "outputs": ["{workspaceRoot}/dist/apps/cart"] },
+    "lint": { "executor": "nx:run-commands", "options": { "command": "eslint apps/cart" } },
+    "test": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/cart/jest.config.js --coverage" }, "outputs": ["{workspaceRoot}/coverage/apps/cart"] },
+    "test:integration": { "executor": "nx:run-commands", "options": { "command": "jest -c apps/cart/jest.config.js --runInBand", "env": { "JEST_INTEGRATION": "1" } }, "cache": false }
+  }
+}

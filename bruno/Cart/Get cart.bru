@@ -1,0 +1,30 @@
+meta {
+  name: Get cart
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/cart
+  body: none
+  auth: bearer
+}
+
+headers {
+  Accept-Language: th-TH
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.items: isArray
+  res.body.data.grandTotal.displayAmount: isString
+}
+
+docs {
+  GET /cart (BUYER). Run Identity/Login buyer first (it stores accessToken). Prices are resolved live, never stored. Display currency: the buyer's preferred currency, else the Accept-Language currency (th-TH gives THB), else USD.
+  Unavailable lines stay in items with stale: true and unavailableReason; they are left out of groups and totals. 401 without a token, 403 without the BUYER role.
+}
