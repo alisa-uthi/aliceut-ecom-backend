@@ -5,6 +5,8 @@ import { MetricsModule, PlatformModule } from '@lib/platform';
 import { RateLimitModule } from '@lib/platform/redis';
 import { parseAllowedOrigins } from '@lib/shared';
 
+import { AddressController } from './address/address.controller';
+import { AddressService } from './address/address.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { CookieOriginGuard } from './auth/cookie-origin.guard';
@@ -18,22 +20,28 @@ import { PasswordService } from './auth/password.service';
 import { RegistrationService } from './auth/registration.service';
 import { RevocationBumper } from './auth/revocation-bumper';
 import { TokenService } from './auth/token.service';
+import { LogoUploadInterceptor } from './profile/logo-upload.interceptor';
+import { ProfileController } from './profile/profile.controller';
+import { ProfileService } from './profile/profile.service';
 import { IDENTITY_CLOCK, IDENTITY_OPTIONS, OAUTH_CONFIG, OAUTH_STRATEGY_FACTORY, type IdentityOptions } from '../config/identity.options';
 import { buildOAuthConfig } from '../config/oauth-config';
 import { IDENTITY_REPOSITORY } from '../domain/repositories/identity.repository.interface';
+import { PROFILE_REPOSITORY } from '../domain/repositories/profile.repository.interface';
 import { IdentityTypeOrmRepository } from '../persistence/identity.typeorm-repository';
+import { ProfileTypeOrmRepository } from '../persistence/profile.typeorm-repository';
 
 /**
  * The only thing `apps/api` imports from identity. Needs a global `DataSource`, and the global TOKEN_REVOKER of
  * libs/shared (TokenRevocationModule). It owns the `identity` schema and reads nothing else: the seller standing that
- * goes into the access token arrives through SELLER_CLAIMS_READER, supplied by the composition root:
+ * goes into the access token arrives through SELLER_CLAIMS_READER, and the business logo goes through OBJECT_STORAGE, both supplied by
+ * the composition root (OBJECT_STORAGE from MinioModule):
  * `IdentityHttpModule.register({ providers: [...] })`.
  */
 @Module({})
 export class IdentityHttpModule implements NestModule {
-  /** Tokens and Set-Cookie travel on these routes: nothing on /auth may be cached (auth-jwt-design 6). */
+  /** Tokens and Set-Cookie travel on /auth, and /profile carries PII and presigned URLs: none of it may be cached (auth-jwt-design 6). */
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(noStore).forRoutes(AuthController);
+    consumer.apply(noStore).forRoutes(AuthController, ProfileController, AddressController);
   }
 
   /**
@@ -44,9 +52,10 @@ export class IdentityHttpModule implements NestModule {
     return {
       module: IdentityHttpModule,
       imports: [RateLimitModule, MetricsModule, PlatformModule, ...options.providers],
-      controllers: [AuthController],
+      controllers: [AuthController, ProfileController, AddressController],
       providers: [
         { provide: IDENTITY_REPOSITORY, useClass: IdentityTypeOrmRepository },
+        { provide: PROFILE_REPOSITORY, useClass: ProfileTypeOrmRepository },
         {
           provide: IDENTITY_OPTIONS,
           inject: [ConfigService],
@@ -82,6 +91,9 @@ export class IdentityHttpModule implements NestModule {
         PasswordService,
         TokenService,
         AuthService,
+        ProfileService,
+        AddressService,
+        LogoUploadInterceptor,
       ],
     };
   }

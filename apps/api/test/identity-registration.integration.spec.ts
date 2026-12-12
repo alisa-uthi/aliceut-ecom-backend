@@ -17,6 +17,7 @@ import { createPassportStrategy, type OAuthStrategyFactory } from '@identity/htt
 import { REDIS_CLIENT, TokenRevocationModule } from '@lib/platform/redis';
 import { AppLoggerModule, configureApp, configureObservability, JwtAuthGuard } from '@lib/shared';
 
+import { fakeObjectStorageModule } from './support/in-memory-object-storage';
 import { startTestDatabase, type TestDatabase } from '../../../tools/test-db';
 import { InterimReadersModule } from '../src/interim/interim-readers.module';
 
@@ -114,7 +115,7 @@ describe('identity: registration, email verification and OAuth (real Postgres, r
         AppLoggerModule.forRoot(),
         globalDataSourceModule(dataSource),
         TokenRevocationModule,
-        IdentityHttpModule.register({ providers: [InterimReadersModule], oauthStrategyFactory: stubbedFactory }),
+        IdentityHttpModule.register({ providers: [InterimReadersModule, fakeObjectStorageModule()], oauthStrategyFactory: stubbedFactory }),
       ],
       providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],
     }).compile();

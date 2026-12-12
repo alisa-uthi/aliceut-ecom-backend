@@ -21,6 +21,86 @@
         ],
         "type": "object"
       },
+      "AddressDto": {
+        "properties": {
+          "addressLine1": {
+            "type": "string"
+          },
+          "addressLine2": {
+            "nullable": true,
+            "type": "object"
+          },
+          "city": {
+            "type": "string"
+          },
+          "countryCode": {
+            "example": "TH",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "isDefault": {
+            "description": "Exactly one saved address per account is the default. The first one saved is created as the default.",
+            "type": "boolean"
+          },
+          "label": {
+            "example": "Home",
+            "nullable": true,
+            "type": "object"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "stateRegion": {
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "recipientName",
+          "addressLine1",
+          "addressLine2",
+          "city",
+          "stateRegion",
+          "postalCode",
+          "countryCode",
+          "isDefault"
+        ],
+        "type": "object"
+      },
+      "AddressListResponseDto": {
+        "properties": {
+          "data": {
+            "description": "Not paginated (at most 10). Default first, then oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/AddressDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "AddressResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AddressDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "AuthSessionDto": {
         "properties": {
           "accessToken": {
@@ -689,6 +769,62 @@
         ],
         "type": "object"
       },
+      "CreateAddressDto": {
+        "properties": {
+          "addressLine1": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "addressLine2": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "object"
+          },
+          "city": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "countryCode": {
+            "description": "ISO 3166-1 alpha-2, upper case.",
+            "example": "TH",
+            "pattern": "^[A-Z]{2}$",
+            "type": "string"
+          },
+          "label": {
+            "example": "Home",
+            "maxLength": 50,
+            "nullable": true,
+            "type": "object"
+          },
+          "postalCode": {
+            "maxLength": 20,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]*$",
+            "type": "string"
+          },
+          "recipientName": {
+            "description": "Snapshotted into the order at checkout.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "stateRegion": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "recipientName",
+          "addressLine1",
+          "city",
+          "postalCode",
+          "countryCode"
+        ],
+        "type": "object"
+      },
       "CursorPageMetaDto": {
         "properties": {
           "hasMore": {
@@ -1163,6 +1299,42 @@
         ],
         "type": "object"
       },
+      "LogoResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LogoUrlDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "LogoUploadDto": {
+        "properties": {
+          "logo": {
+            "description": "JPEG, PNG or WebP, at most 2 MB. The type is read from the file bytes; larger than 800 x 800 px is resized down.",
+            "format": "binary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "logo"
+        ],
+        "type": "object"
+      },
+      "LogoUrlDto": {
+        "properties": {
+          "businessLogoUrl": {
+            "description": "Presigned GET URL (1 hour) for MINIO_PUBLIC_ENDPOINT.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessLogoUrl"
+        ],
+        "type": "object"
+      },
       "LogoutAllResponseDto": {
         "properties": {
           "data": {
@@ -1582,6 +1754,111 @@
         ],
         "type": "object"
       },
+      "ProfileDto": {
+        "properties": {
+          "accountType": {
+            "description": "Branding only (BRD 12 #2, FR-P-06d): no pricing, cart or invoicing behaviour differs.",
+            "enum": [
+              "B2C",
+              "B2B"
+            ],
+            "type": "string"
+          },
+          "businessLogoUrl": {
+            "description": "Presigned GET URL (1 hour) for MINIO_PUBLIC_ENDPOINT, minted on every read from the stored object key. Non-null only for accountType B2B with a logo.",
+            "nullable": true,
+            "type": "object"
+          },
+          "businessName": {
+            "description": "Non-null only for accountType B2B.",
+            "nullable": true,
+            "type": "object"
+          },
+          "email": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "preferredCurrency": {
+            "description": "null is \"Auto\".",
+            "enum": [
+              "USD",
+              "THB",
+              "JPY",
+              "SGD",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "roles": {
+            "example": [
+              "BUYER"
+            ],
+            "items": {
+              "enum": [
+                "BUYER",
+                "SELLER",
+                "ADMIN"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sellerKycStatus": {
+            "description": "null when the account holds no SELLER role.",
+            "enum": [
+              "PENDING_KYC",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "sellerSuspensionStatus": {
+            "description": "null when the account holds no SELLER role.",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "fullName",
+          "roles",
+          "emailVerified",
+          "accountType",
+          "sellerKycStatus",
+          "sellerSuspensionStatus",
+          "preferredCurrency",
+          "businessName",
+          "businessLogoUrl"
+        ],
+        "type": "object"
+      },
+      "ProfileResponseDto": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProfileDto"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "RegisterDto": {
         "properties": {
           "accountType": {
@@ -1726,6 +2003,52 @@
         ],
         "type": "object"
       },
+      "UpdateAddressDto": {
+        "properties": {
+          "addressLine1": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "addressLine2": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "object"
+          },
+          "city": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "countryCode": {
+            "example": "TH",
+            "pattern": "^[A-Z]{2}$",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 50,
+            "nullable": true,
+            "type": "object"
+          },
+          "postalCode": {
+            "maxLength": 20,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]*$",
+            "type": "string"
+          },
+          "recipientName": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "stateRegion": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "UpdateCartItemDto": {
         "properties": {
           "quantity": {
@@ -1739,6 +2062,34 @@
         "required": [
           "quantity"
         ],
+        "type": "object"
+      },
+      "UpdateProfileDto": {
+        "properties": {
+          "businessName": {
+            "description": "B2B accounts only (422 otherwise). null clears it.",
+            "maxLength": 120,
+            "nullable": true,
+            "type": "object"
+          },
+          "fullName": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "preferredCurrency": {
+            "description": "null is the \"Auto\" setting: the display currency then follows Accept-Language (ADR-0011, ADR-0019).",
+            "enum": [
+              "USD",
+              "THB",
+              "JPY",
+              "SGD",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "VariantDto": {
@@ -3322,6 +3673,614 @@
         "summary": "Resolve the effective price of an offer",
         "tags": [
           "Pricing"
+        ]
+      }
+    },
+    "/api/v1/profile/addresses": {
+      "get": {
+        "description": "BUYER. Not paginated (the cap is 10). Default first, then oldest first. An account with none gets `{ \"data\": [] }`.",
+        "operationId": "Profile_listAddresses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List saved addresses",
+        "tags": [
+          "Profile"
+        ]
+      },
+      "post": {
+        "description": "BUYER. At most 10 per account (422 \"Address limit reached (max 10)\"). The first address saved becomes the default; later ones are not and are promoted with the set-default route.",
+        "operationId": "Profile_createAddress",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAddressDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Address limit reached (max 10)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a saved address",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/api/v1/profile/addresses/{addressId}": {
+      "delete": {
+        "description": "BUYER. The default address cannot be deleted while another one exists (409): set another default first. Deleting the only address is allowed and leaves no default; the next one created becomes the default.",
+        "operationId": "Profile_deleteAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addressId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Not found, or not this account's address"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The row is the default and other addresses exist"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a saved address",
+        "tags": [
+          "Profile"
+        ]
+      },
+      "patch": {
+        "description": "BUYER. At least one field. `isDefault` is not writable here. An address of another account is 404 (deliberately not 403).",
+        "operationId": "Profile_updateAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addressId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAddressDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Validation failed, or an empty body"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Not found, or not this account's address"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a saved address",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/api/v1/profile/addresses/{addressId}/default": {
+      "patch": {
+        "description": "BUYER. Atomic: the old default is cleared and the new one set in one transaction, so an account never has zero or two defaults.",
+        "operationId": "Profile_setDefaultAddress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addressId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "The token has no BUYER role"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Not found, or not this account's address"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Make an address the default",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/api/v1/profile/me": {
+      "get": {
+        "description": "JWT. `businessName` and `businessLogoUrl` are non-null only for accountType B2B; the logo URL is presigned (1 hour) for MINIO_PUBLIC_ENDPOINT on every read, from the stored object key. accountType is branding only: no pricing, cart or invoicing behaviour differs between B2C and B2B (FR-P-06d).",
+        "operationId": "Profile_getProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the own profile",
+        "tags": [
+          "Profile"
+        ]
+      },
+      "patch": {
+        "description": "JWT. fullName (2-80), preferredCurrency (USD, THB, JPY, SGD or null for Auto) and businessName (max 120, B2B only). Any other property, email included, is a 400. Email change is out of V1 scope.",
+        "operationId": "Profile_updateProfile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Validation failed, or an unknown property"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Business field on a non-B2B account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update the own profile",
+        "tags": [
+          "Profile"
+        ]
+      }
+    },
+    "/api/v1/profile/me/logo": {
+      "post": {
+        "description": "JWT, B2B accounts only (422 otherwise). multipart/form-data with one file field `logo`: JPEG, PNG or WebP, at most 2 MB. The type is read from the file bytes (the declared Content-Type must agree), an image over 800 x 800 px is resized down, and the stored file is a re-encoded copy. The server names the object (`logos/{userId}/{uuid}.{ext}`); only that key is saved. The previous logo is deleted afterwards. 10 uploads per user per hour.",
+        "operationId": "Profile_uploadLogo",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoUploadDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoResponseDto"
+                }
+              }
+            },
+            "description": "The new presigned logo URL (1 hour)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing file, wrong type, spoofed type, unreadable image, or over 2 MB"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Not a B2B account"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Object storage unavailable, or too many images being processed (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload the business logo",
+        "tags": [
+          "Profile"
         ]
       }
     },

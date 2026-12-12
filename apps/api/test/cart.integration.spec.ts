@@ -16,6 +16,7 @@ import { IdentityHttpModule } from '@identity/http';
 import { REDIS_CLIENT, TokenRevocationModule } from '@lib/platform/redis';
 import { AppLoggerModule, configureApp, configureObservability, DEFAULT_JWT_AUDIENCE, DEFAULT_JWT_ISSUER, JwtAuthGuard } from '@lib/shared';
 
+import { fakeObjectStorageModule } from './support/in-memory-object-storage';
 import { startTestDatabase, type TestDatabase } from '../../../tools/test-db';
 import { InterimReadersModule } from '../src/interim/interim-readers.module';
 
@@ -80,7 +81,7 @@ describe('cart endpoints (real Postgres, real Redis, real migrations)', () => {
         PricingHttpModule,
         catalogModule,
         CartHttpModule.register({ providers: [catalogModule, PricingHttpModule, InterimReadersModule] }),
-        IdentityHttpModule.register({ providers: [InterimReadersModule] }),
+        IdentityHttpModule.register({ providers: [InterimReadersModule, fakeObjectStorageModule()] }),
       ],
       providers: [{ provide: APP_GUARD, useClass: JwtAuthGuard }],
     }).compile();

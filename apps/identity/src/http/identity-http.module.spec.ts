@@ -3,7 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 
-import { SELLER_CLAIMS_READER } from '@lib/contracts';
+import { OBJECT_STORAGE, SELLER_CLAIMS_READER } from '@lib/contracts';
 import { REDIS_CLIENT } from '@lib/platform/redis';
 import { TOKEN_REVOCATION_STORE, TOKEN_REVOKER } from '@lib/shared';
 
@@ -23,7 +23,7 @@ import { IDENTITY_OPTIONS, type IdentityOptions } from '../config/identity.optio
 })
 class FakeInfraModule {}
 
-@Module({ providers: [{ provide: SELLER_CLAIMS_READER, useValue: {} }], exports: [SELLER_CLAIMS_READER] })
+@Module({ providers: [{ provide: SELLER_CLAIMS_READER, useValue: {} }, { provide: OBJECT_STORAGE, useValue: {} }], exports: [SELLER_CLAIMS_READER, OBJECT_STORAGE] })
 class FakeSellerModule {}
 
 const compile = (env: Record<string, unknown>): Promise<ReturnType<typeof Test.createTestingModule> extends { compile(): Promise<infer M> } ? M : never> =>

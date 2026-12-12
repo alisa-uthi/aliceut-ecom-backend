@@ -11,6 +11,11 @@ export const DEFAULT_SENSITIVE_KEYS: readonly string[] = [
   'secret', 'apikey', 'privatekey', 'clientsecret',
   'authorization', 'cookie', 'ssn', 'cardnumber', 'cvv',
   'taxid',
+  // Saved delivery addresses (identity.address, PII) and the presigned logo URL (a bearer credential until it expires).
+  'label', 'recipientname', 'addressline1', 'addressline2', 'city', 'stateregion', 'postalcode', 'countrycode', 'phone', 'phonenumber',
+  'businesslogourl', 'fullname', 'businessname', 'email',
+  // Presigned URL query parameters (a SigV4 URL is a bearer credential until it expires).
+  'xamzsignature', 'xamzcredential', 'xamzsecuritytoken',
 ];
 
 /** An override may not drop these: removing one is a security regression, not configuration. */

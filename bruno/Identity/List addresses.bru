@@ -1,0 +1,23 @@
+meta {
+  name: List addresses
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}{{apiPrefix}}/profile/addresses
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  GET /profile/addresses (BUYER). Not paginated; default first.
+}

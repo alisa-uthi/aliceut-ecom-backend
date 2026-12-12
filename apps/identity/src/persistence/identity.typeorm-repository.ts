@@ -5,6 +5,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 
 import { OUTBOX_SERVICE, type IOutboxService } from '@lib/platform';
 
+import { lockUser as lockUserShared } from './user-lock';
 import { buildPasswordChangedEvent, buildPasswordResetRequestedEvent } from '../domain/password-event';
 import type { ResetPortal } from '../domain/password-event';
 import { canEnterPortal } from '../domain/portal';
@@ -158,7 +159,7 @@ export class IdentityTypeOrmRepository implements IIdentityRepository {
   }
 
   private async lockUser(manager: EntityManager, userId: string): Promise<void> {
-    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [userId]);
+    await lockUserShared(manager, userId);
   }
 
   private async revokeFamily(manager: EntityManager, userId: string, now: Date): Promise<number> {

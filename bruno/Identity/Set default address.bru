@@ -1,0 +1,24 @@
+meta {
+  name: Set default address
+  type: http
+  seq: 21
+}
+
+patch {
+  url: {{baseUrl}}{{apiPrefix}}/profile/addresses/{{addressId}}/default
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.isDefault: eq true
+}
+
+docs {
+  PATCH /profile/addresses/:addressId/default (BUYER). Atomic.
+}

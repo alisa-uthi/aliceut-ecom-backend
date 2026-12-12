@@ -1,0 +1,23 @@
+meta {
+  name: Delete address
+  type: http
+  seq: 22
+}
+
+delete {
+  url: {{baseUrl}}{{apiPrefix}}/profile/addresses/{{addressId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  DELETE /profile/addresses/:addressId (BUYER). 409 while it is the default and other addresses exist.
+}
