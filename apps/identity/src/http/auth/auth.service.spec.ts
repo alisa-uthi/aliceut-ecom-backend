@@ -45,7 +45,7 @@ function build(opts: Opts = {}) {
     findUserByEmail: jest.fn().mockResolvedValue(opts.user === undefined ? user() : opts.user),
     findUserById: jest.fn().mockResolvedValue(opts.user === undefined ? user() : opts.user),
     findSessionOwner: jest.fn().mockResolvedValue(opts.owner === undefined ? 'u1' : opts.owner),
-    createSession: jest.fn().mockResolvedValue(undefined),
+    createSession: jest.fn().mockResolvedValue(true),
     rotateSession: jest.fn().mockImplementation(() => Promise.resolve(rotations.shift() ?? { kind: 'NOT_FOUND' })),
     revokeSessionByHash: jest.fn().mockResolvedValue(1),
     revokeAllSessions: jest.fn().mockResolvedValue(3),
@@ -96,7 +96,32 @@ describe('AuthService.login', () => {
       expiresAt: new Date('2026-01-17T00:00:00Z'),
       deviceMetadata: { userAgent: 'jest', ip: '203.0.113.9' },
       now: NOW,
+      expectedPasswordHash: expect.any(String),
     });
+  });
+
+  it('should refuse the login with the generic 401 when a reset committed between the verification and the session write', async () => {
+    const { service, repository } = build();
+    repository.createSession.mockResolvedValue(false);
+
+    await expect(service.login(login, DEVICE)).rejects.toThrow(UnauthorizedError);
+  });
+
+  it('should answer 403 account suspended (as before) when the login loses to a concurrent suspension', async () => {
+    const { service, repository } = build();
+    repository.createSession.mockResolvedValue(false);
+    repository.findUserById.mockResolvedValue({ ...(await repository.findUserById('u1')), status: 'SUSPENDED' });
+
+    await expect(service.login(login, DEVICE)).rejects.toBeInstanceOf(AccountSuspendedError);
+  });
+
+  it('should not add a password predicate to an OAuth-exchange session', async () => {
+    const { service, repository, oauthStore } = build();
+    oauthStore.consumeCode.mockResolvedValue({ userId: 'u1', challenge: createHash('sha256').update('v'.repeat(50)).digest('base64url') });
+
+    await service.exchangeOauthCode('c'.repeat(64), 'v'.repeat(50), DEVICE);
+
+    expect(repository.createSession.mock.calls[0]![0]).not.toHaveProperty('expectedPasswordHash');
   });
 
   it('should run the account and global throttle before the user lookup and before any hashing', async () => {

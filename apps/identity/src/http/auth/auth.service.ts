@@ -86,16 +86,34 @@ export class AuthService {
       throw new PortalMismatchError(user.id, dto.portal);
     }
     // An unverified account signs in: the session is what makes the resend-verification route reachable (auth.md Registration).
-    return this.startSession(user, device);
+    return this.startSession(user, device, user.passwordHash ?? undefined);
   }
 
   /** Reads every external input first, then writes the session row last, so a failed read leaves no session behind. */
-  private async startSession(user: UserRecord, device: DeviceMetadata): Promise<IssuedSession> {
+  private async startSession(user: UserRecord, device: DeviceMetadata, verifiedPasswordHash?: string): Promise<IssuedSession> {
     const seller = await this.sellerStanding(user);
     const issuedAt = await this.tokens.nextIssuedAt(user.id);
     const accessToken = await this.tokens.signAccessToken(user, seller, issuedAt);
     const refresh = this.tokens.issueRefreshToken();
-    await this.repository.createSession({ userId: user.id, tokenHash: refresh.hash, expiresAt: refresh.expiresAt, deviceMetadata: this.metadata(device), now: this.clock() });
+    // A PASSWORD login passes the hash it verified (a reset or change committed since: no session). The OAuth exchange has none; both re-check ACTIVE in the same statement.
+    const written = await this.repository.createSession({
+      userId: user.id,
+      tokenHash: refresh.hash,
+      expiresAt: refresh.expiresAt,
+      deviceMetadata: this.metadata(device),
+      now: this.clock(),
+      ...(verifiedPasswordHash === undefined ? {} : { expectedPasswordHash: verifiedPasswordHash }),
+    });
+    if (!written) {
+      // A password login that lost to a concurrent suspension still answers as it would have a moment earlier (403, password was right).
+      if (verifiedPasswordHash !== undefined) {
+        const current = await this.repository.findUserById(user.id);
+        if (current !== null && !isActive(current.status)) {
+          throw new AccountSuspendedError(current.id, current.status);
+        }
+      }
+      throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
+    }
     return { body: { accessToken, user: toUserDto(user) }, refreshToken: refresh.token };
   }
 

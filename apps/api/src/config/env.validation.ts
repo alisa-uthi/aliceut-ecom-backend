@@ -119,6 +119,13 @@ export const apiEnvSchema = Joi.object({
   AUTH_REGISTER_HASH_QUEUE_LIMIT: Joi.number().integer().min(0).max(200).default(8),
   // Registrations per minute across every IP (the per-IP 5 per 15 min is the primary limit).
   AUTH_REGISTER_GLOBAL_PER_MINUTE: Joi.number().integer().min(1).default(120),
+  // Reset and change hashing lane (64 MiB each), separate from registration and login; beyond the queue: 503 + Retry-After.
+  AUTH_RECOVERY_HASH_CONCURRENCY: Joi.number().integer().min(1).max(8).default(1),
+  AUTH_RECOVERY_HASH_QUEUE_LIMIT: Joi.number().integer().min(0).max(200).default(8),
+  // Forgot-password requests per minute across every IP and address (the per-IP and per-address limits are the primary ones).
+  AUTH_FORGOT_GLOBAL_PER_MINUTE: Joi.number().integer().min(1).default(300),
+  // Floor on the forgot-password response time, so a queued request and a silent no-op are not told apart by latency. 0 disables it.
+  AUTH_FORGOT_MIN_RESPONSE_MS: Joi.number().integer().min(0).max(5000).default(250),
   // Provider (Google/Facebook) calls in flight at once; beyond it a callback fails fast with oauth_error.
   OAUTH_MAX_INFLIGHT: Joi.number().integer().min(1).max(1000).default(50),
   // Unset or 0: trust no proxy, so X-Forwarded-For is ignored. See apps/api/.env.example for the topologies.

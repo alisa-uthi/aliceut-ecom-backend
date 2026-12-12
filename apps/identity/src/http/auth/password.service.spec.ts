@@ -4,6 +4,7 @@ import { PasswordService } from './password.service';
 import type { IdentityOptions } from '../../config/identity.options';
 
 const OPTIONS = { hashConcurrency: 2, hashQueueLimit: 32 } as IdentityOptions;
+const SMALL = { hashConcurrency: 2, hashQueueLimit: 32, registerHashConcurrency: 1, registerHashQueueLimit: 0, recoveryHashConcurrency: 1, recoveryHashQueueLimit: 0 } as IdentityOptions;
 
 jest.setTimeout(60_000);
 
@@ -102,5 +103,17 @@ describe('PasswordService', () => {
       await expect(service.hash('Passw0rd-reg')).resolves.toMatch(/^\$argon2id\$/);
       await loginRunning;
     });
+  });
+
+  it('should keep the registration lane and the recovery lane apart: a busy one never 503s the other', async () => {
+    const lanes = new PasswordService(SMALL);
+    const busy = lanes.hash('Registration-Pass1');
+
+    await expect(lanes.hashForRecovery('Recovery-Pass1')).resolves.toMatch(/^\$argon2id\$/);
+    await busy;
+    const recovery = lanes.hashForRecovery('Recovery-Pass2');
+    await expect(lanes.hashForRecovery('Recovery-Pass3')).rejects.toBeInstanceOf(ServiceBusyError);
+    await expect(lanes.hash('Registration-Pass2')).resolves.toMatch(/^\$argon2id\$/);
+    await recovery;
   });
 });

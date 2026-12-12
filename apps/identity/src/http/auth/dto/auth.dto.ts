@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsDefined, IsEmail, IsIn, IsString, Matches, MaxLength, MinLength, registerDecorator, type ValidationOptions } from 'class-validator';
 
+import { RESET_PORTALS, type ResetPortal } from '../../../domain/password-event';
 import { isAcceptablePassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../../domain/password-policy';
 import { PORTALS, type Portal } from '../../../domain/portal';
 
@@ -135,4 +136,48 @@ export class MessageDataDto {
 export class MessageResponseDto {
   @ApiProperty({ type: MessageDataDto })
   data!: MessageDataDto;
+}
+
+export class ForgotPasswordDto {
+  @ApiProperty({ example: 'buyer@example.com', maxLength: 254 })
+  @Transform(trimmed)
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @ApiProperty({ enum: RESET_PORTALS, description: 'The forgot-password form the request came from. ADMIN is not accepted: V1 has no admin reset.' })
+  @IsIn(RESET_PORTALS)
+  portal!: ResetPortal;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty({ description: 'The single-use token from the reset email (64 hex characters, 60 minute TTL).', maxLength: 256 })
+  @IsDefined()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(256)
+  token!: string;
+
+  @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH, format: 'password', description: 'At least one letter and one number.' })
+  @IsString()
+  @IsAcceptablePassword()
+  newPassword!: string;
+
+  @ApiProperty({ enum: RESET_PORTALS, description: 'The portal the reset form was served from; it must equal the portal the token was minted for.' })
+  @IsIn(RESET_PORTALS)
+  portal!: ResetPortal;
+}
+
+export class ChangePasswordDto {
+  /** No complexity rule: the stored password may predate the policy, and a change must not reveal it. The cap bounds the argon2 input. */
+  @ApiProperty({ minLength: 1, maxLength: 1024, format: 'password' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1024)
+  currentPassword!: string;
+
+  @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH, format: 'password', description: 'At least one letter and one number.' })
+  @IsString()
+  @IsAcceptablePassword()
+  newPassword!: string;
 }

@@ -53,13 +53,33 @@ describe('IdentityTypeOrmRepository', () => {
   it('should insert a session with the hash and JSON device metadata, never the raw token', async () => {
     const { repo, query } = build([[{ id: 's1' }]]);
 
-    await repo.createSession({ userId: 'u1', tokenHash: HASH, expiresAt: NOW, deviceMetadata: { userAgent: 'ua', ip: '1.1.1.1' }, now: NOW });
+    await expect(repo.createSession({ userId: 'u1', tokenHash: HASH, expiresAt: NOW, deviceMetadata: { userAgent: 'ua', ip: '1.1.1.1' }, now: NOW })).resolves.toBe(true);
 
-    expect(query.mock.calls[0]?.[1]).toEqual(['u1', HASH, NOW, JSON.stringify({ userAgent: 'ua', ip: '1.1.1.1' }), NOW]);
+    expect(query.mock.calls[0]?.[1]).toEqual(['u1', HASH, NOW, JSON.stringify({ userAgent: 'ua', ip: '1.1.1.1' }), NOW, null]);
+    const statement = String(query.mock.calls[0]?.[0]);
+    expect(statement).toContain("status = 'ACTIVE'");
+    expect(statement).toContain('FOR SHARE');
+    expect(query).toHaveBeenCalledTimes(1);
   });
 
-  it('should fail loudly when the insert returns no id', async () => {
-    await expect(build([[]]).repo.createSession({ userId: 'u1', tokenHash: HASH, expiresAt: NOW, deviceMetadata: null, now: NOW })).rejects.toThrow('no id');
+  it('should write no session (false) when the account is not ACTIVE or no longer holds the verified hash', async () => {
+    await expect(build([[]]).repo.createSession({ userId: 'u1', tokenHash: HASH, expiresAt: NOW, deviceMetadata: null, now: NOW })).resolves.toBe(false);
+  });
+
+  it('should add the password predicate only for a password login', async () => {
+    const { repo, query } = build([[{ id: 's1' }]]);
+
+    await repo.createSession({ userId: 'u1', tokenHash: HASH, expiresAt: NOW, deviceMetadata: null, now: NOW, expectedPasswordHash: 'verified' });
+
+    expect(query.mock.calls[0]?.[1]?.[5]).toBe('verified');
+  });
+
+  it('should look a session up read-only by user, hash, not revoked and not expired', async () => {
+    const { repo, query } = build([[{ '?column?': 1 }], []]);
+
+    await expect(repo.hasActiveSession('u1', HASH, NOW)).resolves.toBe(true);
+    await expect(repo.hasActiveSession('u1', HASH, NOW)).resolves.toBe(false);
+    expect(String(query.mock.calls[0]?.[0])).toContain('revoked_at IS NULL AND expires_at > $3');
   });
 
   describe('rotateSession', () => {
@@ -129,11 +149,15 @@ describe('IdentityTypeOrmRepository', () => {
   });
 
   it('should revoke a session by hash only while it is active, reporting the row count', async () => {
-    const { repo, query } = build([[[], 1], [[], 0]]);
+    const { repo, query } = build([[{ user_id: 'u1' }], undefined, [[], 1], [{ user_id: 'u1' }], undefined, [[], 0], []]);
 
     await expect(repo.revokeSessionByHash(HASH, NOW)).resolves.toBe(1);
     await expect(repo.revokeSessionByHash(HASH, NOW)).resolves.toBe(0);
-    expect(String(query.mock.calls[0]?.[0])).toContain('token_hash = $1 AND revoked_at IS NULL');
+    // Owner lookup, then the per-user advisory lock BEFORE the update (same order as change/reset bulk revokes).
+    expect(String(query.mock.calls[1]?.[0])).toContain('pg_advisory_xact_lock');
+    expect(String(query.mock.calls[2]?.[0])).toContain('token_hash = $1 AND revoked_at IS NULL');
+    // An unknown hash touches nothing.
+    await expect(repo.revokeSessionByHash(HASH, NOW)).resolves.toBe(0);
   });
 
   it('should revoke every active session under the per-user advisory lock and return the count', async () => {
@@ -341,5 +365,117 @@ describe('IdentityTypeOrmRepository', () => {
       await expect(dup.repo.resolveOAuthAccount(profile(), NOW)).rejects.toThrow('dup');
       await expect(down.repo.resolveOAuthAccount(profile(), NOW)).rejects.toThrow('connection terminated');
     });
+  });
+});
+
+describe('IdentityTypeOrmRepository password recovery', () => {
+  const NOW2 = new Date('2026-01-10T00:00:00Z');
+  const sql = (query: jest.Mock): string[] => query.mock.calls.map((c) => String(c[0]));
+  const forgot = { email: 'a@b.c', portal: 'SELLER' as const, tokenHash: 't'.repeat(64), rawToken: 'r'.repeat(64), expiresAt: new Date('2026-01-10T01:00:00Z'), now: NOW2 };
+
+  it('should lock the user, replace the portal token and append the event in one transaction for an eligible account', async () => {
+    const { repo, query, outbox } = build([[{ id: 'u1' }], undefined, [{ ...userRow, roles: ['BUYER', 'SELLER'], password_hash: null }], undefined, undefined]);
+    // lookup, lock, row, DELETE, INSERT
+
+    await expect(repo.requestPasswordReset(forgot)).resolves.toEqual({ kind: 'QUEUED' });
+
+    const statements = sql(query);
+    expect(statements[1]).toContain('pg_advisory_xact_lock');
+    expect(statements[3]).toContain('DELETE FROM identity.password_reset_token WHERE user_id = $1 AND portal = $2');
+    expect(statements[4]).toContain('INSERT INTO identity.password_reset_token');
+    expect(query.mock.calls[4]?.[1]).toEqual(['u1', forgot.tokenHash, 'SELLER', forgot.expiresAt, NOW2, true]);
+    const event = outbox.append.mock.calls[0]![0] as { topic: string; payload: Record<string, unknown> };
+    expect(event.topic).toBe('auth.password_reset_requested');
+    expect(event.payload).toMatchObject({ user_id: 'u1', portal: 'SELLER', has_local_password: false, reset_token: forgot.rawToken, full_name: 'A' });
+  });
+
+  it('should run the same statements against a random id for an unknown address and write no token and no event', async () => {
+    const known = build([[{ id: 'u1' }], undefined, [{ ...userRow, roles: ['SELLER'] }], undefined, undefined]);
+    const unknown = build([[], undefined, [], undefined, undefined]);
+
+    await known.repo.requestPasswordReset(forgot);
+    await expect(unknown.repo.requestPasswordReset(forgot)).resolves.toEqual({ kind: 'NOOP' });
+
+    // Deterministic parity: the same number and the same shape of statements for a known and an unknown address.
+    const shape = (q: jest.Mock): string[] => sql(q).map((x) => x.replace(/\s+/g, ' ').slice(0, 40));
+    expect(shape(unknown.query)).toEqual(shape(known.query));
+    expect(unknown.query.mock.calls[4]?.[1]?.[5]).toBe(false);
+    expect(unknown.outbox.append).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['without the portal role', { ...userRow, roles: ['BUYER'] }],
+    ['suspended', { ...userRow, roles: ['SELLER'], status: 'SUSPENDED' }],
+  ])('should be a silent no-op for an account %s', async (_n, row) => {
+    const { repo, outbox } = build([[{ id: 'u1' }], undefined, [row], undefined, undefined]);
+
+    await expect(repo.requestPasswordReset(forgot)).resolves.toEqual({ kind: 'NOOP' });
+    expect(outbox.append).not.toHaveBeenCalled();
+  });
+
+  it('should find a token owner only by hash, portal and unexpired', async () => {
+    const { repo, query } = build([[{ user_id: 'u1' }]]);
+
+    await expect(repo.findResetTokenOwner('h', 'BUYER', NOW2)).resolves.toBe('u1');
+    expect(String(query.mock.calls[0]![0])).toContain('portal = $2 AND expires_at > $3');
+  });
+
+  it('should reset in the lock order user lock, row lock, token DELETE RETURNING, UPDATE RETURNING, revoke, event', async () => {
+    const { repo, query, outbox } = build([undefined, [userRow], [[{ user_id: 'u1' }], 1], [[{ email: 'a@b.c', full_name: 'A' }], 1], undefined, undefined, undefined, [[], 3]]);
+
+    await expect(repo.resetPassword({ tokenHash: 'h', portal: 'BUYER', expectedUserId: 'u1', passwordHash: 'newhash', now: NOW2 })).resolves.toEqual({ kind: 'RESET', userId: 'u1' });
+
+    const statements = sql(query);
+    expect(statements[0]).toContain('pg_advisory_xact_lock');
+    expect(statements[1]).toContain('FOR UPDATE');
+    expect(statements[2]).toContain('DELETE FROM identity.password_reset_token WHERE token_hash = $1 AND portal = $2 AND user_id = $3 AND expires_at > $4');
+    expect(statements[2]).toContain('RETURNING');
+    expect(statements[3]).toContain('RETURNING email, full_name');
+    expect(statements[3]).toContain('email_verified = true');
+    expect(statements[5]).toContain('DELETE FROM identity.oauth_identity WHERE user_id = $1 AND verified_email IS NULL');
+    expect(statements[6]).toContain('DELETE FROM identity.email_verification_token');
+    expect(statements[7]).toContain('UPDATE identity.refresh_session SET revoked_at');
+    expect(statements[7]).not.toContain('token_hash');
+    expect(outbox.append.mock.calls[0]![0]).toMatchObject({ topic: 'auth.password_changed', payload: { changed_method: 'PASSWORD_RESET_LINK', email: 'a@b.c', full_name: 'A' } });
+  });
+
+  it.each([
+    ['the token is already spent', [undefined, [userRow], [[], 0]]],
+    ['the account is suspended', [undefined, [{ ...userRow, status: 'SUSPENDED' }]]],
+    ['the account lost the portal role', [undefined, [{ ...userRow, roles: ['SELLER'] }]]],
+    ['the account is gone', [undefined, []]],
+  ])('should answer INVALID without writing when %s', async (_n, script) => {
+    const { repo, query, outbox } = build(script);
+
+    await expect(repo.resetPassword({ tokenHash: 'h', portal: 'BUYER', expectedUserId: 'u1', passwordHash: 'n', now: NOW2 })).resolves.toEqual({ kind: 'INVALID' });
+    expect(sql(query).some((s) => s.startsWith('UPDATE'))).toBe(false);
+    expect(outbox.append).not.toHaveBeenCalled();
+  });
+
+  const change = { userId: 'u1', expectedPasswordHash: 'h', passwordHash: 'newhash', keepSessionHash: 'k'.repeat(64), now: NOW2 };
+
+  it('should change under the user lock, keep only the caller session, drop pending reset links and append ACCOUNT_SETTING', async () => {
+    const { repo, query, outbox } = build([undefined, [userRow], [{}], [[{ email: 'a@b.c', full_name: 'A' }], 1], undefined, undefined]);
+
+    await expect(repo.changePassword(change)).resolves.toEqual({ kind: 'CHANGED' });
+
+    const statements = sql(query);
+    expect(statements[0]).toContain('pg_advisory_xact_lock');
+    expect(statements[4]).toContain('token_hash <> $2 AND revoked_at IS NULL');
+    expect(query.mock.calls[4]![1]).toEqual(['u1', change.keepSessionHash, NOW2]);
+    expect(statements[5]).toContain('DELETE FROM identity.password_reset_token WHERE user_id = $1');
+    expect(outbox.append.mock.calls[0]![0]).toMatchObject({ topic: 'auth.password_changed', payload: { changed_method: 'ACCOUNT_SETTING' } });
+  });
+
+  it.each([
+    ['STALE', [undefined, [{ ...userRow, password_hash: 'someone-else' }]]],
+    ['INACTIVE', [undefined, [{ ...userRow, status: 'BANNED' }]]],
+    ['SESSION_INVALID', [undefined, [userRow], []]],
+  ])('should answer %s and write nothing', async (kind, script) => {
+    const { repo, query, outbox } = build(script);
+
+    await expect(repo.changePassword({ ...change, expectedPasswordHash: 'h' })).resolves.toEqual({ kind });
+    expect(sql(query).some((s) => s.startsWith('UPDATE'))).toBe(false);
+    expect(outbox.append).not.toHaveBeenCalled();
   });
 });

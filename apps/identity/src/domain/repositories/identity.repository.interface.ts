@@ -1,3 +1,4 @@
+import type { ResetPortal } from '../password-event';
 import type { VerificationEvent } from '../verification-event';
 
 export interface UserRecord {
@@ -22,6 +23,11 @@ export interface NewSession {
   expiresAt: Date;
   deviceMetadata: Record<string, string> | null;
   now: Date;
+  /**
+   * Set by the PASSWORD login only: the hash the caller just verified. The row is written only if the account still holds exactly
+   * this hash. The OAuth code exchange has no password and omits it. In both cases the account must still be ACTIVE.
+   */
+  expectedPasswordHash?: string;
 }
 
 export interface RotationInput {
@@ -103,12 +109,53 @@ export type OAuthResolution =
   | { kind: 'UNLINKABLE' }
   | { kind: 'INACTIVE' };
 
+export interface ForgotPasswordInput {
+  /** Already normalised (trimmed, lower case). */
+  email: string;
+  portal: ResetPortal;
+  tokenHash: string;
+  rawToken: string;
+  expiresAt: Date;
+  now: Date;
+}
+
+/** NOOP: no such account, no role for the portal, or an inactive account. The caller answers identically in both cases. */
+export type ForgotPasswordOutcome = { kind: 'QUEUED' } | { kind: 'NOOP' };
+
+export interface ResetPasswordInput {
+  tokenHash: string;
+  portal: ResetPortal;
+  /** The owner the non-locking pre-read named; the consumed token must belong to the same user. */
+  expectedUserId: string;
+  passwordHash: string;
+  now: Date;
+}
+
+/** INVALID: unknown, expired, spent or wrong-portal token, or an account that may no longer use it. One answer to the client. */
+export type ResetPasswordOutcome = { kind: 'RESET'; userId: string } | { kind: 'INVALID' };
+
+export interface ChangePasswordInput {
+  userId: string;
+  /** The hash the caller verified; the update applies only while the row still holds it (compare-and-set). */
+  expectedPasswordHash: string;
+  passwordHash: string;
+  /** SHA-256 of the caller's refresh cookie: this session is kept, every other one is revoked. */
+  keepSessionHash: string;
+  now: Date;
+}
+
+/** STALE: the password changed between the verification and the lock. SESSION_INVALID: the cookie names no active session of this user. */
+export type ChangePasswordOutcome = { kind: 'CHANGED' } | { kind: 'STALE' } | { kind: 'SESSION_INVALID' } | { kind: 'INACTIVE' };
+
 export interface IIdentityRepository {
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserById(userId: string): Promise<UserRecord | null>;
   /** Non-locking, read-only: the user a session row belongs to, whatever its state. */
   findSessionOwner(tokenHash: string): Promise<string | null>;
-  createSession(session: NewSession): Promise<void>;
+  /** False only when `expectedPasswordHash` was given and no longer matches (or the account is no longer active): nothing was written. */
+  createSession(session: NewSession): Promise<boolean>;
+  /** Read-only: the session named by this hash exists, belongs to the user, is not revoked and is not expired. */
+  hasActiveSession(userId: string, tokenHash: string, now: Date): Promise<boolean>;
   /**
    * Under the per-user lock: locks the presented row, classifies it and either rotates it or revokes the family, in one
    * transaction that holds exactly one pooled connection and calls nothing else.
@@ -130,6 +177,20 @@ export interface IIdentityRepository {
   resendVerification(input: ResendInput): Promise<ResendOutcome>;
   /** One transaction: link-or-create per auth.md. Retried once internally on a unique-constraint race. */
   resolveOAuthAccount(profile: OAuthProfileInput, now: Date): Promise<OAuthResolution>;
+  /**
+   * One transaction, user lock first: replace the user's token for this portal and write auth.password_reset_requested. Does the
+   * lookup inside, so every outcome is one round of the same shape.
+   */
+  requestPasswordReset(input: ForgotPasswordInput): Promise<ForgotPasswordOutcome>;
+  /** Non-locking, read-only: the owner of an unexpired token minted for this portal. */
+  findResetTokenOwner(tokenHash: string, portal: ResetPortal, now: Date): Promise<string | null>;
+  /**
+   * One transaction, user lock first: consume the token (DELETE ... RETURNING, expiry and portal in the predicate), write the
+   * hash, delete the user's other reset tokens, revoke every refresh session and append auth.password_changed.
+   */
+  resetPassword(input: ResetPasswordInput): Promise<ResetPasswordOutcome>;
+  /** One transaction, user lock first: compare-and-set the hash, revoke every session but the caller's, append auth.password_changed. */
+  changePassword(input: ChangePasswordInput): Promise<ChangePasswordOutcome>;
 }
 
 export const IDENTITY_REPOSITORY = Symbol('IDENTITY_REPOSITORY');

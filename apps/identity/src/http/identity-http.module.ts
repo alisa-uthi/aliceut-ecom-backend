@@ -13,6 +13,7 @@ import { noStore } from './auth/no-store.middleware';
 import { OAuthStore } from './auth/oauth-store';
 import { createPassportStrategy } from './auth/oauth-strategies';
 import { OAuthService, type OAuthStrategyFactory } from './auth/oauth.service';
+import { PasswordRecoveryService } from './auth/password-recovery.service';
 import { PasswordService } from './auth/password.service';
 import { RegistrationService } from './auth/registration.service';
 import { RevocationBumper } from './auth/revocation-bumper';
@@ -61,6 +62,10 @@ export class IdentityHttpModule implements NestModule {
             registerHashQueueLimit: config.get<number>('AUTH_REGISTER_HASH_QUEUE_LIMIT') ?? 8,
             registerGlobalPerMinute: config.get<number>('AUTH_REGISTER_GLOBAL_PER_MINUTE') ?? 120,
             oauthMaxInflight: config.get<number>('OAUTH_MAX_INFLIGHT') ?? 50,
+            recoveryHashConcurrency: config.get<number>('AUTH_RECOVERY_HASH_CONCURRENCY') ?? 1,
+            recoveryHashQueueLimit: config.get<number>('AUTH_RECOVERY_HASH_QUEUE_LIMIT') ?? 8,
+            forgotGlobalPerMinute: config.get<number>('AUTH_FORGOT_GLOBAL_PER_MINUTE') ?? 300,
+            forgotMinResponseMs: config.get<number>('AUTH_FORGOT_MIN_RESPONSE_MS') ?? 250,
             secureCookies: config.get<string>('NODE_ENV') === 'production' || (config.get<string>('NODE_ENV') !== 'development' && config.get<string>('NODE_ENV') !== 'test'),
           }),
         },
@@ -70,6 +75,7 @@ export class IdentityHttpModule implements NestModule {
         OAuthStore,
         OAuthService,
         RegistrationService,
+        PasswordRecoveryService,
         CookieOriginGuard,
         LoginThrottle,
         RevocationBumper,

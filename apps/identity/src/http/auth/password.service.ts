@@ -29,10 +29,13 @@ export class PasswordService implements OnModuleInit {
   private readonly slots: Semaphore;
   /** Registration hashing: its own lane, so a flood of registrations queues here and never in front of a login. */
   private readonly registerSlots: Semaphore;
+  /** Reset and change hashing: its own lane, so a registration flood cannot 503 a reset and a reset flood cannot 503 a registration. */
+  private readonly recoverySlots: Semaphore;
 
   constructor(@Inject(IDENTITY_OPTIONS) options: IdentityOptions) {
     this.slots = new Semaphore(options.hashConcurrency, options.hashQueueLimit);
     this.registerSlots = new Semaphore(options.registerHashConcurrency ?? 1, options.registerHashQueueLimit ?? 8);
+    this.recoverySlots = new Semaphore(options.recoveryHashConcurrency ?? 1, options.recoveryHashQueueLimit ?? 8);
   }
 
   /** Computed at boot so the first unknown-email login does not pay (and reveal) the cost of creating it. */
@@ -60,6 +63,11 @@ export class PasswordService implements OnModuleInit {
   /** Registration lane: at most AUTH_REGISTER_HASH_CONCURRENCY at once (default 1), a small queue, then 503 + Retry-After. */
   hash(password: string): Promise<string> {
     return this.bounded(() => hash(password, ARGON2_PARAMS), this.registerSlots);
+  }
+
+  /** Recovery lane (reset-password, change-password): AUTH_RECOVERY_HASH_CONCURRENCY at once (default 1), a small queue, then 503 + Retry-After. */
+  hashForRecovery(password: string): Promise<string> {
+    return this.bounded(() => hash(password, ARGON2_PARAMS), this.recoverySlots);
   }
 
   /**

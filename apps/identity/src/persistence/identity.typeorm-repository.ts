@@ -1,10 +1,19 @@
+import { randomUUID } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { OUTBOX_SERVICE, type IOutboxService } from '@lib/platform';
 
+import { buildPasswordChangedEvent, buildPasswordResetRequestedEvent } from '../domain/password-event';
+import type { ResetPortal } from '../domain/password-event';
+import { canEnterPortal } from '../domain/portal';
 import { classifySession, hashesEqual } from '../domain/refresh-token';
 import type {
+  ChangePasswordInput,
+  ChangePasswordOutcome,
+  ForgotPasswordInput,
+  ForgotPasswordOutcome,
   IIdentityRepository,
   NewBuyer,
   NewSession,
@@ -12,6 +21,8 @@ import type {
   OAuthResolution,
   RegisterOutcome,
   ResendInput,
+  ResetPasswordInput,
+  ResetPasswordOutcome,
   ResendOutcome,
   RotationInput,
   RotationOutcome,
@@ -109,8 +120,28 @@ export class IdentityTypeOrmRepository implements IIdentityRepository {
     return rows[0]?.user_id ?? null;
   }
 
-  async createSession(s: NewSession): Promise<void> {
-    await this.insertSession(this.dataSource.manager, s);
+  /**
+   * ONE autocommit statement. The user row is read FOR SHARE inside the INSERT ... SELECT, so a concurrent reset or change (which
+   * holds that row FOR UPDATE until it commits) makes this statement wait and then re-evaluate its predicate against the new row:
+   * the session is written only while the account is ACTIVE and, for a local login, still holds exactly the hash the caller
+   * verified (`expectedPasswordHash`). That predicate is specific to the password login; the OAuth code exchange passes none, and
+   * gets the ACTIVE re-check only. No row inserted: false, nothing written.
+   */
+  async createSession(s: NewSession): Promise<boolean> {
+    const rows = await this.dataSource.query<Array<{ id: string }>>(
+      `INSERT INTO identity.refresh_session (user_id, token_hash, expires_at, device_metadata, created_at, updated_at)
+       SELECT id, $2, $3, $4::jsonb, $5, $5 FROM identity."user"
+        WHERE id = $1 AND status = 'ACTIVE' AND ($6::text IS NULL OR password_hash = $6::text)
+          FOR SHARE
+       RETURNING id`,
+      [s.userId, s.tokenHash, s.expiresAt, s.deviceMetadata === null ? null : JSON.stringify(s.deviceMetadata), s.now, s.expectedPasswordHash ?? null],
+    );
+    return rows.length > 0;
+  }
+
+  async hasActiveSession(userId: string, tokenHash: string, now: Date): Promise<boolean> {
+    const rows = await this.dataSource.query<unknown[]>('SELECT 1 FROM identity.refresh_session WHERE user_id = $1 AND token_hash = $2 AND revoked_at IS NULL AND expires_at > $3', [userId, tokenHash, now]);
+    return rows.length > 0;
   }
 
   private async insertSession(manager: EntityManager, s: NewSession): Promise<string> {
@@ -184,10 +215,18 @@ export class IdentityTypeOrmRepository implements IIdentityRepository {
     });
   }
 
+  /** Same lock order as every other session writer (user lock, then rows), so it cannot interleave with a bulk revoke in change or reset. */
   async revokeSessionByHash(tokenHash: string, now: Date): Promise<number> {
-    return changedRows(
-      await this.dataSource.query('UPDATE identity.refresh_session SET revoked_at = $2, updated_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL', [tokenHash, now]),
-    );
+    const owner = await this.findSessionOwner(tokenHash);
+    if (owner === null) {
+      return 0;
+    }
+    return this.dataSource.transaction(async (manager) => {
+      await this.lockUser(manager, owner);
+      return changedRows(
+        await manager.query('UPDATE identity.refresh_session SET revoked_at = $2, updated_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL', [tokenHash, now]),
+      );
+    });
   }
 
   async revokeAllSessions(userId: string, now: Date): Promise<number> {
@@ -273,6 +312,7 @@ export class IdentityTypeOrmRepository implements IIdentityRepository {
       }
       await this.lockUser(manager, owner.user_id);
       // DELETE ... RETURNING consumes the token atomically: of two concurrent presentations only one gets a row.
+      // `used_at IS NULL` is dead today (a spent token is deleted, never marked) and kept as a guard against a row marked by other tooling.
       const consumed = returnedRows<{ user_id: string }>(
         await manager.query('DELETE FROM identity.email_verification_token WHERE token_hash = $1 AND expires_at > $2 RETURNING user_id', [tokenHash, now]),
       );
@@ -404,6 +444,129 @@ export class IdentityTypeOrmRepository implements IIdentityRepository {
       await manager.query('DELETE FROM identity.password_reset_token WHERE user_id = $1', [owner.id]);
       await this.revokeFamily(manager, owner.id, now);
       return { kind: 'OK', userId: owner.id, created: false, takeover: true };
+    });
+  }
+
+  /**
+   * Same shape for every outcome: one transaction, a user lookup by email, the per-user lock, a one-row read, a delete. An
+   * unknown email runs the same statements against a random id, so the work does not separate "no account" from "queued"
+   * (the service also pads the response to a floor). Only an ACTIVE account that holds the portal's role gets a token.
+   */
+  async requestPasswordReset(input: ForgotPasswordInput): Promise<ForgotPasswordOutcome> {
+    return this.dataSource.transaction(async (manager): Promise<ForgotPasswordOutcome> => {
+      const found = (await manager.query<Array<{ id: string }>>('SELECT id FROM identity."user" WHERE LOWER(email) = LOWER($1)', [input.email]))[0];
+      const userId = found?.id ?? randomUUID();
+      await this.lockUser(manager, userId);
+      const row = (await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE id = $1 FOR UPDATE`, [userId]))[0];
+      // One active token per user and portal: the previous one stops working in this same transaction.
+      await manager.query('DELETE FROM identity.password_reset_token WHERE user_id = $1 AND portal = $2', [userId, input.portal]);
+      const eligible = row !== undefined && isActive(row.status) && canEnterPortal(row.roles, input.portal);
+      // The same statement for every account: for an unknown or ineligible one the WHERE is false and nothing is inserted (and no
+      // foreign key is touched), so the database does the same work whatever the address. Only the outbox append differs.
+      await manager.query('INSERT INTO identity.password_reset_token (user_id, token_hash, portal, expires_at, created_at) SELECT $1::uuid, $2, $3, $4, $5 WHERE $6::boolean', [
+        userId,
+        input.tokenHash,
+        input.portal,
+        input.expiresAt,
+        input.now,
+        eligible,
+      ]);
+      if (row === undefined || !eligible) {
+        return { kind: 'NOOP' };
+      }
+      await this.outbox.append(
+        buildPasswordResetRequestedEvent({
+          userId: row.id,
+          email: row.email,
+          fullName: row.full_name,
+          rawToken: input.rawToken,
+          portal: input.portal,
+          hasLocalPassword: row.password_hash !== null,
+          expiresAt: input.expiresAt,
+          occurredAt: input.now,
+        }),
+        manager,
+      );
+      return { kind: 'QUEUED' };
+    });
+  }
+
+  async findResetTokenOwner(tokenHash: string, portal: ResetPortal, now: Date): Promise<string | null> {
+    const rows = await this.dataSource.query<Array<{ user_id: string }>>(
+      'SELECT user_id FROM identity.password_reset_token WHERE token_hash = $1 AND portal = $2 AND expires_at > $3 AND used_at IS NULL',
+      [tokenHash, portal, now],
+    );
+    return rows[0]?.user_id ?? null;
+  }
+
+  /** Lock order as everywhere: per-user lock first (the owner came from the non-locking pre-read), then the token and the rows. */
+  async resetPassword(input: ResetPasswordInput): Promise<ResetPasswordOutcome> {
+    return this.dataSource.transaction(async (manager): Promise<ResetPasswordOutcome> => {
+      await this.lockUser(manager, input.expectedUserId);
+      const user = (await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE id = $1 FOR UPDATE`, [input.expectedUserId]))[0];
+      if (user === undefined || !isActive(user.status) || !canEnterPortal(user.roles, input.portal)) {
+        return { kind: 'INVALID' };
+      }
+      // DELETE ... RETURNING spends the token atomically; expiry, portal and owner are part of the predicate, so a token that
+      // fails any of them is simply not found (one answer).
+      const consumed = returnedRows<{ user_id: string }>(
+        await manager.query(
+          'DELETE FROM identity.password_reset_token WHERE token_hash = $1 AND portal = $2 AND user_id = $3 AND expires_at > $4 AND used_at IS NULL RETURNING user_id',
+          [input.tokenHash, input.portal, input.expectedUserId, input.now],
+        ),
+      );
+      if (consumed.length === 0) {
+        return { kind: 'INVALID' };
+      }
+      const updated = returnedRows<{ email: string; full_name: string }>(
+        await manager.query('UPDATE identity."user" SET password_hash = $2, email_verified = true, updated_at = $3 WHERE id = $1 RETURNING email, full_name', [user.id, input.passwordHash, input.now]),
+      )[0];
+      if (updated === undefined) {
+        return { kind: 'INVALID' };
+      }
+      await manager.query('DELETE FROM identity.password_reset_token WHERE user_id = $1', [user.id]);
+      // Pre-hijack residue: the link mailbox was just proven, so the account is verified, its pending verification token is moot, and any
+      // provider link that asserted no verified address (Facebook) is cut: whoever created the account on that address cannot keep it.
+      await manager.query('DELETE FROM identity.oauth_identity WHERE user_id = $1 AND verified_email IS NULL', [user.id]);
+      await manager.query('DELETE FROM identity.email_verification_token WHERE user_id = $1', [user.id]);
+      await this.revokeFamily(manager, user.id, input.now);
+      await this.outbox.append(buildPasswordChangedEvent({ userId: user.id, email: updated.email, fullName: updated.full_name, method: 'PASSWORD_RESET_LINK', changedAt: input.now }), manager);
+      return { kind: 'RESET', userId: user.id };
+    });
+  }
+
+  async changePassword(input: ChangePasswordInput): Promise<ChangePasswordOutcome> {
+    return this.dataSource.transaction(async (manager): Promise<ChangePasswordOutcome> => {
+      await this.lockUser(manager, input.userId);
+      const user = (await manager.query<UserRow[]>(`SELECT ${USER_COLUMNS} FROM identity."user" WHERE id = $1 FOR UPDATE`, [input.userId]))[0];
+      if (user === undefined || !isActive(user.status)) {
+        return { kind: 'INACTIVE' };
+      }
+      // Compare-and-set: the current password was verified outside the lock, so a reset or change that committed since makes it stale.
+      if (user.password_hash !== input.expectedPasswordHash) {
+        return { kind: 'STALE' };
+      }
+      const own = await manager.query<unknown[]>(
+        'SELECT 1 FROM identity.refresh_session WHERE user_id = $1 AND token_hash = $2 AND revoked_at IS NULL AND expires_at > $3 FOR UPDATE',
+        [input.userId, input.keepSessionHash, input.now],
+      );
+      if (own.length === 0) {
+        return { kind: 'SESSION_INVALID' };
+      }
+      const updated = returnedRows<{ email: string; full_name: string }>(
+        await manager.query('UPDATE identity."user" SET password_hash = $2, updated_at = $3 WHERE id = $1 RETURNING email, full_name', [user.id, input.passwordHash, input.now]),
+      )[0];
+      if (updated === undefined) {
+        return { kind: 'INACTIVE' };
+      }
+      await manager.query(
+        'UPDATE identity.refresh_session SET revoked_at = $3, updated_at = $3 WHERE user_id = $1 AND token_hash <> $2 AND revoked_at IS NULL',
+        [user.id, input.keepSessionHash, input.now],
+      );
+      // A pending reset link was issued against the old password: it dies with it.
+      await manager.query('DELETE FROM identity.password_reset_token WHERE user_id = $1', [user.id]);
+      await this.outbox.append(buildPasswordChangedEvent({ userId: user.id, email: updated.email, fullName: updated.full_name, method: 'ACCOUNT_SETTING', changedAt: input.now }), manager);
+      return { kind: 'CHANGED' };
     });
   }
 
